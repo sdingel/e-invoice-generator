@@ -25,6 +25,17 @@ final class Checks {
         return value == null || value.isBlank() ? null : value;
     }
 
+    /** The references used on an invoice: {@link References#NONE} for {@code null}, never {@link References#ASK}. */
+    static References requireAnswered(References references) {
+        if (references == null) {
+            return References.NONE;
+        }
+        if (references.containsAsk()) {
+            throw new IllegalArgumentException("references must not contain " + References.ASK + ": " + references);
+        }
+        return references;
+    }
+
     static void requirePositive(BigDecimal value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() <= 0) {

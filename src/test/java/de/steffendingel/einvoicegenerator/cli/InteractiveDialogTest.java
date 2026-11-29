@@ -8,6 +8,7 @@ import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.TestData;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.model.ValidationResult;
@@ -96,10 +97,17 @@ class InteractiveDialogTest {
                 (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive);
     }
 
+    /** The first customer has no references, so that no references are asked. */
     private int run(ScriptedConsole console) {
+        return run(console, References.NONE);
+    }
+
+    /** With the given configured references of the first customer. */
+    private int run(ScriptedConsole console, References references) {
         Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), null, null,
-                new BigDecimal("110"), 14, "Softwareentwicklung", null);
-        return new InteractiveDialog(service(), List.of(TestData.customer(), second), console, TODAY, workDir, homeDir).run();
+                new BigDecimal("110"), 14, "Softwareentwicklung", null, null);
+        return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
+                TODAY, workDir, homeDir).run();
     }
 
     @Test
@@ -306,6 +314,78 @@ class InteractiveDialogTest {
                     .contains("No invoice was stored; the invoice number is still free.")
                     .doesNotContain("⑩");
             assertThat(generated).isEmpty();
+        }
+    }
+
+    @Nested
+    class ReferencesTest {
+
+        @Test
+        void areNotAskedIfNoneIsConfigured() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript()).doesNotContain("References").doesNotContain("Order number");
+            assertThat(generated).singleElement().extracting(Invoice::references).isEqualTo(References.NONE);
+        }
+
+        @Test
+        void configuredValuesAreTheDefaults() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "", "", "", "", "");
+
+            assertThat(run(console, TestData.references())).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript())
+                    .contains("References (Enter keeps the value in brackets, - leaves the reference out):")
+                    .contains("Contract [Vertrag vom 15.01.2026]: ")
+                    .contains("Order number [4500012345]: ")
+                    .contains("Buyer reference [ABC-123]: ")
+                    .contains("Supplier number [70001234]: ")
+                    .contains("Contract                 Vertrag vom 15.01.2026")
+                    .contains("Order number             4500012345")
+                    .contains("Buyer reference          ABC-123")
+                    .contains("Supplier number          70001234");
+            assertThat(generated).singleElement().extracting(Invoice::references).isEqualTo(TestData.references());
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void canBeChangedOrLeftOut() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf",
+                    "  Vertrag Nr. 7  ", "-", "", " - ", "");
+
+            assertThat(run(console, TestData.references())).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(generated).singleElement().extracting(Invoice::references)
+                    .isEqualTo(new References("Vertrag Nr. 7", null, "ABC-123", null));
+            assertThat(console.transcript())
+                    .contains("Contract                 Vertrag Nr. 7")
+                    .doesNotContain("Order number             ")
+                    .doesNotContain("Supplier number          ");
+        }
+
+        @Test
+        void askIsAskedWithoutDefaultAndOnlyConfiguredOnesAreAsked() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "4500099999", "", "");
+
+            References configured = new References(null, References.ASK, null, References.ASK);
+            assertThat(run(console, configured)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript())
+                    .contains("Order number: 4500099999")
+                    .contains("Supplier number: ")
+                    .doesNotContain("Contract")
+                    .doesNotContain("Buyer reference")
+                    .doesNotContain("<ask>");
+            assertThat(generated).singleElement().extracting(Invoice::references)
+                    .isEqualTo(new References(null, "4500099999", null, null));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void askItselfIsNotAValidAnswer() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "<ask>", "-", "");
+
+            assertThat(run(console, new References(null, References.ASK, null, null))).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript()).contains("Please enter the reference, or - to leave it out.");
+            assertThat(generated).singleElement().extracting(Invoice::references).isEqualTo(References.NONE);
         }
     }
 }

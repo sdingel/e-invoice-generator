@@ -137,13 +137,49 @@ class RecordValidationTest {
         private Customer customerWithId(String id) {
             Customer c = TestData.customer();
             return new Customer(id, c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                    c.paymentTermDays(), c.itemText(), c.fields());
+                    c.paymentTermDays(), c.itemText(), c.references(), c.fields());
         }
 
         private Customer customerWithFields(Map<String, String> fields) {
             Customer c = TestData.customer();
             return new Customer(c.id(), c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                    c.paymentTermDays(), c.itemText(), fields);
+                    c.paymentTermDays(), c.itemText(), c.references(), fields);
+        }
+    }
+
+    @Nested
+    class ReferencesTest {
+
+        @Test
+        void trimsValuesAndTreatsBlankAsMissing() {
+            References references = new References("  Vertrag vom 15.01.2026 ", "", " ", null);
+
+            assertThat(references).isEqualTo(new References("Vertrag vom 15.01.2026", null, null, null));
+            assertThat(new References("", " ", "\t", null)).isEqualTo(References.NONE);
+        }
+
+        @Test
+        void detectsUnansweredAsk() {
+            assertThat(new References(null, " <ask> ", null, null).containsAsk()).isTrue();
+            assertThat(new References(null, null, null, "<ask>").containsAsk()).isTrue();
+            assertThat(TestData.references().containsAsk()).isFalse();
+            assertThat(References.NONE.containsAsk()).isFalse();
+        }
+
+        @Test
+        void customerAndInvoiceNeverHaveNullReferences() {
+            assertThat(TestData.customerWithReferences(null).references()).isEqualTo(References.NONE);
+            assertThat(TestData.invoice((References) null).references()).isEqualTo(References.NONE);
+        }
+
+        @Test
+        void customerMayAskButInvoiceRequestMustNot() {
+            References ask = new References(null, References.ASK, null, null);
+            Customer customer = TestData.customerWithReferences(ask);
+
+            assertThat(customer.references()).isEqualTo(ask);
+            assertThatIllegalArgumentException().isThrownBy(() -> TestData.invoice(customer, ask))
+                    .withMessageContaining("references must not contain <ask>");
         }
     }
 
@@ -184,7 +220,7 @@ class RecordValidationTest {
         private Invoice invoice(LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
                                 String net, String vat, String gross) {
             return new Invoice("1", invoiceDate, dueDate, period, TestData.seller(), TestData.customer(),
-                    BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
+                    References.NONE, BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
                     new BigDecimal(vat), new BigDecimal(gross));
         }
     }

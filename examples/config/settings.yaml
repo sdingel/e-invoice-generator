@@ -20,7 +20,8 @@ seller:
 # (A bare "~" means "empty" in YAML, so always write "~/...".)
 outputDir: ~/rechnungen
 logo:                       # optional: PDF, PNG or JPEG, e.g. logo.pdf
-template:                   # optional, e.g. invoice.ftlh (otherwise the built-in template is used)
+template:                   # optional, e.g. invoice.ftlh (otherwise the built-in template is used;
+                            # an example of an own template is in examples/templates/)
 
 # File name of the invoices (optional). Placeholders: {invoiceDate} (2026-11-09), {period} (2026-10,
 # start of the billing period), {number}, {sellerName}, {customerShortName}, {customerName}, {customerId}.

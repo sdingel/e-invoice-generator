@@ -132,10 +132,15 @@ class ExecutableJarIT {
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
 
-        Result result = run(java(), "\n02.11.2026\n\n37,5\nnachweis.pdf\n\n");
+        // References of the example customer: contract, order number (asked), buyer reference, supplier number
+        Result result = run(java(), "\n02.11.2026\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
 
         assertThat(result.exitCode()).as(result.output()).isZero();
-        assertThat(result.output()).contains("✔ ⑨ E-invoice validated").contains("Invoice created:");
+        assertThat(result.output())
+                .contains("Contract [Vertrag vom 15.01.2026]: ")
+                .contains("Order number             4500012345")
+                .contains("✔ ⑨ E-invoice validated")
+                .contains("Invoice created:");
         Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
         assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();

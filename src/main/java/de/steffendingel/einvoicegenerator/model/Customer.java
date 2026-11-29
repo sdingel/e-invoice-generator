@@ -21,11 +21,13 @@ import java.util.regex.Pattern;
  * @param hourlyRate      net price per hour, at most two decimals (whole cents)
  * @param paymentTermDays days between invoice date and due date, at least 1
  * @param itemText        text of the single invoice line
- * @param fields          free placeholders for the template (e.g. contract date), never {@code null}
+ * @param references      configured references (defaults for the dialog, may be {@link References#ASK}),
+ *                        never {@code null}
+ * @param fields          free placeholders for the template (e.g. a contact person), never {@code null}
  */
 public record Customer(String id, String name, String shortName, Address address, String vatId, String email,
                        BigDecimal hourlyRate, int paymentTermDays, String itemText,
-                       Map<String, String> fields) {
+                       References references, Map<String, String> fields) {
 
     private static final Pattern ID = Pattern.compile("[\\p{Ll}0-9-]*\\p{Ll}[\\p{Ll}0-9-]*");
 
@@ -45,6 +47,7 @@ public record Customer(String id, String name, String shortName, Address address
             throw new IllegalArgumentException("paymentTermDays must be at least 1: " + paymentTermDays);
         }
         requireText(itemText, "itemText");
+        references = references == null ? References.NONE : references;
         fields = fields == null ? Map.of() : Map.copyOf(fields);
     }
 }

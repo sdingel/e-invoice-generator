@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.TestData;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
@@ -157,10 +158,7 @@ class ZugferdXmlGeneratorTest {
         void sellerWithTaxNumberInsteadOfVatId() throws Exception {
             Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
                     "DE89370400440532013000", null, "max@example.com");
-            Invoice example = TestData.invoice();
-            Invoice invoice = new Invoice(example.number(), example.invoiceDate(), example.dueDate(),
-                    example.period(), seller, example.customer(), example.hours(), example.hourlyRate(),
-                    example.netAmount(), example.vatRate(), example.vatAmount(), example.grossAmount());
+            Invoice invoice = TestData.invoice(seller);
 
             Xml withTaxNumber = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
 
@@ -181,7 +179,7 @@ class ZugferdXmlGeneratorTest {
         void buyerVatIdIsIncludedIfConfigured() throws Exception {
             Customer example = TestData.customer();
             Customer customer = new Customer(example.id(), example.name(), null, example.address(), "DE987654321",
-                    null, example.hourlyRate(), example.paymentTermDays(), example.itemText(), Map.of());
+                    null, example.hourlyRate(), example.paymentTermDays(), example.itemText(), null, Map.of());
 
             Xml withVatId = new Xml(new ZugferdXmlGenerator().generateXml(TestData.invoice(customer), List.of()));
 
@@ -194,12 +192,58 @@ class ZugferdXmlGeneratorTest {
             Customer example = TestData.customer();
             Customer customer = new Customer(example.id(), "Müller & Söhne <GmbH>", null,
                     new Address("Weg \"A\" 1", "01067", "Dresden", "DE"), null, null, example.hourlyRate(),
-                    example.paymentTermDays(), example.itemText(), Map.of());
+                    example.paymentTermDays(), example.itemText(), null, Map.of());
 
             Xml special = new Xml(new ZugferdXmlGenerator().generateXml(TestData.invoice(customer), List.of()));
 
             assertThat(special.text("BuyerTradeParty/Name")).isEqualTo("Müller & Söhne <GmbH>");
             assertThat(special.text("BuyerTradeParty/PostalTradeAddress/PostcodeCode")).isEqualTo("01067");
+        }
+    }
+
+    @Nested
+    class ReferencesTest {
+
+        @Test
+        void areWrittenToTheirPlaces() throws Exception {
+            assertThat(xml.childTexts("ApplicableHeaderTradeAgreement", "BuyerReference")).containsExactly("ABC-123");
+            assertThat(xml.childTexts("ApplicableHeaderTradeAgreement/BuyerOrderReferencedDocument", "IssuerAssignedID"))
+                    .containsExactly("4500012345");
+            assertThat(xml.childTexts("ApplicableHeaderTradeAgreement/ContractReferencedDocument", "IssuerAssignedID"))
+                    .containsExactly("Vertrag vom 15.01.2026");
+            assertThat(xml.childTexts("SellerTradeParty", "ID")).containsExactly("70001234");
+            assertThat(xml.childTexts("BuyerTradeParty", "ID")).isEmpty();
+        }
+
+        @Test
+        void areLeftOutIfEmpty() throws Exception {
+            Xml without = new Xml(new ZugferdXmlGenerator().generateXml(TestData.invoice(References.NONE), List.of()));
+
+            assertThat(without.count("BuyerReference")).isZero();
+            assertThat(without.count("BuyerOrderReferencedDocument")).isZero();
+            assertThat(without.count("ContractReferencedDocument")).isZero();
+            assertThat(without.childTexts("SellerTradeParty", "ID")).isEmpty();
+        }
+
+        @Test
+        void eachOneOnItsOwn() throws Exception {
+            Xml onlyOrder = new Xml(new ZugferdXmlGenerator().generateXml(
+                    TestData.invoice(new References(null, "4500012345", null, null)), List.of()));
+
+            assertThat(onlyOrder.text("BuyerOrderReferencedDocument/IssuerAssignedID")).isEqualTo("4500012345");
+            assertThat(onlyOrder.count("BuyerReference")).isZero();
+            assertThat(onlyOrder.count("ContractReferencedDocument")).isZero();
+            assertThat(onlyOrder.childTexts("SellerTradeParty", "ID")).isEmpty();
+        }
+
+        @Test
+        void xmlWithoutReferencesIsValidWithoutWarnings() throws Exception {
+            byte[] generated = new ZugferdXmlGenerator().generateXml(TestData.invoice(References.NONE), List.of());
+
+            ValidationResult result = new MustangValidator().validate(generated);
+
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.valid()).isTrue();
         }
     }
 

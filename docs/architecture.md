@@ -54,8 +54,8 @@ de.steffendingel.einvoicegenerator
 ├── App, AppInfo                # entry point, wiring; name and version from pom.xml
 ├── InvoiceService, Step, ...   # process ①–⑪, knows only the interfaces
 ├── InvoiceCalculator           # ① pure calculation
-├── model/                      # records without logic: Address, Seller, Customer, BillingPeriod,
-│                               # InvoiceRequest, Invoice, Timesheet, ValidationResult
+├── model/                      # records without logic: Address, Seller, Customer, References,
+│                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult
 ├── config/                     # Settings, ConfigLoader (YAML)
 ├── format/                     # GermanFormat (amounts and dates on the invoice)
 ├── html/                       # ②
@@ -97,6 +97,14 @@ Further design decisions:
   so they also hold for values from the dialog.
 - **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
+- **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
+  the configured values, which are only defaults for the dialog and may be `<ask>`; `InvoiceRequest` and
+  `Invoice` hold the values actually used (never `<ask>`). The template and ⑦ both read
+  `invoice.references`, so PDF and XML cannot disagree.
+- **No prefilled input in the dialog:** JLine can prefill the input line with a default (`readLine` with a
+  buffer), but with piped input (no terminal, e.g. `ExecutableJarIT`) typed characters are only appended
+  to it, and Backspace or Ctrl+U have no effect. Defaults are therefore shown in brackets: Enter keeps
+  the default, `-` leaves an optional value out.
 - **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
   (exit code 1); input errors are reported without a stack trace.
 
@@ -174,7 +182,10 @@ for all. The `maven-enforcer-plugin` checks on every build:
   (`Zugferd.date`); a test checks the dates in the XML with several time zones.
 - **Delivery date (BT-72)** is set to the last day of the billing period: it is optional, but without it
   Mustang writes an empty element, which gives warning PEPPOL-EN16931-R008.
-- **No buyer or order reference** (BT-10, BT-13) until a customer asks for it.
+- **References:** contract (BT-12, `ContractReferencedDocument`), order number (BT-13,
+  `BuyerOrderReferencedDocument`), buyer reference (BT-10, `BuyerReference`, Mustang's `referenceNumber`)
+  and supplier number (BT-29, `SellerTradeParty/ID`) are written only if present. None is mandatory in
+  EN 16931; the XML with and without them is valid without warnings.
 - **Totals:** Mustang calculates the totals itself; ⑦ compares them with the `Invoice`, so PDF and XML
   cannot disagree.
 - **Validation:** warnings count as errors; notices (e.g. XRechnung rules such as buyer reference or

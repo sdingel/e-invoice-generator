@@ -12,10 +12,13 @@
 
   Variables:
     invoice      number, invoiceDate, dueDate, period.from/to, hours, hourlyRate, netAmount, vatRate,
-                 vatAmount, grossAmount
+                 vatAmount, grossAmount,
+                 references.contract/orderNumber/buyerReference/supplierNumber (the references on this
+                 invoice as confirmed in the dialog, each may be missing; also in the XML)
     seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email
     customer     name, address.street/zip/city/country, vatId, email, itemText,
                  fields.<key> (free placeholders from customers.yaml, may be missing)
+                 (customer.references are only the configured defaults: use invoice.references)
     attachments  list of attachment labels, e.g. "Tätigkeitsnachweis 10/2026"
     logo         file URI of the logo (missing if no logo is configured)
     format       money(), decimal(), percent(), date(), shortDate(), iban()
@@ -62,7 +65,7 @@
   .recipient .city { margin-top: 6pt; }
 
   .content { padding-top: 8.9cm; }
-  .invoice-date { text-align: right; margin-bottom: 14pt; }
+  .invoice-details { text-align: right; margin-bottom: 14pt; }
   .title { font-weight: bold; }
 
   /* Line items table */
@@ -77,7 +80,7 @@
   table.items tr.total td { font-weight: bold; }
   table.items tr.total td.amount { border-top: 0.75pt solid #000000; }
 
-  .attachments { margin-top: 2.6cm; }
+  .attachments { margin-top: 1.5cm; }
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page */
@@ -147,13 +150,20 @@
 </div>
 
 <div class="content">
-  <div class="invoice-date">Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
+  <#assign references = invoice.references>
+  <div class="invoice-details">
+    <div>Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
+    <#if references.contract??><div>Vertrag: ${references.contract}</div></#if>
+    <#if references.orderNumber??><div>Ihre Bestellnummer: ${references.orderNumber}</div></#if>
+    <#if references.buyerReference??><div>Ihre Referenz: ${references.buyerReference}</div></#if>
+    <#if references.supplierNumber??><div>Unsere Lieferantennummer: ${references.supplierNumber}</div></#if>
+  </div>
 
   <p class="title">Rechnung Nr. ${invoice.number}</p>
 
   <p>Sehr geehrte Damen und Herren,</p>
 
-  <p><#if customer.fields.vertragsdatum??>gemäß unserem Vertrag vom ${customer.fields.vertragsdatum} erlaube<#else>hiermit erlaube</#if> ich mir, folgende Leistungen zu berechnen:</p>
+  <p>hiermit erlaube ich mir, folgende Leistungen zu berechnen:</p>
 
   <table class="items">
     <thead>

@@ -41,7 +41,8 @@ class FileInvoiceArchiveTest {
     }
 
     private static Invoice invoice(String number, LocalDate invoiceDate, YearMonth period) {
-        InvoiceRequest request = new InvoiceRequest(TestData.customer(), BillingPeriod.of(period), BigDecimal.ONE, invoiceDate);
+        InvoiceRequest request = new InvoiceRequest(TestData.customer(), BillingPeriod.of(period), BigDecimal.ONE, invoiceDate,
+                null);
         return new InvoiceCalculator(TestData.seller()).calculate(request, number);
     }
 
@@ -133,7 +134,7 @@ class FileInvoiceArchiveTest {
             archive().store(TestData.invoice(), CONTENT);
             var other = TestData.customer();
             var otherCustomer = new de.steffendingel.einvoicegenerator.model.Customer("muster", "Muster AG", null,
-                    other.address(), null, null, other.hourlyRate(), 14, other.itemText(), null);
+                    other.address(), null, null, other.hourlyRate(), 14, other.itemText(), null, null);
 
             assertThat(archive().findExisting(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 9)))).isEmpty();
             assertThat(archive().findExisting(otherCustomer, BillingPeriod.of(YearMonth.of(2026, 10)))).isEmpty();
@@ -142,7 +143,7 @@ class FileInvoiceArchiveTest {
         @Test
         void findsItAlsoWithAnotherNumberAndDate() throws IOException {
             InvoiceRequest later = new InvoiceRequest(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10)),
-                    BigDecimal.ONE, LocalDate.of(2026, 12, 1));
+                    BigDecimal.ONE, LocalDate.of(2026, 12, 1), null);
             Invoice correction = new InvoiceCalculator(TestData.seller()).calculate(later, "315");
             String stored = archive().store(correction, CONTENT);
 
