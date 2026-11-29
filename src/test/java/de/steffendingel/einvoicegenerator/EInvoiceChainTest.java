@@ -24,6 +24,12 @@ import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDDocumentInformation;
+import org.apache.xmpbox.XMPMetadata;
+import org.apache.xmpbox.schema.DublinCoreSchema;
+import org.apache.xmpbox.type.BadFieldValueException;
+import org.apache.xmpbox.xml.DomXmpParser;
+import org.apache.xmpbox.xml.XmpParsingException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -107,6 +113,41 @@ class EInvoiceChainTest {
         }
 
         @Test
+        void repeatsTitleAuthorAndSubjectInTheXmpMetadata() throws IOException, BadFieldValueException {
+            try (PDDocument document = Loader.loadPDF(eInvoice)) {
+                PDDocumentInformation info = document.getDocumentInformation();
+                assertThat(info.getTitle()).isEqualTo("Rechnung Nr. 302");
+                assertThat(info.getAuthor()).isEqualTo(invoice.seller().name());
+                assertThat(info.getSubject()).isEqualTo("Rechnung Nr. 302");
+                DublinCoreSchema dc = xmp(document).getDublinCoreSchema();
+                assertThat(dc.getTitle()).isEqualTo(info.getTitle());
+                assertThat(dc.getCreators()).containsExactly(info.getAuthor());
+                assertThat(dc.getDescription()).isEqualTo(info.getSubject());
+            }
+        }
+
+        @Test
+        void leavesOutMetadataThatTheTemplateDoesNotSet() throws IOException, BadFieldValueException {
+            byte[] pdf = new OpenHtmlToPdfConverter(null).convert(
+                    "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nur Titel</title>"
+                            + "<meta name=\"subject\" content=\"\"/></head>"
+                            + "<body style=\"font-family: Carlito\"><p>Text</p></body></html>");
+            byte[] result = new ZugferdXmlEmbedder().embed(pdf, xml);
+
+            try (PDDocument document = Loader.loadPDF(result)) {
+                PDDocumentInformation info = document.getDocumentInformation();
+                assertThat(info.getTitle()).isEqualTo("Nur Titel");
+                assertThat(info.getAuthor()).isNull();
+                assertThat(info.getSubject()).isNull();
+                DublinCoreSchema dc = xmp(document).getDublinCoreSchema();
+                assertThat(dc.getTitle()).isEqualTo("Nur Titel");
+                assertThat(dc.getCreators()).isNullOrEmpty();
+                assertThat(dc.getDescription()).isNull();
+            }
+            assertThat(new VeraPdfValidator().validate(result).valid()).isTrue();
+        }
+
+        @Test
         void declaresPdfA3bAndTheZugferdProfile() throws IOException {
             String metadata;
             try (PDDocument document = Loader.loadPDF(eInvoice)) {
@@ -117,6 +158,14 @@ class EInvoiceChainTest {
                     .containsPattern("pdfaid:conformance[^A-Z]*B")
                     .contains("EN 16931")
                     .contains("factur-x.xml");
+        }
+
+        private static XMPMetadata xmp(PDDocument document) throws IOException {
+            try {
+                return new DomXmpParser().parse(document.getDocumentCatalog().getMetadata().toByteArray());
+            } catch (XmpParsingException e) {
+                throw new IOException(e);
+            }
         }
 
         @Test
