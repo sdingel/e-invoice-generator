@@ -19,7 +19,8 @@ hour, once a month.
   embedded XML.
 - **VAT:** always **19 %**, category `S` (no small business exemption, no reverse charge).
 - **One line item** per invoice: quantity = hours (unit `HUR`), price = the customer's hourly rate, a
-  fixed text per customer. Hours may have decimals.
+  fixed text per customer. Hours and hourly rate have at most two decimals (e.g. quarter hours, whole
+  cents), so the PDF and the XML show exactly the same values.
 - **Billing period:** one month, by default the month before the invoice date; it is required on the
   invoice and in the XML.
 - **Invoice numbers:** purely numeric and consecutive across years (e.g. `302`).
@@ -180,13 +181,17 @@ Create the invoice? [Y/n]:
 Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf
 ```
 
-- Dates are entered as `DD.MM.YYYY`, the billing period as `MM/YYYY`; hours take a comma or a point.
+- Dates are entered as `DD.MM.YYYY`, the billing period as `MM/YYYY`; hours take a comma or a point and
+  at most two decimals (`37,5`, `37.25`; no thousands separators, signs or exponents).
+- The customer can be chosen by its number in the list or by its ID (in any case).
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice and is
-  checked right after it is entered (see [Timesheet](#timesheet)).
+  checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with `~/` or `~\`
+  (home directory); a missing, empty or unreadable file is reported and asked for again.
 - If there is already an invoice for the same customer and month, the dialog warns and asks whether to
   continue (default: no).
 
-Exit code: 0 invoice created, 1 error, 2 aborted.
+Exit code: 0 invoice created, 1 error, 2 aborted. An unexpected error (a bug) is reported with its type,
+message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
 document properties of PDF viewers) and XMP CreatorTool with the project URL.
@@ -212,11 +217,13 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template and file name template.
   It contains only seller data that is also needed in the XML (name, address, VAT ID or tax number, IBAN,
-  BIC, email). Display-only details such as job title, phone number, website or bank name belong in the
+  BIC, email). The IBAN may contain spaces; its format and check digits are checked. Display-only details such as job title, phone number, website or bank name belong in the
   template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
-  optional VAT ID and email, hourly rate (net, EUR), payment term in days, line item text, and optional
-  free placeholders for the template (`fields`).
+  optional VAT ID and email, hourly rate (net, EUR, at most two decimals), payment term in days (a whole
+  number, at least 1), line item text, and optional free placeholders for the template (`fields`).
+  The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
+  letter, e.g. `beispiel` or `muster-ag`; it must be unique.
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
   an invoice was stored.
 
@@ -225,8 +232,8 @@ Notes:
 - Write postcodes in quotes (`zip: "01067"`), otherwise YAML drops leading zeros; the tool rejects
   unquoted postcodes.
 - Unknown keys (typos) are reported with their path.
-- Paths: `~/` is the home directory, relative paths are relative to the configuration file. A bare `~`
-  means "empty" in YAML.
+- Paths: `~/` (or `~\` on Windows) is the home directory, relative paths are relative to the
+  configuration file. A bare `~` means "empty" in YAML.
 
 **Free placeholders (`fields`):** any key-value pairs (text) that the template uses as
 `customer.fields.<key>`, e.g.
@@ -296,8 +303,9 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 | `{customerShortName}` | `shortName` of the customer, otherwise its name |
 | `{customerName}`, `{customerId}` | customer name and ID |
 
-- Unknown placeholders are an error at start-up; characters not allowed in file names are replaced by
-  `-`. Non-ASCII characters (e.g. "ü") need a UTF-8 locale.
+- Unknown placeholders are an error at start-up, and so are characters that are not allowed in file
+  names (`/ \ : * ? " < > |`) in the fixed text of the template: there are no subdirectories. In the
+  values of the placeholders such characters are replaced by `-`. Non-ASCII characters (e.g. "ü") need a UTF-8 locale.
 - The tool recognizes earlier invoices by their file names: same customer and month → warning in the
   dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
   of the template, older files are no longer recognized.
