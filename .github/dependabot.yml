@@ -9,7 +9,8 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "[deps]"
+      # The trailing space keeps Dependabot from inserting a colon after "]"
+      prefix: "[deps] "
     ignore:
       # Always the version Mustang brings in; adjusted by hand in the pull request that updates Mustang
       - dependency-name: "org.verapdf:*"
@@ -34,7 +35,8 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     commit-message:
-      prefix: "[deps]"
+      # The trailing space keeps Dependabot from inserting a colon after "]"
+      prefix: "[deps] "
     groups:
       github-actions:
         patterns:
