@@ -18,18 +18,18 @@
         <!-- Dependencies -->
         <pdfbox.version>3.0.8</pdfbox.version>
         <mustang.version>2.26.0</mustang.version>
-        <openhtmltopdf.version>1.1.100</openhtmltopdf.version>
+        <openhtmltopdf.version>1.1.117</openhtmltopdf.version>
         <freemarker.version>2.3.35</freemarker.version>
         <!-- Updated independently of Mustang; a newer 2.x than Mustang's is fine (only our own YAML files
              are read into records) -->
-        <jackson.version>2.22.2</jackson.version>
+        <jackson.version>2.23.0</jackson.version>
         <!-- Always the version Mustang brings in: Mustang's validator uses veraPDF internally. Excluded from
              Dependabot, adjusted by hand together with Mustang (see docs/architecture.md) -->
         <verapdf.version>1.30.2</verapdf.version>
         <commons-logging.version>1.4.0</commons-logging.version>
         <jline.version>4.7.0</jline.version>
         <!-- For slf4j-nop and slf4j-api (dependencyManagement), so that both are updated together -->
-        <slf4j.version>2.0.18</slf4j.version>
+        <slf4j.version>2.0.20</slf4j.version>
         <junit.version>6.1.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
         <!-- KoSIT validator for the test against the reference validation in Germany; its configuration is
