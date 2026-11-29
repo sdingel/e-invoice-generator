@@ -61,7 +61,7 @@ class KositValidationTest {
     @BeforeAll
     static void createAnEInvoiceAndLoadTheKositConfiguration(@TempDir Path tempDir) throws Exception {
         URI configuration = Objects.requireNonNull(
-                KositValidationTest.class.getResource("/kosit/configuration/scenarios.xml")).toURI();
+                KositValidationTest.class.getResource("/kosit/xrechnung-3.0.2-validator-configuration-2026-08-31/scenarios.xml")).toURI();
         processor = ProcessorProvider.getProcessor();
         kosit = new DefaultCheck(processor, Configuration.load(configuration, configuration.resolve(".")).build(processor));
 

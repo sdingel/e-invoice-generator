@@ -222,8 +222,9 @@ Maven Central).
   without validating anything.
 - **Configuration:** the validator needs a configuration of scenarios, schemas and Schematron rules. The
   configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release; it is
-  checked in unchanged under `src/test/resources/kosit/configuration/`, so that the build works without
-  network access (also in cloud sessions, where github.com is usually blocked). Its scenario "EN16931 (CII)"
+  checked in unchanged in a directory named after the release asset
+  (`src/test/resources/kosit/xrechnung-<version>-validator-configuration-<date>/`), so that the build
+  works without network access (also in cloud sessions, where github.com is usually blocked). Its scenario "EN16931 (CII)"
   matches the profile the tool writes (`urn:cen.eu:en16931:2017`) and applies the CII D16B schema and the
   CEN rules of EN 16931; the XRechnung rules do not apply.
 - **Source, licenses and update:** `src/test/resources/kosit/README.md` names the release with its

@@ -2,4 +2,4 @@
 *.cmd text eol=crlf
 src/dist/e-invoice-generator text eol=lf
 # Third-party KoSIT configuration, checked in byte for byte as released (some files have CRLF line endings)
-src/test/resources/kosit/configuration/** -text
+src/test/resources/kosit/xrechnung-*-validator-configuration-*/** -text

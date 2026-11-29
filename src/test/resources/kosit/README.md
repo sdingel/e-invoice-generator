@@ -7,7 +7,7 @@ without network access. It is a test resource and not part of the delivered tool
 
 ## Source
 
-`configuration/` is the unchanged content of the release asset
+`xrechnung-3.0.2-validator-configuration-2026-08-31/` is the unchanged content of the release asset of the same name
 
 - Release: [v2026-08-31](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31)
   of [itplr-kosit/validator-configuration-xrechnung](https://github.com/itplr-kosit/validator-configuration-xrechnung)
@@ -37,9 +37,10 @@ All files are unchanged. `.gitattributes` keeps Git from changing their line end
 
 1. Download the new release asset from
    [the releases](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases) and note its SHA-256.
-2. Replace the content of `configuration/` with the content of the ZIP file (delete the old files first, so that
-   no removed file stays behind).
-3. Set `kosit-validator.version` in `pom.xml` to the validator version named in the release's `CHANGELOG.md`.
-4. Check the licenses of the source repositories again and update `licenses/` and this file (release, file name,
+2. Delete the old directory and unzip the new ZIP file into a directory named like the ZIP file without
+   `.zip`, so that its path shows the release.
+3. Change the path of `scenarios.xml` in `KositValidationTest` to the new directory.
+4. Set `kosit-validator.version` in `pom.xml` to the validator version named in the release's `CHANGELOG.md`.
+5. Check the licenses of the source repositories again and update `licenses/` and this file (release, file name,
    checksum, versions).
-5. Run `mvn test`. If a new rule reports a finding, check whether the tool or the rule is wrong.
+6. Run `mvn test`. If a new rule reports a finding, check whether the tool or the rule is wrong.
