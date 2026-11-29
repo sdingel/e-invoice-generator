@@ -81,7 +81,6 @@ public final class OpenHtmlToPdfConverter implements HtmlToPdfConverter {
         Objects.requireNonNull(xhtml, "xhtml must not be null");
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         PdfRendererBuilder builder = new PdfRendererBuilder()
-                .useFastMode()
                 .usePdfAConformance(PdfAConformance.PDFA_3_B)
                 .useColorProfile(colorProfile)
                 .withHtmlContent(xhtml, baseUri)
