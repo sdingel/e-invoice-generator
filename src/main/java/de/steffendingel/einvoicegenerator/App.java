@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.cli.InteractiveDialog;
 import de.steffendingel.einvoicegenerator.cli.JLineConsole;
 import de.steffendingel.einvoicegenerator.config.ConfigException;
 import de.steffendingel.einvoicegenerator.config.ConfigLoader;
+import de.steffendingel.einvoicegenerator.config.HomePaths;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
@@ -71,11 +72,23 @@ public final class App {
     }
 
     /**
-     * Runs the application; separated from {@link #main} for tests.
+     * Runs the application; separated from {@link #main} for tests. Unexpected exceptions (bugs) are
+     * reported with their type, message and stack trace.
      *
      * @return exit code: 0 invoice created, 1 error, 2 aborted by the user
      */
     static int run(String[] args, Console console, Path home, Path workingDirectory, LocalDate today, PrintStream err) {
+        try {
+            return runChecked(args, console, home, workingDirectory, today, err);
+        } catch (RuntimeException e) {
+            err.println("Unexpected error: " + e);
+            e.printStackTrace(err);
+            return InteractiveDialog.FAILED;
+        }
+    }
+
+    private static int runChecked(String[] args, Console console, Path home, Path workingDirectory, LocalDate today,
+                                  PrintStream err) {
         Options options;
         try {
             options = parse(args, home);
@@ -150,10 +163,8 @@ public final class App {
                     if (i + 1 >= args.length) {
                         throw new IllegalArgumentException("--config needs a directory.");
                     }
-                    String value = args[++i];
-                    // Expanded here because not every shell does it (e.g. cmd.exe); "~\cfg" is the Windows spelling
-                    boolean inHome = value.startsWith("~/") || value.startsWith("~\\");
-                    directory = inHome ? home.resolve(value.substring(2)) : Path.of(value);
+                    // "~" is expanded here because not every shell does it (e.g. cmd.exe)
+                    directory = HomePaths.resolve(args[++i], home, Path.of(""));
                 }
                 default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
             }

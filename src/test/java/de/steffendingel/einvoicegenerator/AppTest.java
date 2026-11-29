@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import de.steffendingel.einvoicegenerator.cli.Console;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog;
 import de.steffendingel.einvoicegenerator.cli.ScriptedConsole;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
@@ -134,6 +135,42 @@ class AppTest {
             assertThat(run(new ScriptedConsole())).isEqualTo(InteractiveDialog.FAILED);
             assertThat(errors()).contains("unknown placeholder(s) in file name template: {nummer}");
         }
+
+        @Test
+        void reportsAFileNameTemplateWithASubdirectoryBeforeAskingAnything() throws IOException {
+            Path settings = configDir.resolve("settings.yaml");
+            Files.writeString(settings, Files.readString(settings).replace("{number} für", "{number}/für"));
+            ScriptedConsole console = new ScriptedConsole();
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(errors()).contains("file name template must not contain");
+            assertThat(console.transcript()).isEmpty();
+        }
+    }
+
+    @Test
+    void reportsUnexpectedErrorsWithTypeMessageAndStackTrace() {
+        Console failing = new Console() {
+            @Override
+            public String readLine(String prompt) {
+                throw new IllegalStateException("something went wrong");
+            }
+
+            @Override
+            public String readPath(String prompt) {
+                return readLine(prompt);
+            }
+
+            @Override
+            public void println(String line) {
+            }
+        };
+
+        assertThat(App.run(new String[0], failing, home, workDir, LocalDate.of(2026, 11, 13),
+                new PrintStream(errors, true, StandardCharsets.UTF_8))).isEqualTo(InteractiveDialog.FAILED);
+        assertThat(errors())
+                .startsWith("Unexpected error: java.lang.IllegalStateException: something went wrong")
+                .contains("\tat de.steffendingel.einvoicegenerator.");
     }
 
     @Test
