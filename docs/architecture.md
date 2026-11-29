@@ -119,6 +119,7 @@ Further design decisions:
 | PDF/A check | [veraPDF](https://verapdf.org/) |
 | Configuration | Jackson with `jackson-dataformat-yaml` |
 | Console | [JLine](https://jline.org/) |
+| Reference validation in Germany (tests only) | [KoSIT validator](https://github.com/itplr-kosit/validator) |
 
 ### PDFBox version
 
@@ -132,6 +133,9 @@ for all. The `maven-enforcer-plugin` checks on every build:
   `dependencyManagement`.
 - `dependencyConvergence`, limited to `org.apache.pdfbox`: for all dependencies it fails on Mustang's own
   tree (slf4j, ph-commons, Saxon and others in slightly different versions).
+
+The enforcer also checks the test dependencies. The KoSIT validator requires Saxon-HE 12.9 and gets 12.10
+from Mustang, which `requireUpperBoundDeps` allows.
 
 ### FreeMarker
 
@@ -204,6 +208,29 @@ for all. The `maven-enforcer-plugin` checks on every build:
   so the embedder overrides `writeDublinCoreSchema` and copies them as `dc:title`, `dc:creator` and
   `dc:description`. A value the template does not set (or sets empty) is left out of both, never replaced
   by the tool name; this keeps the Java code free of invoice text and the two metadata sets equal.
+
+### KoSIT validator (tests only)
+
+Step ⑨ validates with Mustang. The reference in Germany is the KoSIT validator; it is used only in
+`KositValidationTest`, so the delivered tool does not grow (`org.kosit:validator`, scope `test`, from
+Maven Central).
+
+- **Test:** runs in `mvn test` (not against the JAR). It creates a complete e-invoice with `InvoiceService`
+  (all references, seller contact, timesheet), extracts the XML from the PDF as a receiving system would and
+  validates it. As in ⑨, errors and warnings fail the test, notices are ignored. The test also checks that
+  the scenario "EN16931 (CII)" was applied and that a manipulated total is rejected, so that it cannot pass
+  without validating anything.
+- **Configuration:** the validator needs a configuration of scenarios, schemas and Schematron rules. The
+  configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release; it is
+  checked in unchanged in a directory named after the release asset
+  (`src/test/resources/kosit/xrechnung-<version>-validator-configuration-<date>/`), so that the build
+  works without network access (also in cloud sessions, where github.com is usually blocked). Its scenario "EN16931 (CII)"
+  matches the profile the tool writes (`urn:cen.eu:en16931:2017`) and applies the CII D16B schema and the
+  CEN rules of EN 16931; the XRechnung rules do not apply.
+- **Source, licenses and update:** `src/test/resources/kosit/README.md` names the release with its
+  checksum, the licenses (Apache 2.0 for the configuration, EUPL 1.2 for the CEN rules, copyright notices
+  of UN/CEFACT and OASIS in the schemas) and the steps to update it. Validator and configuration are
+  updated together: the configuration's changelog names the validator version it was built for.
 
 ## Storage and numbering
 
