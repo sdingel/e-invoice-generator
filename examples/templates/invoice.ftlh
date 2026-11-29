@@ -70,7 +70,7 @@
   .recipient .city { margin-top: 6pt; }
 
   .content { padding-top: 8.9cm; }
-  .dates { text-align: right; margin-bottom: 14pt; }
+  .invoice-details { text-align: right; margin-bottom: 14pt; }
   .title { font-weight: bold; }
 
   /* Line items table */
@@ -156,7 +156,7 @@
 
 <div class="content">
   <#assign references = invoice.references>
-  <div class="dates">
+  <div class="invoice-details">
     <div>Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
     <#if references.orderNumber??><div>Ihre Bestellnummer: ${references.orderNumber}</div></#if>
     <#if references.buyerReference??><div>Ihre Referenz: ${references.buyerReference}</div></#if>

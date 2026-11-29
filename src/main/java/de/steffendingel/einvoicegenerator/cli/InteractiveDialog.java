@@ -33,8 +33,8 @@ import java.util.regex.Pattern;
 
 /**
  * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
- * configured references, shows a summary and generates the invoice after confirmation. The texts are English; the invoice itself is
- * German (formats, timesheet label).
+ * configured references, shows a summary and generates the invoice after confirmation. The texts are
+ * English; the invoice itself is German (formats, timesheet label).
  */
 public final class InteractiveDialog {
 
@@ -216,8 +216,8 @@ public final class InteractiveDialog {
     }
 
     /**
-     * Asks every configured reference: a configured value is the default ("-" leaves it out), {@link References#ASK}
-     * is asked without a default. References that are not configured are not asked.
+     * Asks every configured reference: a configured value is the default ("-" leaves it out),
+     * {@link References#ASK} is asked without a default. References that are not configured are not asked.
      */
     private References askReferences(References configured) {
         if (configured.equals(References.NONE)) {
