@@ -67,6 +67,7 @@ class ConfigLoaderTest {
             assertThat(seller.vatId()).isEqualTo("DE123456789");
             assertThat(seller.taxNumber()).isNull();
             assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
+            assertThat(seller.phone()).isEqualTo("+49 000 0000000");
             assertThat(settings.outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
             assertThat(settings.logoFile()).isEmpty();
             assertThat(settings.templateFile()).isEmpty();
@@ -109,6 +110,7 @@ class ConfigLoaderTest {
 
             assertThat(settings.outputDir()).isEqualTo(configDir.resolve("out").toAbsolutePath());
             assertThat(settings.logoFile()).contains(configDir.resolve("logo.svg").toAbsolutePath());
+            assertThat(settings.seller().phone()).isNull(); // optional, SELLER has none
         }
 
         @Test

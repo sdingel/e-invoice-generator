@@ -230,8 +230,10 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template and file name template.
   It contains only seller data that is also needed in the XML (name, address, VAT ID or tax number, IBAN,
-  BIC, email). The IBAN may contain spaces; its format and check digits are checked. Display-only details such as job title, phone number, website or bank name belong in the
-  template.
+  BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
+  Name, email and phone (`phone`, free text without format check) are written into the XML as the
+  seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
+  website or bank name belong in the template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
   optional VAT ID and email, hourly rate (net, EUR, at most two decimals), payment term in days (a whole
   number, at least 1), line item text, optional [references](#references) (`references`) and optional free
@@ -300,9 +302,9 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
 - The [references](#references) on the invoice are `invoice.references.contract`, `.orderNumber`,
   `.buyerReference` and `.supplierNumber`, each only if present (`<#if invoice.references.orderNumber??>`).
   `customer.references` are only the configured defaults.
-- **Rule:** everything that is also in the XML (names, addresses, VAT ID, tax number, IBAN, BIC, invoice
-  and customer data, references) comes from the data; only display-only details are fixed in the
-  template. Then the PDF and the XML cannot disagree.
+- **Rule:** everything that is also in the XML (names, addresses, email, phone, VAT ID, tax number,
+  IBAN, BIC, invoice and customer data, references) comes from the data; only display-only details are
+  fixed in the template. Then the PDF and the XML cannot disagree.
 - Relative image paths in your own template are relative to the template's directory.
 
 The built-in template shows the references below the invoice date and starts with "hiermit erlaube ich

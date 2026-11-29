@@ -8,14 +8,18 @@ import java.util.Objects;
 
 /**
  * The invoicing party. Contains only data that is also needed in the e-invoice XML; display-only
- * details (phone, website, ...) are part of the template.
+ * details (mobile number, website, ...) are part of the template.
+ *
+ * <p>For a freelancer, the contact of the invoice (BG-6) is the seller: name, email and phone are
+ * written as the seller's contact.
  *
  * @param vatId     VAT identification number, optional if a tax number is given
  * @param taxNumber tax number, optional if a VAT identification number is given
  * @param iban      IBAN; spaces are removed, format and check digits are checked
+ * @param phone     optional phone number (free text, no format check), contact phone (BT-42)
  */
 public record Seller(String name, Address address, String vatId, String taxNumber,
-                     String iban, String bic, String email) {
+                     String iban, String bic, String email, String phone) {
 
     public Seller {
         requireText(name, "name");
@@ -30,5 +34,6 @@ public record Seller(String name, Address address, String vatId, String taxNumbe
         requireIban(iban, "iban");
         bic = optionalText(bic);
         requireText(email, "email");
+        phone = optionalText(phone);
     }
 }

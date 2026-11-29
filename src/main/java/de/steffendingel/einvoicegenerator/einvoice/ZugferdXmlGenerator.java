@@ -9,6 +9,7 @@ import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 
 import org.mustangproject.BankDetails;
+import org.mustangproject.Contact;
 import org.mustangproject.FileAttachment;
 import org.mustangproject.Item;
 import org.mustangproject.Product;
@@ -83,7 +84,10 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
     }
 
     private static TradeParty seller(Seller seller, References references) {
-        TradeParty party = party(seller.name(), seller.address()).setEmail(seller.email());
+        TradeParty party = party(seller.name(), seller.address())
+                .setEmail(seller.email())
+                // BG-6: for a freelancer, the contact is the seller (BT-41 name, BT-42 phone, BT-43 email)
+                .setContact(new Contact(seller.name(), seller.phone(), seller.email()));
         if (references.supplierNumber() != null) {
             party.setID(references.supplierNumber()); // BT-29: the seller's identifier at the buyer
         }

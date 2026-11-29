@@ -1,7 +1,7 @@
 # Example settings (fictitious data). Copy to your configuration directory and adjust.
 #
 # Only data that is also needed in the e-invoice XML belongs here. Display-only details such as
-# phone number, website or bank name are part of the invoice template.
+# mobile number, website or bank name are part of the invoice template.
 
 seller:
   name: Max Mustermann
@@ -15,6 +15,7 @@ seller:
   iban: DE89 3704 0044 0532 0130 00  # spaces are allowed; format and check digits are checked
   bic: COBADEFFXXX
   email: max@example.com
+  phone: "+49 000 0000000"  # optional, written into the XML as contact phone (no format check)
 
 # Paths: "~/" (or "~\" on Windows) is the home directory, relative paths are relative to this file.
 # (A bare "~" means "empty" in YAML, so always write "~/...".)

@@ -11,16 +11,17 @@
   in settings.yaml.
 
   IMPORTANT: PDF and XML must not contradict each other. Everything that is also in the e-invoice XML
-  must come from the variables below, never typed in: seller name, address, e-mail, VAT ID / tax number,
-  IBAN, BIC; all customer and invoice data. Only details that are NOT in the XML may be written directly
-  into the template: job title, phone, mobile, website, bank name (marked "display only" below).
+  must come from the variables below, never typed in: seller name, address, e-mail, phone, VAT ID / tax
+  number, IBAN, BIC; all customer and invoice data. Only details that are NOT in the XML may be written
+  directly into the template: job title, mobile, website, bank name (marked "display only" below).
 
   Variables:
     invoice      number, invoiceDate, dueDate, period.from/to, hours, hourlyRate, netAmount, vatRate,
                  vatAmount, grossAmount,
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
                  invoice as confirmed in the dialog, each may be missing; also in the XML)
-    seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email
+    seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email,
+                 phone (may be missing)
     customer     name, address.street/zip/city/country, vatId, email, itemText,
                  fields.<key> (free placeholders from customers.yaml, may be missing)
                  (customer.references are only the configured defaults: use invoice.references)
@@ -111,8 +112,8 @@
         <#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if>
       </td>
       <td style="width: 5.5cm">
-        <#-- display only (not in the XML): -->
-        Tel. +49 000 0000000<br/>
+        <#if seller.phone??>Tel. ${seller.phone}<br/></#if>
+        <#-- display only (not in the XML, which has only one phone number): -->
         Mobil +49 000 1111111<br/>
         ${seller.email}<br/>
         www.example.com
