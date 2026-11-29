@@ -32,7 +32,9 @@ import java.util.stream.Collectors;
  * (e.g. {@code hourlyRat}) is reported as the missing key ({@code hourlyRate must not be null}), because
  * Jackson calls the record constructor before it reports unknown keys. Text values that YAML reads as
  * numbers must be quoted, e.g. {@code zip: "01067"}: unquoted, YAML would drop the leading zero.
- * Paths may start with "~" (home directory) or be relative to the directory of {@code settings.yaml}.
+ * Floating-point numbers for integers (e.g. {@code paymentTermDays: 14.7}) are rejected instead of being
+ * truncated. Paths may start with "~/" or "~\\" (home directory, see {@link HomePaths}) or be relative to
+ * the directory of {@code settings.yaml}.
  */
 public final class ConfigLoader {
 
@@ -103,6 +105,8 @@ public final class ConfigLoader {
         // Unquoted numbers for text values (e.g. zip: 01067) would lose leading zeros
         mapper.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
         mapper.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
+        // Otherwise a floating-point number for an integer (e.g. paymentTermDays: 14.7) would be truncated
+        mapper.coercionConfigFor(LogicalType.Integer).setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
         return mapper;
     }
 
@@ -141,11 +145,18 @@ public final class ConfigLoader {
         } else if (e instanceof MismatchedInputException mismatch && mismatch.getTargetType() == String.class
                 && e.getOriginalMessage().startsWith("Cannot coerce")) {
             message = "text must be in quotes, e.g. zip: \"01067\" (without quotes, YAML reads a number)";
+        } else if (e instanceof MismatchedInputException mismatch && isInteger(mismatch.getTargetType())
+                && e.getOriginalMessage().startsWith("Cannot coerce")) {
+            message = "must be a whole number";
         } else {
             message = e.getOriginalMessage();
         }
         String line = e.getLocation() != null ? " (line " + e.getLocation().getLineNr() + ")" : "";
         return (path.isEmpty() ? "" : path + ": ") + message + line;
+    }
+
+    private static boolean isInteger(Class<?> type) {
+        return type == int.class || type == Integer.class;
     }
 
     private Path existingFile(String value, String name, Path baseDir, Path file) throws ConfigException {
@@ -160,15 +171,6 @@ public final class ConfigLoader {
     }
 
     private Path resolve(String value, Path baseDir) {
-        String trimmed = value.trim();
-        Path path;
-        if (trimmed.equals("~")) {
-            path = homeDir;
-        } else if (trimmed.startsWith("~/")) {
-            path = homeDir.resolve(trimmed.substring(2));
-        } else {
-            path = baseDir.resolve(trimmed);
-        }
-        return path.toAbsolutePath().normalize();
+        return HomePaths.resolve(value.trim(), homeDir, baseDir).toAbsolutePath().normalize();
     }
 }
