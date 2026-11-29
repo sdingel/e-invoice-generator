@@ -15,6 +15,8 @@ import java.time.LocalDate;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FileNameTemplateTest {
 
@@ -70,6 +72,16 @@ class FileNameTemplateTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new FileNameTemplate("{invoiceDate} {customerShortName}"))
                 .withMessageContaining("{number}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{period}/{number}", "Rechnungen\\{number}", "{number}: {customerName}", "Rechnung?{number}",
+            "\"{number}\"", "{number} <{period}>", "{number}|{period}", "{number}*", "{number}\t{period}"})
+    void rejectsCharactersThatAreNotAllowedInFileNamesInTheFixedText(String template) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new FileNameTemplate(template))
+                .withMessageContaining("file name template must not contain")
+                .withMessageContaining("no subdirectories");
     }
 
     @Test
