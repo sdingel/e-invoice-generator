@@ -186,6 +186,10 @@ for all. The `maven-enforcer-plugin` checks on every build:
   `BuyerOrderReferencedDocument`), buyer reference (BT-10, `BuyerReference`, Mustang's `referenceNumber`)
   and supplier number (BT-29, `SellerTradeParty/ID`) are written only if present. None is mandatory in
   EN 16931; the XML with and without them is valid without warnings.
+- **Seller contact (BG-6)** is always written: for a freelancer, the contact is the seller, so name
+  (BT-41) and email (BT-43) are the seller's, the phone (BT-42) is written only if `phone` is set. BG-6
+  is optional in EN 16931 and mandatory in XRechnung. Without a phone Mustang writes no empty element;
+  the XML with and without phone is valid without warnings.
 - **Totals:** Mustang calculates the totals itself; ⑦ compares them with the `Invoice`, so PDF and XML
   cannot disagree.
 - **Validation:** warnings count as errors; notices (e.g. XRechnung rules such as buyer reference or

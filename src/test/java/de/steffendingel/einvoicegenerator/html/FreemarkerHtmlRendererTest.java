@@ -73,18 +73,20 @@ class FreemarkerHtmlRendererTest {
                     .contains("USt-IdNr.: DE123456789")
                     .contains("IBAN: DE89 3704 0044 0532 0130 00")
                     .contains("BIC: COBADEFFXXX")
-                    .contains("max@example.com");
+                    .contains("max@example.com")
+                    .contains("Tel. +49 000 0000000");
         }
 
         @Test
         void showsTheTaxNumberIfThereIsNoVatId() throws IOException {
             Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
-                    "DE89370400440532013000", null, "max@example.com");
+                    "DE89370400440532013000", null, "max@example.com", null);
             Invoice invoice = TestData.invoice(seller);
 
             String html = render(invoice);
 
-            assertThat(html).contains("Steuernummer: 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC:");
+            assertThat(html).contains("Steuernummer: 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC:")
+                    .doesNotContain("Tel.");
         }
 
         @Test
@@ -209,6 +211,15 @@ class FreemarkerHtmlRendererTest {
                     .contains("hiermit erlaube ich mir, folgende Leistungen zu berechnen:")
                     .doesNotContain("gemäß")
                     .doesNotContain("Bestellnummer");
+        }
+
+        @Test
+        void takesThePhoneNumberFromTheSettings() throws IOException {
+            Seller withoutPhone = new Seller("Max Mustermann", TestData.sellerAddress(), "DE123456789", null,
+                    "DE89370400440532013000", null, "max@example.com", null);
+
+            assertThat(renderExample(TestData.invoice())).contains("Tel. +49 000 0000000").contains("Mobil ");
+            assertThat(renderExample(TestData.invoice(withoutPhone))).doesNotContain("Tel.").contains("Mobil ");
         }
 
         @Test
