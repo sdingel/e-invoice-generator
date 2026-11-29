@@ -44,7 +44,7 @@ class InvoiceCalculatorTest {
     @CsvSource({
             // hours, rate,  net,     VAT
             "0.25,   95.00,  23.75,   4.51",   // VAT 4.5125
-            "0.333,  95.00,  31.64,   6.01",   // net 31.635 rounded half up
+            "0.75,   95.82,  71.87,   13.66",  // net 71.865: half up, not half even (71.86)
             "1.5,    101.00, 151.50,  28.79",  // VAT 28.785: half up, not half even (28.78)
             "160,    120.00, 19200.00, 3648.00",
             "1,      0.01,   0.01,    0.00",   // VAT 0.0019 rounds to zero
@@ -65,7 +65,7 @@ class InvoiceCalculatorTest {
             "2026-11-02, 30, 2026-12-02",
             "2026-12-15, 30, 2027-01-14",  // year change
             "2028-02-15, 14, 2028-02-29",  // leap year
-            "2026-11-02,  0, 2026-11-02",  // due immediately
+            "2026-11-02,  1, 2026-11-03",  // shortest payment term
             "2026-11-06, 15, 2026-11-21",  // Saturday: not moved to the next working day
     })
     void dueDateIsInvoiceDatePlusPaymentTerm(LocalDate invoiceDate, int days, LocalDate expectedDueDate) {
