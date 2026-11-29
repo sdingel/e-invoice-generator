@@ -30,29 +30,61 @@ public final class TestData {
         return new Customer("beispiel", "Beispiel GmbH", "Beispielkunde",
                 new Address("Beispielweg 2", "54321", "Beispielstadt", "DE"),
                 null, "buchhaltung@example.com", hourlyRate, paymentTermDays,
-                "Beratungs- und Entwicklungsleistungen", Map.of("vertragsdatum", "15.01.2026"));
+                "Beratungs- und Entwicklungsleistungen", references(), Map.of());
     }
 
-    /** The invoice from the proof of concept: 37.5 h × 95.00 € = 3,562.50 € net, invoice number 302. */
+    /** All four references, as configured for the example customer. */
+    public static References references() {
+        return new References("Vertrag vom 15.01.2026", "4500012345", "ABC-123", "70001234");
+    }
+
+    /**
+     * The invoice from the proof of concept: 37.5 h × 95.00 € = 3,562.50 € net, invoice number 302, with
+     * the references of the example customer.
+     */
     public static Invoice invoice() {
         return invoice(customer());
     }
 
+    /** With the configured references of the customer, as if they were confirmed in the dialog. */
     public static Invoice invoice(Customer customer) {
+        return invoice(customer, customer.references().containsAsk() ? References.NONE : customer.references());
+    }
+
+    public static Invoice invoice(Customer customer, References references) {
         InvoiceRequest request = new InvoiceRequest(customer, BillingPeriod.of(YearMonth.of(2026, 10)),
-                new BigDecimal("37.5"), LocalDate.of(2026, 11, 2));
+                new BigDecimal("37.5"), LocalDate.of(2026, 11, 2), references);
         return new InvoiceCalculator(seller()).calculate(request, "302");
+    }
+
+    /** The example invoice with other references. */
+    public static Invoice invoice(References references) {
+        return invoice(customer(), references);
+    }
+
+    /** The example invoice with another seller. */
+    public static Invoice invoice(Seller seller) {
+        Invoice i = invoice();
+        return new Invoice(i.number(), i.invoiceDate(), i.dueDate(), i.period(), seller, i.customer(),
+                i.references(), i.hours(), i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount());
     }
 
     /** Copy of the example customer with other free fields. */
     public static Customer customerWithFields(Map<String, String> fields) {
         Customer c = customer();
         return new Customer(c.id(), c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                c.paymentTermDays(), c.itemText(), fields);
+                c.paymentTermDays(), c.itemText(), c.references(), fields);
+    }
+
+    /** Copy of the example customer with other configured references. */
+    public static Customer customerWithReferences(References references) {
+        Customer c = customer();
+        return new Customer(c.id(), c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
+                c.paymentTermDays(), c.itemText(), references, c.fields());
     }
 
     public static InvoiceRequest request(String hours) {
         return new InvoiceRequest(customer(), BillingPeriod.of(YearMonth.of(2026, 10)),
-                new BigDecimal(hours), LocalDate.of(2026, 11, 2));
+                new BigDecimal(hours), LocalDate.of(2026, 11, 2), references());
     }
 }

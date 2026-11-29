@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.TestData;
 
@@ -79,10 +80,7 @@ class FreemarkerHtmlRendererTest {
         void showsTheTaxNumberIfThereIsNoVatId() throws IOException {
             Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
                     "DE89370400440532013000", null, "max@example.com");
-            Invoice example = TestData.invoice();
-            Invoice invoice = new Invoice(example.number(), example.invoiceDate(), example.dueDate(),
-                    example.period(), seller, example.customer(), example.hours(), example.hourlyRate(),
-                    example.netAmount(), example.vatRate(), example.vatAmount(), example.grossAmount());
+            Invoice invoice = TestData.invoice(seller);
 
             String html = render(invoice);
 
@@ -136,7 +134,8 @@ class FreemarkerHtmlRendererTest {
             Customer example = TestData.customer();
             Customer customer = new Customer(example.id(), "Müller & Söhne <GmbH>", null,
                     new Address("Weg \"A\" 1", "54321", "Ort", "DE"), null, null, example.hourlyRate(),
-                    example.paymentTermDays(), "Beratung & Entwicklung", Map.of("ansprechpartner", "z. Hd. <Chef>"));
+                    example.paymentTermDays(), "Beratung & Entwicklung",
+                    new References("Vertrag <A&B>", null, null, null), Map.of("ansprechpartner", "z. Hd. <Chef>"));
 
             String html = render(TestData.invoice(customer));
 

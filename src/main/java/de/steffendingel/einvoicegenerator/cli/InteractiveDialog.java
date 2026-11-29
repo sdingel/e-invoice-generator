@@ -9,6 +9,7 @@ import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.model.ValidationResult;
 
@@ -31,8 +32,8 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * The interactive dialog: asks for customer, invoice date, billing period, hours and timesheet, shows a
- * summary and generates the invoice after confirmation. The texts are English; the invoice itself is
+ * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
+ * configured references, shows a summary and generates the invoice after confirmation. The texts are English; the invoice itself is
  * German (formats, timesheet label).
  */
 public final class InteractiveDialog {
@@ -50,6 +51,8 @@ public final class InteractiveDialog {
     private static final DateTimeFormatter MONTH_OUTPUT = DateTimeFormatter.ofPattern("MM/yyyy");
     /** Digits with at most two decimals (quarter hours are enough); no sign, exponent or thousands separator. */
     private static final Pattern HOURS_INPUT = Pattern.compile("[0-9]+([.,][0-9]{1,2})?");
+    /** Answer that leaves a configured reference off the invoice. */
+    private static final String NO_REFERENCE = "-";
 
     private static final Map<Step, String> STEP_TEXTS = Map.ofEntries(
             Map.entry(Step.CALCULATE_INVOICE, "Invoice number checked"),
@@ -119,7 +122,8 @@ public final class InteractiveDialog {
 
         BigDecimal hours = askHours();
         Timesheet timesheet = askTimesheet(period);
-        Invoice invoice = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate));
+        References references = askReferences(customer.references());
+        Invoice invoice = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate, references));
 
         printSummary(invoice, timesheet);
         if (!askYesNo("Create the invoice?", true)) {
@@ -211,6 +215,43 @@ public final class InteractiveDialog {
         }
     }
 
+    /**
+     * Asks every configured reference: a configured value is the default ("-" leaves it out), {@link References#ASK}
+     * is asked without a default. References that are not configured are not asked.
+     */
+    private References askReferences(References configured) {
+        if (configured.equals(References.NONE)) {
+            return References.NONE;
+        }
+        console.println("References (Enter keeps the value in brackets, " + NO_REFERENCE + " leaves the reference out):");
+        return new References(
+                askReference("Contract", configured.contract()),
+                askReference("Order number", configured.orderNumber()),
+                askReference("Buyer reference", configured.buyerReference()),
+                askReference("Supplier number", configured.supplierNumber()));
+    }
+
+    /** Returns the value for the invoice, {@code null} for none. */
+    private String askReference(String label, String configured) {
+        if (configured == null) {
+            return null;
+        }
+        boolean ask = configured.equals(References.ASK);
+        while (true) {
+            String answer = console.readLine(ask ? label + ": " : label + " [" + configured + "]: ").trim();
+            if (answer.isEmpty()) {
+                return ask ? null : configured;
+            }
+            if (answer.equals(NO_REFERENCE)) {
+                return null;
+            }
+            if (!answer.equals(References.ASK)) {
+                return answer;
+            }
+            console.println("  Please enter the reference, or " + NO_REFERENCE + " to leave it out.");
+        }
+    }
+
     /** Resolves "~" (see {@link HomePaths}) and relative paths; prints a message and returns empty if there is no such file. */
     private Optional<Path> resolve(String input) {
         if (input.isEmpty()) {
@@ -287,8 +328,19 @@ public final class InteractiveDialog {
         console.println(row("plus " + GermanFormat.percent(invoice.vatRate()) + " VAT", amount(invoice.vatAmount())));
         console.println(row("Total", amount(invoice.grossAmount())));
         console.println(row("Due date", GermanFormat.date(invoice.dueDate())));
+        References references = invoice.references();
+        printIfPresent("Contract", references.contract());
+        printIfPresent("Order number", references.orderNumber());
+        printIfPresent("Buyer reference", references.buyerReference());
+        printIfPresent("Supplier number", references.supplierNumber());
         console.println(row("Attachment", timesheet.label() + " (" + timesheet.fileName() + ")"));
         console.println(LINE);
+    }
+
+    private void printIfPresent(String label, String value) {
+        if (value != null) {
+            console.println(row(label, value));
+        }
     }
 
     private static String row(String label, String value) {

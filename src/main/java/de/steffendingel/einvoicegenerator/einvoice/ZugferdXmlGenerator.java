@@ -4,6 +4,7 @@ import de.steffendingel.einvoicegenerator.format.GermanFormat;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 
@@ -11,6 +12,7 @@ import org.mustangproject.BankDetails;
 import org.mustangproject.FileAttachment;
 import org.mustangproject.Item;
 import org.mustangproject.Product;
+import org.mustangproject.ReferencedDocument;
 import org.mustangproject.TradeParty;
 import org.mustangproject.ZUGFeRD.TransactionCalculator;
 import org.mustangproject.ZUGFeRD.ZUGFeRD2PullProvider;
@@ -60,9 +62,19 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 .setDeliveryDate(Zugferd.date(invoice.period().to()))
                 .setPaymentTermDescription("Zahlbar bis " + GermanFormat.date(invoice.dueDate()) + " ohne Abzug.")
                 .setCurrency("EUR")
-                .setSender(seller(invoice.seller()))
+                .setSender(seller(invoice.seller(), invoice.references()))
                 .setRecipient(buyer(invoice.customer()))
                 .addItem(new Item(product, invoice.hourlyRate(), invoice.hours()));
+        References references = invoice.references();
+        if (references.contract() != null) {
+            transaction.setContractReferencedDocument(new ReferencedDocument(references.contract())); // BT-12
+        }
+        if (references.orderNumber() != null) {
+            transaction.setBuyerOrderReferencedDocumentID(references.orderNumber()); // BT-13
+        }
+        if (references.buyerReference() != null) {
+            transaction.setReferenceNumber(references.buyerReference()); // BT-10
+        }
         for (Timesheet timesheet : timesheets) {
             transaction.embedFileInXML(new FileAttachment(timesheet.fileName(), "application/pdf", "Data",
                     timesheet.pdf()).setDescription(timesheet.label()));
@@ -70,8 +82,11 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
         return transaction;
     }
 
-    private static TradeParty seller(Seller seller) {
+    private static TradeParty seller(Seller seller, References references) {
         TradeParty party = party(seller.name(), seller.address()).setEmail(seller.email());
+        if (references.supplierNumber() != null) {
+            party.setID(references.supplierNumber()); // BT-29: the seller's identifier at the buyer
+        }
         if (seller.vatId() != null) {
             party.addVATID(seller.vatId());
         }

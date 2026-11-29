@@ -118,7 +118,7 @@ class OpenHtmlToPdfConverterTest {
             Customer example = TestData.customer();
             Customer customer = new Customer(example.id(), "Müller & Söhne – Łódź „Test“", null,
                     new Address("Weg 1", "54321", "Ort", "DE"), null, null, example.hourlyRate(),
-                    example.paymentTermDays(), "Beratung", Map.of());
+                    example.paymentTermDays(), "Beratung", null, Map.of());
             String xhtml = new FreemarkerHtmlRenderer().renderHtml(TestData.invoice(customer), ATTACHMENTS);
 
             assertThat(text(converter.convert(xhtml))).contains("Müller & Söhne – Łódź „Test“");

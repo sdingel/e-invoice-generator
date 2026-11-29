@@ -51,7 +51,7 @@ class InvoiceCalculatorTest {
     })
     void roundsHalfUpToCents(String hours, String rate, String net, String vat) {
         InvoiceRequest request = new InvoiceRequest(TestData.customer(new BigDecimal(rate), 30),
-                BillingPeriod.of(YearMonth.of(2026, 10)), new BigDecimal(hours), LocalDate.of(2026, 11, 2));
+                BillingPeriod.of(YearMonth.of(2026, 10)), new BigDecimal(hours), LocalDate.of(2026, 11, 2), null);
 
         Invoice invoice = calculator.calculate(request, "1");
 
@@ -70,7 +70,7 @@ class InvoiceCalculatorTest {
     })
     void dueDateIsInvoiceDatePlusPaymentTerm(LocalDate invoiceDate, int days, LocalDate expectedDueDate) {
         InvoiceRequest request = new InvoiceRequest(TestData.customer(new BigDecimal("95.00"), days),
-                BillingPeriod.previousMonthOf(invoiceDate), BigDecimal.ONE, invoiceDate);
+                BillingPeriod.previousMonthOf(invoiceDate), BigDecimal.ONE, invoiceDate, null);
 
         assertThat(calculator.calculate(request, "1").dueDate()).isEqualTo(expectedDueDate);
     }
@@ -87,6 +87,7 @@ class InvoiceCalculatorTest {
         assertThat(invoice.seller()).isEqualTo(TestData.seller());
         assertThat(invoice.hours()).isEqualByComparingTo("37.5");
         assertThat(invoice.hourlyRate()).isEqualByComparingTo("95.00");
+        assertThat(invoice.references()).isEqualTo(TestData.references());
     }
 
     @Test

@@ -53,7 +53,7 @@ class FileNameTemplateTest {
     void takesTheMonthInWhichTheBillingPeriodStarts() {
         InvoiceRequest request = new InvoiceRequest(TestData.customer(),
                 new BillingPeriod(LocalDate.of(2026, 9, 15), LocalDate.of(2026, 10, 14)),
-                BigDecimal.TEN, LocalDate.of(2026, 10, 20));
+                BigDecimal.TEN, LocalDate.of(2026, 10, 20), null);
         Invoice invoice = new InvoiceCalculator(TestData.seller()).calculate(request, "303");
 
         assertThat(new FileNameTemplate("{number} {period}").fileName(invoice)).isEqualTo("303 2026-09.pdf");
@@ -107,6 +107,6 @@ class FileNameTemplateTest {
 
     private static Customer withName(Customer c, String name, String shortName) {
         return new Customer(c.id(), name, shortName, c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                c.paymentTermDays(), c.itemText(), Map.of());
+                c.paymentTermDays(), c.itemText(), c.references(), Map.of());
     }
 }

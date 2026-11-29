@@ -37,7 +37,7 @@ public final class InvoiceCalculator {
 
         return new Invoice(number, request.invoiceDate(),
                 request.invoiceDate().plusDays(request.customer().paymentTermDays()),
-                request.period(), seller, request.customer(), request.hours(), hourlyRate,
+                request.period(), seller, request.customer(), request.references(), request.hours(), hourlyRate,
                 net, VAT_RATE, vat, gross);
     }
 

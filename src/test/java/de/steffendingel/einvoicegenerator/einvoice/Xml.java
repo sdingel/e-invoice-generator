@@ -1,12 +1,15 @@
 package de.steffendingel.einvoicegenerator.einvoice;
 
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 
 import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 /**
  * Reads values from the CII XML with XPath. Paths use local element names separated by "/", e.g.
@@ -35,6 +38,20 @@ final class Xml {
     int count(String path) throws Exception {
         return ((Number) XPathFactory.newInstance().newXPath()
                 .evaluate("count(" + toXPath(path) + ")", document, XPathConstants.NUMBER)).intValue();
+    }
+
+    /**
+     * The texts of the direct child elements with the given name of the first element at the path, e.g. only
+     * {@code SellerTradeParty/ID} and not {@code SellerTradeParty/SpecifiedTaxRegistration/ID}.
+     */
+    List<String> childTexts(String path, String child) throws Exception {
+        NodeList nodes = (NodeList) XPathFactory.newInstance().newXPath()
+                .evaluate(toXPath(path) + "/*[local-name()='" + child + "']", document, XPathConstants.NODESET);
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            texts.add(nodes.item(i).getTextContent().trim());
+        }
+        return texts;
     }
 
     private static String toXPath(String path) {
