@@ -198,6 +198,12 @@ for all. The `maven-enforcer-plugin` checks on every build:
   the project URL. Mustang 2.26.0 appends "(via mustangproject.org ${project.version})" to the producer
   in the document information with an unreplaced placeholder; the embedder fills in the Mustang version
   from `pom.xml`. That producer differs from the XMP producer, which PDF/A-3 allows.
+  Title, author and subject come only from the template (`<title>`, `<meta name="author">`,
+  `<meta name="subject">`); openhtmltopdf writes them into the document information and Mustang leaves
+  them unchanged. Mustang would write new XMP metadata without a title and with the tool as `dc:creator`,
+  so the embedder overrides `writeDublinCoreSchema` and copies them as `dc:title`, `dc:creator` and
+  `dc:description`. A value the template does not set (or sets empty) is left out of both, never replaced
+  by the tool name; this keeps the Java code free of invoice text and the two metadata sets equal.
 
 ## Storage and numbering
 

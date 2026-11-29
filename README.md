@@ -207,7 +207,9 @@ Exit code: 0 invoice created, 1 error, 2 aborted. An unexpected error (a bug) is
 message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
-document properties of PDF viewers) and XMP CreatorTool with the project URL.
+document properties of PDF viewers) and XMP CreatorTool with the project URL. Title, author and subject
+are taken from the template (`<title>`, `<meta name="author">`, `<meta name="subject">`) and written both
+into the document information and the XMP metadata; a value the template does not set is left out.
 
 ## Build
 
