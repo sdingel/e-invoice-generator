@@ -150,8 +150,9 @@ e-invoice-generator --config ~/my-config  # other configuration directory
 e-invoice-generator --version             # show the version
 ```
 
-The dialog asks for customer, invoice date, billing period (month), hours and the timesheet (Tab completes
-file names), shows a summary and creates the e-invoice after confirmation, reporting each step ① to ⑪:
+The dialog asks for customer, invoice date, billing period (month), hours, the timesheet (Tab completes
+file names) and the references configured for the customer, shows a summary and creates the e-invoice after
+confirmation, reporting each step ① to ⑪:
 
 ```
 Customer:
@@ -163,6 +164,11 @@ Billing period [10/2026]:
 Hours: 37,5
 Timesheet (PDF): ~/Downloads/nachweis.pdf
 ✔ Timesheet is suitable
+References (Enter keeps the value in brackets, - leaves the reference out):
+Contract [Vertrag vom 15.01.2026]:
+Order number: 4500012345
+Buyer reference [ABC-123]:
+Supplier number [70001234]:
 ────────────────────────────────────────────────────
 Invoice no. 302 to Beispiel GmbH
 Invoice date             14.11.2026
@@ -171,6 +177,10 @@ Billing period           01.10.2026 – 31.10.2026
 plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
+Contract                 Vertrag vom 15.01.2026
+Order number             4500012345
+Buyer reference          ABC-123
+Supplier number          70001234
 Attachment               Tätigkeitsnachweis 10/2026 (nachweis.pdf)
 ────────────────────────────────────────────────────
 Create the invoice? [Y/n]:
@@ -189,6 +199,9 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   (home directory); a missing, empty or unreadable file is reported and asked for again.
 - If there is already an invoice for the same customer and month, the dialog warns and asks whether to
   continue (default: no).
+- Only the references configured for the customer are asked (see [References](#references)): Enter keeps
+  the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
+  invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
 
 Exit code: 0 invoice created, 1 error, 2 aborted. An unexpected error (a bug) is reported with its type,
 message and stack trace.
@@ -221,7 +234,8 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
   optional VAT ID and email, hourly rate (net, EUR, at most two decimals), payment term in days (a whole
-  number, at least 1), line item text, and optional free placeholders for the template (`fields`).
+  number, at least 1), line item text, optional [references](#references) (`references`) and optional free
+  placeholders for the template (`fields`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
@@ -236,10 +250,41 @@ Notes:
   configuration file. A bare `~` means "empty" in YAML.
 
 **Free placeholders (`fields`):** any key-value pairs (text) that the template uses as
-`customer.fields.<key>`, e.g.
-`<#if customer.fields.vertragsdatum??>gemäß unserem Vertrag vom ${customer.fields.vertragsdatum} …<#else>hiermit …</#if>`
-or `${customer.fields.ansprechpartner!}` (prints nothing if the value is missing). The values are used
+`customer.fields.<key>`, e.g. `${customer.fields.ansprechpartner!}` (prints nothing if the value is missing)
+or `<#if customer.fields.ansprechpartner??>…</#if>`. The values are used
 as they are, so write dates already in the desired format. They appear only in the PDF, not in the XML.
+
+### References
+
+Some receiving systems, mostly of larger companies, assign incoming invoices by a reference, e.g. the order
+number. For such customers, `customers.yaml` takes an optional block `references`; each entry is optional:
+
+```yaml
+    references:
+      contract: "Vertrag vom 15.01.2026"   # contract reference
+      orderNumber: "4500012345"            # the customer's order number
+      buyerReference: "ABC-123"            # buyer reference, e.g. a cost centre
+      supplierNumber: "70001234"           # your supplier number at the customer
+```
+
+| Key | Dialog | Built-in template | XML (EN 16931) |
+|---|---|---|---|
+| `contract` | Contract | Vertrag: … | BT-12, `ContractReferencedDocument` |
+| `orderNumber` | Order number | Ihre Bestellnummer: … | BT-13, `BuyerOrderReferencedDocument` |
+| `buyerReference` | Buyer reference | Ihre Referenz: … | BT-10, `BuyerReference` |
+| `supplierNumber` | Supplier number | Unsere Lieferantennummer: … | BT-29, `SellerTradeParty/ID` |
+
+- The values are free text without format checks; leading and trailing spaces are removed. Write them in
+  quotes: unquoted, YAML would read `0070001234` as a number (the tool rejects that).
+- `<ask>` (e.g. `orderNumber: "<ask>"`): the reference is asked for each invoice, without a default; useful
+  if a customer issues a new order number for every invoice.
+- The dialog asks every configured reference; the values confirmed there appear on the invoice and in the
+  XML. References that are not configured are neither asked nor on the invoice.
+- **None of these references is mandatory in EN 16931** (only XRechnung requires the buyer reference,
+  Peppol BIS the buyer reference or the order number); invoices without them are accepted, e.g. by DATEV.
+  Recommendation: before the first real invoice,
+  send each customer a sample invoice and ask which references their system requires.
+  (Own technical assessment, no legal or tax advice.)
 
 ## Invoice template
 
@@ -252,10 +297,18 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
 - Available data: `invoice`, `seller`, `customer` (including `customer.fields`), `attachments` (labels
   of the timesheets), `logo` (only if set) and `format` for amounts and dates in German format, e.g.
   `${format.money(invoice.grossAmount)}`.
+- The [references](#references) on the invoice are `invoice.references.contract`, `.orderNumber`,
+  `.buyerReference` and `.supplierNumber`, each only if present (`<#if invoice.references.orderNumber??>`).
+  `customer.references` are only the configured defaults.
 - **Rule:** everything that is also in the XML (names, addresses, VAT ID, tax number, IBAN, BIC, invoice
-  and customer data) comes from the data; only display-only details are fixed in the template. Then the
-  PDF and the XML cannot disagree.
+  and customer data, references) comes from the data; only display-only details are fixed in the
+  template. Then the PDF and the XML cannot disagree.
 - Relative image paths in your own template are relative to the template's directory.
+
+The built-in template shows the references below the invoice date and starts with "hiermit erlaube ich
+mir, …". The example in [`examples/templates/`](examples/templates/) puts the contract into the intro
+sentence instead: "gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir, …" (with the contract
+`Vertrag vom 15.01.2026`), otherwise "hiermit erlaube ich mir, …".
 
 ## Fonts and logo
 
