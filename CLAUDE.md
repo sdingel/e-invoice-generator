@@ -48,6 +48,11 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
   go through a branch and a pull request; there is no special rule for their subject line, just a
   meaningful description. Approved special cases:
   - Changes to this file (`CLAUDE.md`).
+  - Dependabot pull requests (`.github/dependabot.yml`). They keep their own branch names (`dependabot/*`)
+    and commit subjects (prefix `[deps]`). Only the user merges them, with a merge commit as usual; no
+    auto-merge. If one fails, commit the fix directly on its `dependabot/*` branch, also with the prefix
+    `[deps]`. Dependabot then stops rebasing the branch; resolve conflicts by merging `main`, never by
+    force-pushing.
 - When an issue is completely implemented and all open questions to the user are resolved, create the
   pull request without being asked.
 - The pull request closes its issue automatically: put `Closes #12` in the description. If the pull

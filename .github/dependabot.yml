@@ -1,0 +1,43 @@
+# Version updates by Dependabot (security updates are switched on in the repository settings).
+# Dependabot pull requests need no issue; see CLAUDE.md and "Dependency updates" in docs/architecture.md.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      # The trailing space keeps Dependabot from inserting a colon after "]"
+      prefix: "[deps] "
+    ignore:
+      # Always the version Mustang brings in; adjusted by hand in the pull request that updates Mustang
+      - dependency-name: "org.verapdf:*"
+    # A dependency belongs to the first group it matches. Major updates of the libraries are in no group
+    # and therefore get one pull request each.
+    groups:
+      maven-plugins:
+        patterns:
+          - "org.apache.maven.plugins:*"
+          - "org.codehaus.mojo:*"
+      libraries:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      # The trailing space keeps Dependabot from inserting a colon after "]"
+      prefix: "[deps] "
+    groups:
+      github-actions:
+        patterns:
+          - "*"
