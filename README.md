@@ -363,6 +363,11 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 - Unknown placeholders are an error at start-up, and so are characters that are not allowed in file
   names (`/ \ : * ? " < > |`) in the fixed text of the template: there are no subdirectories. In the
   values of the placeholders such characters are replaced by `-`. Non-ASCII characters (e.g. "ü") need a UTF-8 locale.
+- The default name contains an umlaut ("für") and spaces; umlauts can also come from the names in the
+  placeholders. Mail gateways and upload portals occasionally mangle such names when the invoice is sent.
+  If a customer's system has problems with them, set an own template with ASCII characters only, e.g.
+  `fileName: "{invoiceDate}_Rechnung_{number}_{period}.pdf"`; names with umlauts in the placeholders
+  are then better left out (e.g. use a `shortName` without umlauts).
 - The tool recognizes earlier invoices by their file names: same customer and month → warning in the
   dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
   of the template, older files are no longer recognized.
