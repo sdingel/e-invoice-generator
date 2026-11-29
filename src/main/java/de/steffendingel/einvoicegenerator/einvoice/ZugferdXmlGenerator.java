@@ -70,7 +70,7 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
             transaction.setContractReferencedDocument(new ReferencedDocument(references.contract())); // BT-12
         }
         if (references.orderNumber() != null) {
-            transaction.setBuyerOrderReferencedDocumentID(references.orderNumber()); // BT-13
+            transaction.setBuyerOrderReferencedDocument(new ReferencedDocument(references.orderNumber())); // BT-13
         }
         if (references.buyerReference() != null) {
             transaction.setReferenceNumber(references.buyerReference()); // BT-10

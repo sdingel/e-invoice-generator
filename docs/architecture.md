@@ -230,6 +230,8 @@ for all. The `maven-enforcer-plugin` checks on every build:
   dropped overlapping files such as all but one `NOTICE`.
 - The library JARs keep their Maven file names (`artifactId-version.jar`). There are no collisions at
   present; if one appears, both plugins have to prepend the group ID.
+- Uses of deprecated APIs are reported with file and line (`showDeprecation` of the compiler plugin), as
+  warnings and not as errors, so that a library update does not break the build at once.
 - Library logging is switched off (`slf4j-nop`, `XRLog`, java.util.logging at `SEVERE`); the tool reports
   problems itself.
 - `*IT` tests (Failsafe) run against the finished JAR: help, version, the start script of the current
