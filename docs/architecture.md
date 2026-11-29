@@ -129,8 +129,8 @@ for all. The `maven-enforcer-plugin` checks on every build:
 
 - `requireMavenVersion` and `requireJavaVersion`
 - `requireUpperBoundDeps`: no library in an older version than required anywhere. It found
-  `commons-logging` 1.3.0 (Mustang → FOP) instead of 1.4.0 (PDFBox); that is the only entry in
-  `dependencyManagement`.
+  `commons-logging` 1.3.0 (Mustang → FOP) instead of 1.4.0 (PDFBox), which is therefore pinned in
+  `dependencyManagement`. The other entry there is `slf4j-api` (see Dependency updates).
 - `dependencyConvergence`, limited to `org.apache.pdfbox`: for all dependencies it fails on Mustang's own
   tree (slf4j, ph-commons, Saxon and others in slightly different versions).
 
@@ -231,6 +231,33 @@ Maven Central).
   checksum, the licenses (Apache 2.0 for the configuration, EUPL 1.2 for the CEN rules, copyright notices
   of UN/CEFACT and OASIS in the schemas) and the steps to update it. Validator and configuration are
   updated together: the configuration's changelog names the validator version it was built for.
+
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) proposes version updates every Monday: one pull request for all
+minor and patch updates of the libraries, one for the Maven plugins (`org.apache.maven.plugins`,
+`org.codehaus.mojo`), one per major update of a library, and one for the GitHub Actions. Commit subjects
+start with `[deps]`. Security updates are switched on in the repository settings and come independently
+of the schedule. How these pull requests fit the workflow is described in `CLAUDE.md`.
+
+- **veraPDF** is excluded: it always has the version Mustang brings in, because Mustang's validator uses
+  it internally, its API changes in minor versions, and no enforcer rule detects a mismatch.
+- **Jackson** is updated like every other library, also beyond Mustang's version (within 2.x). Its known
+  vulnerabilities (polymorphic typing, deeply nested input) are not critical here, because only our own
+  YAML files are read into records. Jackson 3 has a different group ID and is not proposed.
+- **slf4j:** `slf4j-api` comes only from Mustang. It is in `dependencyManagement` with the same version
+  property as `slf4j-nop`, so that both are updated together; an update of `slf4j-nop` alone would fail
+  `requireUpperBoundDeps` against Mustang's older `slf4j-api`. slf4j 2.x is compatible.
+- **KoSIT validator:** validator and configuration are updated together (see KoSIT validator above).
+
+**Updating Mustang** needs a closer look:
+
+- Set `verapdf.version` by hand to the version Mustang brings in (`mvn dependency:tree
+  -Dincludes=org.verapdf`). A Mustang version that raises veraPDF, Jackson or slf4j beyond ours shows up
+  as a failing `requireUpperBoundDeps`.
+- `ZugferdXmlEmbedder` overrides the protected `writeDocumentInformation()` and uses the protected fields
+  `doc` and `creatorTool` (see Metadata under Mustang). Changes there show up as compile errors or in
+  `EInvoiceChainTest`; check whether the unreplaced placeholder in the producer is still there.
 
 ## Storage and numbering
 
