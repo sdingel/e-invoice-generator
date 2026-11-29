@@ -102,24 +102,47 @@ class FreemarkerHtmlRendererTest {
 
         @Test
         void usesTheFreeFieldsIfPresent() throws IOException {
-            Customer customer = TestData.customerWithFields(
-                    Map.of("vertragsdatum", "15.01.2026", "ansprechpartner", "z. Hd. Erika Musterfrau"));
+            Customer customer = TestData.customerWithFields(Map.of("ansprechpartner", "z. Hd. Erika Musterfrau"));
 
-            String html = render(TestData.invoice(customer));
-
-            assertThat(html)
-                    .contains("gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir")
-                    .contains("z. Hd. Erika Musterfrau");
+            assertThat(render(TestData.invoice(customer))).contains("z. Hd. Erika Musterfrau");
         }
 
         @Test
         void fallsBackIfFreeFieldsAreMissing() throws IOException {
-            String html = render(TestData.invoice(TestData.customerWithFields(Map.of())));
+            assertThat(render(TestData.invoice(TestData.customerWithFields(Map.of())))).doesNotContain("z. Hd.");
+        }
+
+        @Test
+        void showsTheReferencesBelowTheInvoiceDate() throws IOException {
+            String html = render(TestData.invoice());
 
             assertThat(html)
-                    .contains("hiermit erlaube ich mir")
-                    .doesNotContain("Vertrag vom")
-                    .doesNotContain("z. Hd.");
+                    .contains("Vertrag: Vertrag vom 15.01.2026")
+                    .contains("Ihre Bestellnummer: 4500012345")
+                    .contains("Ihre Referenz: ABC-123")
+                    .contains("Unsere Lieferantennummer: 70001234")
+                    .contains("hiermit erlaube ich mir, folgende Leistungen zu berechnen:");
+            assertThat(html.indexOf("Rechnungsdatum:")).isLessThan(html.indexOf("Vertrag:"));
+        }
+
+        @Test
+        void showsOnlyTheReferencesThatArePresent() throws IOException {
+            String html = render(TestData.invoice(new References(null, "4500012345", null, null)));
+
+            assertThat(html)
+                    .contains("Ihre Bestellnummer: 4500012345")
+                    .doesNotContain("Vertrag")
+                    .doesNotContain("Ihre Referenz")
+                    .doesNotContain("Lieferantennummer");
+        }
+
+        @Test
+        void usesTheReferencesOfTheInvoiceNotTheConfiguredOnes() throws IOException {
+            Customer customer = TestData.customerWithReferences(new References(null, References.ASK, null, null));
+
+            String html = render(TestData.invoice(customer, new References(null, "4500099999", null, null)));
+
+            assertThat(html).contains("Ihre Bestellnummer: 4500099999").doesNotContain("&lt;ask&gt;");
         }
 
         @Test
@@ -143,6 +166,7 @@ class FreemarkerHtmlRendererTest {
                     .contains("Müller &amp; Söhne &lt;GmbH&gt;")
                     .contains("Beratung &amp; Entwicklung")
                     .contains("z. Hd. &lt;Chef&gt;")
+                    .contains("Vertrag: Vertrag &lt;A&amp;B&gt;")
                     .doesNotContain("<GmbH>");
             assertWellFormedXhtml(html);
         }
@@ -150,6 +174,46 @@ class FreemarkerHtmlRendererTest {
         @Test
         void producesWellFormedXhtml() throws Exception {
             assertWellFormedXhtml(render(TestData.invoice()));
+        }
+    }
+
+    /** The example of an own template in {@code examples/templates/}. */
+    @Nested
+    class ExampleTemplate {
+
+        private static final Path TEMPLATE = Path.of("examples/templates/invoice.ftlh");
+
+        private String renderExample(Invoice invoice) throws IOException {
+            return new FreemarkerHtmlRenderer(TEMPLATE, null).renderHtml(invoice, ATTACHMENTS);
+        }
+
+        @Test
+        void hasTheContractInTheIntroSentence() throws IOException {
+            String html = renderExample(TestData.invoice());
+
+            assertThat(html)
+                    .contains("gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir, folgende Leistungen zu berechnen:")
+                    .doesNotContain("Vertrag: ")
+                    .contains("Ihre Bestellnummer: 4500012345")
+                    .contains("Ihre Referenz: ABC-123")
+                    .contains("Unsere Lieferantennummer: 70001234")
+                    .contains("Rechnung Nr. 302")
+                    .contains("4.239,38 €");
+        }
+
+        @Test
+        void fallsBackWithoutContract() throws IOException {
+            String html = renderExample(TestData.invoice(References.NONE));
+
+            assertThat(html)
+                    .contains("hiermit erlaube ich mir, folgende Leistungen zu berechnen:")
+                    .doesNotContain("gemäß")
+                    .doesNotContain("Bestellnummer");
+        }
+
+        @Test
+        void producesWellFormedXhtml() throws Exception {
+            assertWellFormedXhtml(renderExample(TestData.invoice()));
         }
     }
 
