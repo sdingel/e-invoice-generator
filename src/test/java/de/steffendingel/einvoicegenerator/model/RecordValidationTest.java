@@ -14,6 +14,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks the argument validation and normalization in the constructors of the model records. */
 class RecordValidationTest {
@@ -54,6 +56,29 @@ class RecordValidationTest {
         }
 
         @Test
+        void checksFormatAndCheckDigitsOfTheIban() {
+            assertThat(seller("AT61 1904 3002 3457 3201").iban()).isEqualTo("AT611904300234573201");
+            assertThat(seller("GB29NWBK60161331926819").iban()).isEqualTo("GB29NWBK60161331926819");
+
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE88370400440532013000"))
+                    .withMessageContaining("iban has wrong check digits: DE88370400440532013000");
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89370400440532013001"))
+                    .withMessageContaining("wrong check digits");
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("de89370400440532013000"))
+                    .withMessageContaining("country code");
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89-3704-0044-0532-0130-00"))
+                    .withMessageContaining("country code");
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE8937040044"))   // too short
+                    .withMessageContaining("country code");
+            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89" + "1".repeat(31))) // 35 characters
+                    .withMessageContaining("country code");
+        }
+
+        private Seller seller(String iban) {
+            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, iban, null, "m@example.com");
+        }
+
+        @Test
         void normalizesIbanAndBlankOptionalValues() {
             Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
                     "DE89 3704 0044 0532 0130 00", " ", "m@example.com");
@@ -81,7 +106,38 @@ class RecordValidationTest {
         @Test
         void rejectsInvalidRateAndPaymentTerm() {
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(BigDecimal.ZERO, 30));
+            assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(new BigDecimal("95.005"), 30))
+                    .withMessageContaining("hourlyRate must have at most two decimals: 95.005");
+            assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(new BigDecimal("95"), 0))
+                    .withMessageContaining("paymentTermDays must be at least 1");
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(new BigDecimal("95"), -1));
+        }
+
+        @Test
+        void acceptsRatesWithAtMostTwoDecimals() {
+            assertThat(TestData.customer(new BigDecimal("95.50"), 1).hourlyRate()).isEqualByComparingTo("95.5");
+            assertThat(TestData.customer(new BigDecimal("95.000"), 1).hourlyRate()).isEqualByComparingTo("95");
+            assertThat(TestData.customer(new BigDecimal("1E+2"), 1).hourlyRate()).isEqualByComparingTo("100");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"beispiel", "muster-ag", "kunde2", "2-kunde", "müller", "straße"})
+        void acceptsIdsWithLowercaseLettersDigitsAndHyphens(String id) {
+            assertThat(customerWithId(id).id()).isEqualTo(id);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Beispiel", "MUSTER", "muster ag", "muster_ag", "2", "12-3", "-", "kunde.2"})
+        void rejectsOtherIds(String id) {
+            assertThatIllegalArgumentException().isThrownBy(() -> customerWithId(id))
+                    .withMessageContaining("id must consist of lowercase letters, digits and hyphens")
+                    .withMessageEndingWith(": " + id);
+        }
+
+        private Customer customerWithId(String id) {
+            Customer c = TestData.customer();
+            return new Customer(id, c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
+                    c.paymentTermDays(), c.itemText(), c.fields());
         }
 
         private Customer customerWithFields(Map<String, String> fields) {
@@ -98,6 +154,14 @@ class RecordValidationTest {
         void requiresPositiveHours() {
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.request("0"));
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.request("-1"));
+        }
+
+        @Test
+        void allowsAtMostTwoDecimals() {
+            assertThat(TestData.request("37.25").hours()).isEqualByComparingTo("37.25");
+            assertThat(TestData.request("37.250").hours()).isEqualByComparingTo("37.25");
+            assertThatIllegalArgumentException().isThrownBy(() -> TestData.request("37.555"))
+                    .withMessageContaining("hours must have at most two decimals: 37.555");
         }
     }
 

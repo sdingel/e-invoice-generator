@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
  * File name of an invoice, e.g. {@code "{invoiceDate} {sellerName} {customerShortName} Rechnung {number}
  * für {period}.pdf"} → "2026-11-09 Max Mustermann Beispielkunde Rechnung 304 für 2026-10.pdf".
  *
- * <p>Characters that are not allowed in file names on common systems are replaced by "-".
+ * <p>Characters that are not allowed in file names on common systems are replaced by "-" in the values
+ * of the placeholders; in the fixed text of the template they are an error (no subdirectories).
  */
 final class FileNameTemplate {
 
@@ -44,7 +45,8 @@ final class FileNameTemplate {
 
     /**
      * @param template template or {@code null} for {@link #DEFAULT}; ".pdf" is appended if missing
-     * @throws IllegalArgumentException for unknown placeholders or without {@code {number}}
+     * @throws IllegalArgumentException for unknown placeholders, without {@code {number}} or for characters
+     *                                  that are not allowed in file names in the fixed text
      */
     FileNameTemplate(String template) {
         String value = template == null || template.isBlank() ? DEFAULT : template.trim();
@@ -65,6 +67,10 @@ final class FileNameTemplate {
         }
         if (!value.contains("{number}")) {
             throw new IllegalArgumentException("file name template must contain {number}: " + value);
+        }
+        if (FORBIDDEN.matcher(PLACEHOLDER.matcher(value).replaceAll("")).find()) {
+            throw new IllegalArgumentException("file name template must not contain / \\ : * ? \" < > | or"
+                    + " control characters (no subdirectories): " + value);
         }
         this.template = value;
     }

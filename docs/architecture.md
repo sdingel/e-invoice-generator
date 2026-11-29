@@ -91,7 +91,14 @@ Further design decisions:
 - **Errors:** technical errors are `IOException`s, check results are `ValidationResult`s.
 - **Configuration:** Jackson reads the YAML files directly into the records (no annotations).
   `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is expected (e.g. a
-  postcode with a leading zero written without quotes) are rejected.
+  postcode with a leading zero written without quotes) and floating-point numbers where an integer is
+  expected (e.g. `paymentTermDays: 14.7`) are rejected. Value rules (e.g. at most two decimals for the
+  hourly rate, the format of customer IDs, IBAN check digits) are checked in the record constructors,
+  so they also hold for values from the dialog.
+- **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
+  paths in `settings.yaml`, the timesheet in the dialog and `--config`.
+- **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
+  (exit code 1); input errors are reported without a stack trace.
 
 ## Libraries and their pitfalls
 

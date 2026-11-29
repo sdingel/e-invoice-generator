@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.cli;
 import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
+import de.steffendingel.einvoicegenerator.config.HomePaths;
 import de.steffendingel.einvoicegenerator.format.GermanFormat;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
@@ -13,6 +14,8 @@ import de.steffendingel.einvoicegenerator.model.ValidationResult;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * The interactive dialog: asks for customer, invoice date, billing period, hours and timesheet, shows a
@@ -44,6 +48,8 @@ public final class InteractiveDialog {
     private static final DateTimeFormatter MONTH_INPUT = DateTimeFormatter.ofPattern("M/uuuu")
             .withResolverStyle(ResolverStyle.STRICT);
     private static final DateTimeFormatter MONTH_OUTPUT = DateTimeFormatter.ofPattern("MM/yyyy");
+    /** Digits with at most two decimals (quarter hours are enough); no sign, exponent or thousands separator. */
+    private static final Pattern HOURS_INPUT = Pattern.compile("[0-9]+([.,][0-9]{1,2})?");
 
     private static final Map<Step, String> STEP_TEXTS = Map.ofEntries(
             Map.entry(Step.CALCULATE_INVOICE, "Invoice number checked"),
@@ -173,16 +179,14 @@ public final class InteractiveDialog {
 
     private BigDecimal askHours() {
         while (true) {
-            String answer = console.readLine("Hours: ").trim().replace(',', '.');
-            try {
-                BigDecimal hours = new BigDecimal(answer);
+            String answer = console.readLine("Hours: ").trim();
+            if (HOURS_INPUT.matcher(answer).matches()) {
+                BigDecimal hours = new BigDecimal(answer.replace(',', '.'));
                 if (hours.signum() > 0) {
                     return hours;
                 }
-            } catch (NumberFormatException e) {
-                // asked again below
             }
-            console.println("  Please enter a positive number, e.g. 37.5.");
+            console.println("  Please enter a positive number with at most two decimals, e.g. 37.5.");
         }
     }
 
@@ -191,10 +195,11 @@ public final class InteractiveDialog {
         while (true) {
             String answer = console.readPath("Timesheet (PDF): ").trim();
             Optional<Path> file = resolve(answer);
-            if (file.isEmpty()) {
+            Optional<byte[]> content = file.flatMap(this::read);
+            if (content.isEmpty()) {
                 continue;
             }
-            Timesheet timesheet = new Timesheet(file.get().getFileName().toString(), label, Files.readAllBytes(file.get()));
+            Timesheet timesheet = new Timesheet(file.get().getFileName().toString(), label, content.get());
             ValidationResult check = service.checkTimesheet(timesheet);
             if (check.valid()) {
                 console.println("✔ Timesheet is suitable");
@@ -206,7 +211,7 @@ public final class InteractiveDialog {
         }
     }
 
-    /** Resolves "~" and relative paths; prints a message and returns empty if there is no such file. */
+    /** Resolves "~" (see {@link HomePaths}) and relative paths; prints a message and returns empty if there is no such file. */
     private Optional<Path> resolve(String input) {
         if (input.isEmpty()) {
             console.println("  Please enter the path to the PDF file.");
@@ -216,9 +221,7 @@ public final class InteractiveDialog {
                 ? input.substring(1, input.length() - 1) : input;
         Path path;
         try {
-            path = unquoted.equals("~") ? homeDirectory
-                    : unquoted.startsWith("~/") ? homeDirectory.resolve(unquoted.substring(2))
-                    : workingDirectory.resolve(unquoted);
+            path = HomePaths.resolve(unquoted, homeDirectory, workingDirectory);
         } catch (InvalidPathException e) {
             console.println("  Invalid path: " + input);
             return Optional.empty();
@@ -228,6 +231,33 @@ public final class InteractiveDialog {
             return Optional.empty();
         }
         return Optional.of(path.normalize());
+    }
+
+    /** Reads the file; prints a message and returns empty if it cannot be read or is empty. */
+    private Optional<byte[]> read(Path file) {
+        byte[] content;
+        try {
+            content = Files.readAllBytes(file);
+        } catch (IOException e) {
+            console.println("  Cannot read file: " + file + " (" + reason(e) + ")");
+            return Optional.empty();
+        }
+        if (content.length == 0) {
+            console.println("  File is empty: " + file);
+            return Optional.empty();
+        }
+        return Optional.of(content);
+    }
+
+    /** The message of a {@link FileSystemException} also contains the path, so only its reason is used. */
+    private static String reason(IOException e) {
+        if (e instanceof AccessDeniedException) {
+            return "access denied";
+        }
+        if (e instanceof FileSystemException fileSystemException) {
+            return Objects.requireNonNullElse(fileSystemException.getReason(), e.getClass().getSimpleName());
+        }
+        return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
     private boolean askYesNo(String question, boolean defaultValue) {

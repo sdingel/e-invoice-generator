@@ -121,6 +121,13 @@ class ConfigLoaderTest {
         }
 
         @Test
+        void resolvesTheWindowsSpellingOfTheTildeOnEverySystem() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: ~\\rechnungen\n");
+
+            assertThat(loader().loadSettings(file).outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+        }
+
+        @Test
         void fileNameTemplateIsOptionalAndCounterFileIsNextToTheSettings() throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\n");
 
@@ -183,6 +190,35 @@ class ConfigLoaderTest {
             assertThatThrownBy(() -> loader().loadCustomers(file))
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("paymentTermDays");
+        }
+
+        @Test
+        void rejectsAFloatingPointNumberForThePaymentTerm() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("paymentTermDays: 30", "paymentTermDays: 14.7"));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].paymentTermDays: must be a whole number (line 6)");
+        }
+
+        @Test
+        void rejectsInvalidCustomerIds() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("id: beispiel", "id: \"2\""));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]: id must consist of lowercase letters, digits and hyphens");
+        }
+
+        @Test
+        void rejectsAnIbanWithWrongCheckDigits() throws IOException {
+            Path file = write("settings.yaml", SELLER.replace("DE89370400440532013000", "DE89370400440532013001")
+                    + "outputDir: out\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("seller")
+                    .hasMessageContaining("iban has wrong check digits");
         }
 
         @Test

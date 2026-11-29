@@ -12,11 +12,11 @@ seller:
     country: DE             # ISO 3166-1 alpha-2
   vatId: DE123456789        # VAT ID and/or tax number (at least one is required)
   taxNumber:
-  iban: DE89 3704 0044 0532 0130 00
+  iban: DE89 3704 0044 0532 0130 00  # spaces are allowed; format and check digits are checked
   bic: COBADEFFXXX
   email: max@example.com
 
-# Paths: "~/" is the home directory, relative paths are relative to this file.
+# Paths: "~/" (or "~\" on Windows) is the home directory, relative paths are relative to this file.
 # (A bare "~" means "empty" in YAML, so always write "~/...".)
 outputDir: ~/rechnungen
 logo:                       # optional: PDF, PNG or JPEG, e.g. logo.pdf
@@ -24,7 +24,7 @@ template:                   # optional, e.g. invoice.ftlh (otherwise the built-i
 
 # File name of the invoices (optional). Placeholders: {invoiceDate} (2026-11-09), {period} (2026-10,
 # start of the billing period), {number}, {sellerName}, {customerShortName}, {customerName}, {customerId}.
-# {number} is required. Default:
+# {number} is required. The fixed text must not contain / \ : * ? " < > | (no subdirectories). Default:
 fileName: "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf"
 
 # The next invoice number is read from the file "invoice-counter" next to this file (e.g. content: 302).
