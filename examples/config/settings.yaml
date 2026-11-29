@@ -29,4 +29,10 @@ template:                   # optional, e.g. invoice.ftlh (otherwise the built-i
 # {number} is required. The fixed text must not contain / \ : * ? " < > | (no subdirectories). Default:
 fileName: "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf"
 
+# Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
+# month in which the billing period starts; an optional date pattern follows after a colon:
+# {period:MM/yyyy} (10/2026), {period:yyyy-MM} (2026-10, the same as {period}), {period:MMMM yyyy}
+# (Oktober 2026; month names are German). Default:
+timesheetLabel: "Tätigkeitsnachweis {period:MM/yyyy}"
+
 # The next invoice number is read from the file "invoice-counter" next to this file (e.g. content: 302).
