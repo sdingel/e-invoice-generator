@@ -126,7 +126,8 @@ public final class App {
             err.println("Cannot start: " + e.getMessage());
             return InteractiveDialog.FAILED;
         }
-        return new InteractiveDialog(service, customers, console, today, workingDirectory, home).run();
+        return new InteractiveDialog(service, customers, console, today, workingDirectory, home,
+                settings.timesheetLabel()).run();
     }
 
     /** Creates the implementations of all steps; fails early, e.g. on a missing font or counter file. */

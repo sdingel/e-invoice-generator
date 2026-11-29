@@ -73,6 +73,7 @@ class ConfigLoaderTest {
             assertThat(settings.templateFile()).isEmpty();
             assertThat(settings.fileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
+            assertThat(settings.timesheetLabel()).hasToString("Tätigkeitsnachweis {period:MM/yyyy}");
             assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -140,6 +141,7 @@ class ConfigLoaderTest {
             Settings settings = loader().loadSettings(file);
 
             assertThat(settings.fileNameTemplate()).isNull();
+            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -180,6 +182,26 @@ class ConfigLoaderTest {
 
             assertThatThrownBy(() -> loader().loadCustomers(optional))
                     .hasMessageContaining("customers[0].emial: Unrecognized field \"emial\"");
+        }
+
+        @Test
+        void readsTheTimesheetLabel() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {period}\"\n");
+
+            assertThat(loader().loadSettings(file).timesheetLabel()).hasToString("Nachweis {period}");
+        }
+
+        @Test
+        void reportsAnInvalidTimesheetLabel() throws IOException {
+            Path unknown = write("unknown.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {month}\"\n");
+            Path blank = write("blank.yaml", SELLER + "outputDir: out\ntimesheetLabel: \" \"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(unknown))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("unknown.yaml: timesheetLabel: unknown placeholder in timesheet label: {month}");
+            assertThatThrownBy(() -> loader().loadSettings(blank))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("timesheetLabel: timesheet label must not be blank");
         }
 
         @Test

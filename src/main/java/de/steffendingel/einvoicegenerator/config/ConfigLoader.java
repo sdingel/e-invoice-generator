@@ -55,7 +55,8 @@ public final class ConfigLoader {
     }
 
     // Structure of the files; paths are resolved afterwards
-    private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName) {}
+    private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
+                                String timesheetLabel) {}
 
     private record CustomersFile(List<Customer> customers) {}
 
@@ -72,10 +73,16 @@ public final class ConfigLoader {
         if (Files.isRegularFile(outputDir)) {
             throw new ConfigException(file + ": outputDir is a file, not a directory: " + outputDir);
         }
+        TimesheetLabel timesheetLabel;
+        try {
+            timesheetLabel = new TimesheetLabel(raw.timesheetLabel());
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException(file + ": timesheetLabel: " + e.getMessage(), e);
+        }
         return new Settings(raw.seller(), outputDir,
                 existingFile(raw.logo(), "logo", baseDir, file),
                 existingFile(raw.template(), "template", baseDir, file),
-                raw.fileName(), baseDir.resolve(COUNTER_FILE_NAME));
+                raw.fileName(), timesheetLabel, baseDir.resolve(COUNTER_FILE_NAME));
     }
 
     public List<Customer> loadCustomers(Path file) throws ConfigException {

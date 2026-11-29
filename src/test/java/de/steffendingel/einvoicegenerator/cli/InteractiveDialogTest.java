@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
+import de.steffendingel.einvoicegenerator.config.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -51,6 +52,7 @@ class InteractiveDialogTest {
     private Optional<String> existing = Optional.empty();
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private ValidationResult eInvoiceResult = ValidationResult.valid("valid e-invoice");
+    private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
 
     @BeforeEach
     void createTimesheet() throws IOException {
@@ -107,7 +109,20 @@ class InteractiveDialogTest {
         Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), null, null,
                 new BigDecimal("110"), 14, "Softwareentwicklung", null, null);
         return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
-                TODAY, workDir, homeDir).run();
+                TODAY, workDir, homeDir, timesheetLabel).run();
+    }
+
+    @Test
+    void labelsTheTimesheetAsConfigured() {
+        timesheetLabel = new TimesheetLabel("Stundenzettel {period:MMMM yyyy}");
+        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "37,5", "nachweis.pdf", "");
+
+        int exitCode = run(console);
+
+        assertThat(exitCode).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(attachedTimesheets).singleElement()
+                .satisfies(timesheet -> assertThat(timesheet.label()).isEqualTo("Stundenzettel September 2026"));
+        assertThat(console.transcript()).contains("Attachment               Stundenzettel September 2026 (nachweis.pdf)");
     }
 
     @Test
