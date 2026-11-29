@@ -155,9 +155,44 @@ class ZugferdXmlGeneratorTest {
         }
 
         @Test
+        void sellerHasContactWithNameEmailAndPhone() throws Exception {
+            assertThat(xml.text("SellerTradeParty/DefinedTradeContact/PersonName")).isEqualTo("Max Mustermann"); // BT-41
+            assertThat(xml.text("SellerTradeParty/DefinedTradeContact/TelephoneUniversalCommunication/CompleteNumber"))
+                    .isEqualTo("+49 000 0000000"); // BT-42
+            assertThat(xml.text("SellerTradeParty/DefinedTradeContact/EmailURIUniversalCommunication/URIID"))
+                    .isEqualTo("max@example.com"); // BT-43
+        }
+
+        @Test
+        void sellerContactWithoutPhoneHasNoPhoneElement() throws Exception {
+            Xml withoutPhone = new Xml(new ZugferdXmlGenerator().generateXml(TestData.invoice(sellerWithoutPhone()), List.of()));
+
+            assertThat(withoutPhone.text("SellerTradeParty/DefinedTradeContact/PersonName")).isEqualTo("Max Mustermann");
+            assertThat(withoutPhone.text("SellerTradeParty/DefinedTradeContact/EmailURIUniversalCommunication/URIID"))
+                    .isEqualTo("max@example.com");
+            assertThat(withoutPhone.count("TelephoneUniversalCommunication")).isZero();
+        }
+
+        @Test
+        void xmlWithoutPhoneIsValidWithoutWarnings() throws Exception {
+            byte[] generated = new ZugferdXmlGenerator().generateXml(TestData.invoice(sellerWithoutPhone()), List.of());
+
+            ValidationResult result = new MustangValidator().validate(generated);
+
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.valid()).isTrue();
+        }
+
+        private static Seller sellerWithoutPhone() {
+            Seller seller = TestData.seller();
+            return new Seller(seller.name(), seller.address(), seller.vatId(), seller.taxNumber(), seller.iban(),
+                    seller.bic(), seller.email(), null);
+        }
+
+        @Test
         void sellerWithTaxNumberInsteadOfVatId() throws Exception {
             Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
-                    "DE89370400440532013000", null, "max@example.com");
+                    "DE89370400440532013000", null, "max@example.com", null);
             Invoice invoice = TestData.invoice(seller);
 
             Xml withTaxNumber = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));

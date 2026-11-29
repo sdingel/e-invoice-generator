@@ -49,9 +49,9 @@ class RecordValidationTest {
             Address address = TestData.sellerAddress();
 
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> new Seller("Max", address, null, " ", "DE89370400440532013000", null, "m@example.com"))
+                    .isThrownBy(() -> new Seller("Max", address, null, " ", "DE89370400440532013000", null, "m@example.com", null))
                     .withMessageContaining("vatId or taxNumber");
-            assertThat(new Seller("Max", address, null, "123/456/78901", "DE89370400440532013000", null, "m@example.com")
+            assertThat(new Seller("Max", address, null, "123/456/78901", "DE89370400440532013000", null, "m@example.com", null)
                     .taxNumber()).isEqualTo("123/456/78901");
         }
 
@@ -75,17 +75,18 @@ class RecordValidationTest {
         }
 
         private Seller seller(String iban) {
-            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, iban, null, "m@example.com");
+            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, iban, null, "m@example.com", null);
         }
 
         @Test
         void normalizesIbanAndBlankOptionalValues() {
             Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
-                    "DE89 3704 0044 0532 0130 00", " ", "m@example.com");
+                    "DE89 3704 0044 0532 0130 00", " ", "m@example.com", " ");
 
             assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
             assertThat(seller.taxNumber()).isNull();
             assertThat(seller.bic()).isNull();
+            assertThat(seller.phone()).isNull();
         }
     }
 

@@ -19,7 +19,7 @@ public final class TestData {
 
     public static Seller seller() {
         return new Seller("Max Mustermann", sellerAddress(), "DE123456789", null,
-                "DE89 3704 0044 0532 0130 00", "COBADEFFXXX", "max@example.com");
+                "DE89 3704 0044 0532 0130 00", "COBADEFFXXX", "max@example.com", "+49 000 0000000");
     }
 
     public static Customer customer() {
