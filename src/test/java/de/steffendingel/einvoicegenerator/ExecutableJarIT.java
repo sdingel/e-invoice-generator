@@ -45,7 +45,8 @@ class ExecutableJarIT {
 
     private Result run(List<String> command, String input) throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(command).directory(workDir.toFile()).redirectErrorStream(true);
-        builder.environment().remove("JAVA_TOOL_OPTIONS"); // would add a line to the output
+        // The JVM reports these with an extra line ("Picked up …") at the start of the output
+        builder.environment().keySet().removeAll(List.of("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"));
         builder.environment().put("JAVA_HOME", System.getProperty("java.home")); // start scripts use this Java
         Process process = builder.start();
         process.getOutputStream().write(input.getBytes(StandardCharsets.UTF_8));
