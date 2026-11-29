@@ -18,15 +18,20 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The dialog with prepared answers and simple stand-ins for the steps. */
 class InteractiveDialogTest {
@@ -159,7 +164,7 @@ class InteractiveDialogTest {
                 .contains("Please enter a number from 1 to 2 or a customer ID.")
                 .contains("Please enter a date like 09.11.2026 (day.month.year).")
                 .contains("Please enter a month like 10/2026.")
-                .contains("Please enter a positive number, e.g. 37.5.")
+                .contains("Please enter a positive number with at most two decimals, e.g. 37.5.")
                 .contains("File not found: " + workDir.resolve("fehlt.pdf"))
                 .contains("Please enter y or n.");
         assertThat(generated).singleElement().satisfies(invoice -> {
@@ -170,12 +175,62 @@ class InteractiveDialogTest {
     }
 
     @Test
-    void resolvesTildeInTheTimesheetPath() throws IOException {
+    void acceptsTheCustomerIdInAnyCase() {
+        assertThat(run(new ScriptedConsole("MUSTER", "", "", "1", "nachweis.pdf", ""))).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(generated).singleElement().extracting(invoice -> invoice.customer().id()).isEqualTo("muster");
+    }
+
+    @ParameterizedTest(name = "\"{0}\" → {1} h")
+    @CsvSource({"8, 8", "'37,5', 37.5", "37.25, 37.25", "'0,25', 0.25", "160.00, 160"})
+    void acceptsHoursWithAtMostTwoDecimals(String input, String expected) {
+        assertThat(run(new ScriptedConsole("", "", "", input, "nachweis.pdf", ""))).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(generated).singleElement().satisfies(invoice -> assertThat(invoice.hours()).isEqualByComparingTo(expected));
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is rejected")
+    @ValueSource(strings = {"37,555", "37.125", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5.", "0,00"})
+    void rejectsOtherHours(String input) {
+        ScriptedConsole console = new ScriptedConsole("", "", "", input, "1", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(console.transcript()).contains("Please enter a positive number with at most two decimals, e.g. 37.5.");
+        assertThat(generated).singleElement().satisfies(invoice -> assertThat(invoice.hours()).isEqualByComparingTo("1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"~/Downloads/okt.pdf", "~\\Downloads/okt.pdf"})
+    void resolvesTildeInTheTimesheetPath(String path) throws IOException {
         Files.createDirectories(homeDir.resolve("Downloads"));
         Files.writeString(homeDir.resolve("Downloads/okt.pdf"), "%PDF");
 
-        assertThat(run(new ScriptedConsole("", "", "", "1", "~/Downloads/okt.pdf", ""))).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(run(new ScriptedConsole("", "", "", "1", path, ""))).isEqualTo(InteractiveDialog.CREATED);
         assertThat(attachedTimesheets).singleElement().extracting(Timesheet::fileName).isEqualTo("okt.pdf");
+    }
+
+    @Test
+    void emptyTimesheetIsReportedAndAskedAgain() throws IOException {
+        Files.createFile(workDir.resolve("leer.pdf"));
+        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "leer.pdf", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(console.transcript()).contains("File is empty: " + workDir.resolve("leer.pdf"));
+        assertThat(attachedTimesheets).singleElement().extracting(Timesheet::fileName).isEqualTo("nachweis.pdf");
+    }
+
+    @Test
+    void unreadableTimesheetIsReportedAndAskedAgain() throws IOException {
+        Path file = Files.writeString(workDir.resolve("gesperrt.pdf"), "%PDF");
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+        } catch (UnsupportedOperationException e) {
+            Assumptions.abort("no POSIX file permissions on this system");
+        }
+        Assumptions.assumeFalse(Files.isReadable(file), "the file is still readable (e.g. running as root)");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "gesperrt.pdf", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(console.transcript()).contains("Cannot read file: " + file + " (access denied)");
+        assertThat(attachedTimesheets).singleElement().extracting(Timesheet::fileName).isEqualTo("nachweis.pdf");
     }
 
     @Nested
