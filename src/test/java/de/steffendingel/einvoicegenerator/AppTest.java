@@ -59,7 +59,9 @@ class AppTest {
         Files.write(workDir.resolve("nachweis.pdf"), converter.convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
-        ScriptedConsole console = new ScriptedConsole("", "02.11.2026", "", "37,5", "nachweis.pdf", "");
+        // References of the example customer: contract, order number (asked), buyer reference, supplier number
+        ScriptedConsole console = new ScriptedConsole("", "02.11.2026", "", "37,5", "nachweis.pdf",
+                "", "4500012345", "", "", "");
 
         int exitCode = run(console);
 
@@ -68,7 +70,10 @@ class AppTest {
         assertThat(invoice).exists();
         assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
         assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("303");
-        assertThat(console.transcript()).contains("Invoice created: " + invoice);
+        assertThat(console.transcript())
+                .contains("Order number: 4500012345")
+                .contains("Order number             4500012345")
+                .contains("Invoice created: " + invoice);
     }
 
     @Nested

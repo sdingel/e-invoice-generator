@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.model.Customer;
+import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Seller;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -82,14 +84,16 @@ class ConfigLoaderTest {
             assertThat(first.shortName()).isEqualTo("Beispielkunde");
             assertThat(first.hourlyRate()).isEqualByComparingTo("95.00");
             assertThat(first.paymentTermDays()).isEqualTo(30);
-            assertThat(first.fields()).containsEntry("vertragsdatum", "15.01.2026")
-                    .containsEntry("ansprechpartner", "z. Hd. Erika Musterfrau");
+            assertThat(first.fields()).containsOnly(Map.entry("ansprechpartner", "z. Hd. Erika Musterfrau"));
+            assertThat(first.references())
+                    .isEqualTo(new References("Vertrag vom 15.01.2026", References.ASK, "ABC-123", "70001234"));
             Customer second = customers.get(1);
             assertThat(second.address().zip()).isEqualTo("01067");
             assertThat(second.hourlyRate()).isEqualByComparingTo("110");
             assertThat(second.vatId()).isNull();
             assertThat(second.shortName()).isEqualTo("Muster AG"); // defaults to the name
             assertThat(second.fields()).isEmpty();
+            assertThat(second.references()).isEqualTo(References.NONE);
         }
     }
 
@@ -181,6 +185,31 @@ class ConfigLoaderTest {
             Path file = write("customers.yaml", CUSTOMER + "    fields:\n      irgendwas: \"Wert\"\n");
 
             assertThat(loader().loadCustomers(file).get(0).fields()).containsEntry("irgendwas", "Wert");
+        }
+
+        @Test
+        void readsReferencesTrimmedAndWithAsk() throws Exception {
+            Path file = write("customers.yaml", CUSTOMER
+                    + "    references:\n      orderNumber: \"  4500012345 \"\n      buyerReference: <ask>\n");
+
+            assertThat(loader().loadCustomers(file).get(0).references())
+                    .isEqualTo(new References(null, "4500012345", References.ASK, null));
+        }
+
+        @Test
+        void reportsTyposInTheReferences() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER + "    references:\n      orderNo: \"4500012345\"\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("customers[0].references.orderNo: Unrecognized field \"orderNo\"");
+        }
+
+        @Test
+        void rejectsAnUnquotedNumberAsReference() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER + "    references:\n      supplierNumber: 0070001234\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("customers[0].references.supplierNumber: text must be in quotes");
         }
 
         @Test
