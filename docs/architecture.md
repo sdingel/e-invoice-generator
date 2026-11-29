@@ -97,6 +97,10 @@ Further design decisions:
   so they also hold for values from the dialog.
 - **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
+- **Timesheet label:** `TimesheetLabel` in `config` turns `timesheetLabel` from `settings.yaml` into
+  the label for a billing period. It is checked when the configuration is loaded (unknown placeholders,
+  invalid date patterns, which are tried on a sample date); the dialog only calls it. Month names are
+  German for now (#26).
 - **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
   the configured values, which are only defaults for the dialog and may be `<ask>`; `InvoiceRequest` and
   `Invoice` hold the values actually used (never `<ask>`). The template and ⑦ both read

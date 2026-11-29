@@ -4,6 +4,7 @@ import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
+import de.steffendingel.einvoicegenerator.config.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.GermanFormat;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
@@ -34,7 +35,7 @@ import java.util.regex.Pattern;
 /**
  * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
  * configured references, shows a summary and generates the invoice after confirmation. The texts are
- * English; the invoice itself is German (formats, timesheet label).
+ * English; the invoice itself is German (formats; the timesheet label comes from the configuration).
  */
 public final class InteractiveDialog {
 
@@ -73,19 +74,22 @@ public final class InteractiveDialog {
     private final LocalDate today;
     private final Path workingDirectory;
     private final Path homeDirectory;
+    private final TimesheetLabel timesheetLabel;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory
+     * @param timesheetLabel   label of the timesheet on the invoice and in the XML
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                             Path workingDirectory, Path homeDirectory) {
+                             Path workingDirectory, Path homeDirectory, TimesheetLabel timesheetLabel) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
         this.today = Objects.requireNonNull(today, "today must not be null");
         this.workingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory must not be null");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory must not be null");
+        this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         if (this.customers.isEmpty()) {
             throw new IllegalArgumentException("customers must not be empty");
         }
@@ -195,7 +199,7 @@ public final class InteractiveDialog {
     }
 
     private Timesheet askTimesheet(BillingPeriod period) throws IOException {
-        String label = "Tätigkeitsnachweis " + MONTH_OUTPUT.format(period.from());
+        String label = timesheetLabel.format(period);
         while (true) {
             String answer = console.readPath("Timesheet (PDF): ").trim();
             Optional<Path> file = resolve(answer);

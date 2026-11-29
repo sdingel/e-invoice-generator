@@ -9,7 +9,7 @@ import java.util.Objects;
  * A timesheet PDF that is appended to the invoice and embedded in the XML.
  *
  * @param fileName file name used for the XML attachment, e.g. "timesheet-2026-10.pdf"
- * @param label    description shown in the PDF ("Anlagen") and in the XML, e.g. "Stundennachweis 10/2026"
+ * @param label    description shown in the PDF ("Anlagen") and in the XML, e.g. "Tätigkeitsnachweis 10/2026"
  * @param pdf      content of the PDF file
  */
 public record Timesheet(String fileName, String label, byte[] pdf) {

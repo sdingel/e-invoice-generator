@@ -13,7 +13,7 @@ public interface InvoiceHtmlRenderer {
     /**
      * Returns the invoice as XHTML, ready for conversion to PDF (step ③) and usable as HTML preview.
      *
-     * @param attachmentLabels labels of the attachments listed on the invoice, e.g. "Stundennachweis 10/2026"
+     * @param attachmentLabels labels of the attachments listed on the invoice, e.g. "Tätigkeitsnachweis 10/2026"
      * @throws IOException if the template cannot be read or contains an error
      */
     String renderHtml(Invoice invoice, List<String> attachmentLabels) throws IOException;

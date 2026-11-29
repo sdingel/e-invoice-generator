@@ -162,7 +162,7 @@ Choice [1]:
 Invoice date [14.11.2026]:
 Billing period [10/2026]:
 Hours: 37,5
-Timesheet (PDF): ~/Downloads/nachweis.pdf
+Timesheet (PDF): ~/Downloads/Tätigkeitsnachweis 2026-10.pdf
 ✔ Timesheet is suitable
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
@@ -181,7 +181,7 @@ Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
 Supplier number          70001234
-Attachment               Tätigkeitsnachweis 10/2026 (nachweis.pdf)
+Attachment               Tätigkeitsnachweis 10/2026 (Tätigkeitsnachweis 2026-10.pdf)
 ────────────────────────────────────────────────────
 Create the invoice? [Y/n]:
 ✔ ① Invoice number checked
@@ -194,9 +194,9 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
 - Dates are entered as `DD.MM.YYYY`, the billing period as `MM/YYYY`; hours take a comma or a point and
   at most two decimals (`37,5`, `37.25`; no thousands separators, signs or exponents).
 - The customer can be chosen by its number in the list or by its ID (in any case).
-- Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice and is
-  checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with `~/` or `~\`
-  (home directory); a missing, empty or unreadable file is reported and asked for again.
+- Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
+  changed) and is checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with
+  `~/` or `~\` (home directory); a missing, empty or unreadable file is reported and asked for again.
 - If there is already an invoice for the same customer and month, the dialog warns and asks whether to
   continue (default: no).
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
@@ -230,9 +230,9 @@ Tests named `*IT` run against the finished JAR after packaging (`mvn verify`, no
 The configuration directory (default `~/rechnungen/config`, another one with `--config`) contains three
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
-- **`settings.yaml`:** seller data, output directory, optional logo, template and file name template.
-  It contains only seller data that is also needed in the XML (name, address, VAT ID or tax number, IBAN,
-  BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
+- **`settings.yaml`:** seller data, output directory, optional logo, template, file name template and
+  timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
   website or bank name belong in the template.
@@ -341,6 +341,23 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
   not embedded, CMYK colors (export in RGB instead), password protection. Then the dialog shows the
   problems and asks for another file.
 - The hours in the timesheet must match the invoice; the tool does not check that.
+- What the customer sees of it: the **file name** goes unchanged into the XML (attribute `filename` of
+  the attachment), and the PDF is embedded unchanged, **including its metadata** (title, author, …). So
+  name the file deliberately (e.g. `Tätigkeitsnachweis 2026-10.pdf` instead of `export (3).pdf`) and
+  check its document properties before exporting.
+
+The timesheet is labelled "Tätigkeitsnachweis 10/2026" by default, in the "Anlagen" section of the
+invoice and as the description of the attachment in the XML (BT-123). The label can be changed with
+`timesheetLabel:` in `settings.yaml`, e.g. `timesheetLabel: "Stundennachweis {period:MMMM yyyy}"` →
+"Stundennachweis Oktober 2026".
+
+- The only placeholder is `{period}`, the month in which the billing period starts. After a colon, a
+  [date pattern](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns)
+  can follow: `{period:MM/yyyy}` → `10/2026`, `{period:yyyy-MM}` → `2026-10`, `{period:MMMM yyyy}` →
+  `Oktober 2026`. Without a pattern, `{period}` is `2026-10`, the same as in the file name. Month names are
+  German.
+- Default: `Tätigkeitsnachweis {period:MM/yyyy}`. Unknown placeholders, invalid patterns and a blank
+  label are an error at start-up.
 
 ## Storage and file names
 
