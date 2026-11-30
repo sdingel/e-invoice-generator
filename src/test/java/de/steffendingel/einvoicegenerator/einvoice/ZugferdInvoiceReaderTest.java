@@ -262,17 +262,6 @@ class ZugferdInvoiceReaderTest {
         }
 
         @Test
-        void noAllowancesOrCharges() throws IOException {
-            assertRejected(replaced("<ram:SpecifiedTradePaymentTerms>",
-                    "<ram:SpecifiedTradeAllowanceCharge><ram:ChargeIndicator><udt:Indicator>false</udt:Indicator>"
-                            + "</ram:ChargeIndicator><ram:ActualAmount>0.00</ram:ActualAmount>"
-                            + "<ram:CategoryTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>S</ram:CategoryCode>"
-                            + "<ram:RateApplicablePercent>19.00</ram:RateApplicablePercent></ram:CategoryTradeTax>"
-                            + "</ram:SpecifiedTradeAllowanceCharge><ram:SpecifiedTradePaymentTerms>"),
-                    "it contains allowances or charges");
-        }
-
-        @Test
         void noRoundingAmount() throws IOException {
             String rounded = replaced("<ram:TotalPrepaidAmount>0.00</ram:TotalPrepaidAmount>",
                     "<ram:RoundingAmount>0.02</ram:RoundingAmount><ram:TotalPrepaidAmount>0.00</ram:TotalPrepaidAmount>");

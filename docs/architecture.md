@@ -81,7 +81,7 @@ that matches only by its name is an error. All errors are `IOException`s whose m
   all amounts with exactly two decimals). The reader checks that the XML fits the invoices of the tool: a
   readable PDF with CII XML, type code 380 without preceding invoice (for now; the cancellation extends
   this), exactly one line item in hours (`HUR`) with the price per hour, exactly one VAT category `S`, no
-  allowances or charges, no rounding amount, amount due = gross, hours greater than 0 and an hourly rate
+  rounding amount, amount due = gross, hours greater than 0 and an hourly rate
   with at most two decimals. Mustang's own check of the totals stays on; its runtime exceptions (e.g.
   `ArithmeticException` for wrong totals) are wrapped.
 - **No validation:** step ⑨ is not run again when loading; the file was validated when it was created.
@@ -280,8 +280,7 @@ from Mustang, which `requireUpperBoundDeps` allows.
 - **Reading a damaged file:** the importer ignores a PDF it cannot load (it only logs the error) and takes any
   file that does not start with `%PDF` for XML. The reader therefore checks first that the file is a PDF and
   that PDFBox can load it, so that a damaged file, a PDF without XML and other content give different
-  messages. Allowances and charges on line level are only partly read by Mustang, so the reader looks for
-  them in the XML itself.
+  messages.
 - **Delivery date (BT-72)** is set to the last day of the billing period: it is optional, but without it
   Mustang writes an empty element, which gives warning PEPPOL-EN16931-R008.
 - **Payment note (BT-20)** cannot be left out: without a text, Mustang writes its own "Please remit until

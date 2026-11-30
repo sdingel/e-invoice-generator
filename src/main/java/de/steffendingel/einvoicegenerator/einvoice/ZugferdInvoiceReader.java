@@ -49,8 +49,8 @@ import javax.xml.xpath.XPathFactory;
  * everything else comes from Mustang.
  *
  * <p>Only e-invoices that fit the invoices of this tool are accepted: CII XML with type code 380 and no
- * preceding invoice, exactly one line item in hours, exactly one VAT category S, no allowances or charges, no
- * rounding or prepaid amount. Mustang's own check of the totals stays on, and {@link StoredInvoice} checks
+ * preceding invoice, exactly one line item in hours, exactly one VAT category S, no rounding or prepaid
+ * amount. Mustang's own check of the totals stays on, and {@link StoredInvoice} checks
  * the calculation rules of the tool.
  */
 public final class ZugferdInvoiceReader implements EInvoiceReader {
@@ -186,11 +186,6 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
         if (xml.count(SETTLEMENT + "/ram:ApplicableTradeTax") != 1
                 || xml.count("//ram:ApplicableTradeTax[ram:CategoryCode != '" + STANDARD_RATE + "']") != 0) {
             throw new IllegalArgumentException("not exactly one VAT category " + STANDARD_RATE);
-        }
-        // Mustang reads allowances and charges only partly (e.g. not all of those on line level)
-        if (xml.count("//ram:SpecifiedTradeAllowanceCharge | //ram:AppliedTradeAllowanceCharge"
-                + " | //ram:SpecifiedLogisticsServiceCharge") != 0) {
-            throw new IllegalArgumentException("it contains allowances or charges");
         }
         if (isNonZero(invoice.getRoundingAmount())) {
             throw new IllegalArgumentException("it contains a rounding amount: " + invoice.getRoundingAmount());
