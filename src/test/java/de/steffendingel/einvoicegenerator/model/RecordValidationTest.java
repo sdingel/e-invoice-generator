@@ -222,7 +222,7 @@ class RecordValidationTest {
                                 String net, String vat, String gross) {
             return new Invoice("1", invoiceDate, dueDate, period, TestData.seller(), TestData.customer(),
                     References.NONE, "Zahlbar sofort.", BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
-                    new BigDecimal(vat), new BigDecimal(gross));
+                    new BigDecimal(vat), new BigDecimal(gross), "EUR");
         }
     }
 

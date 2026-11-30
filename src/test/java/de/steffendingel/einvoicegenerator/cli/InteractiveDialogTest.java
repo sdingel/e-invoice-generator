@@ -88,7 +88,7 @@ class InteractiveDialogTest {
             }
         };
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
-                Settings.DEFAULT_VAT_RATE),
+                Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
                 (pdf, expected) -> ValidationResult.valid("text ok"), format,
                 (base, attachments) -> {

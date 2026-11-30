@@ -62,7 +62,7 @@ public final class ConfigLoader {
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
                                 InvoiceFormatFile invoiceFormat, String paymentNote, String timesheetLabel,
-                                BigDecimal vatRate) {}
+                                BigDecimal vatRate, String currency) {}
 
     private record InvoiceFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate, String decimalSeparator, String groupingSeparator) {}
@@ -100,7 +100,7 @@ public final class ConfigLoader {
         Settings settings;
         try {
             settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), invoiceFormat, paymentNote,
-                    timesheetLabel, raw.vatRate(), baseDir.resolve(COUNTER_FILE_NAME));
+                    timesheetLabel, raw.vatRate(), raw.currency(), baseDir.resolve(COUNTER_FILE_NAME));
         } catch (IllegalArgumentException e) {
             // the message starts with the key, e.g. "vatRate must ..."
             throw new ConfigException(file + ": " + e.getMessage(), e);

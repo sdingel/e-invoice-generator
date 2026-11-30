@@ -10,10 +10,12 @@ import de.kosit.validationtool.api.Result;
 import de.kosit.validationtool.impl.DefaultCheck;
 import de.kosit.validationtool.impl.xml.ProcessorProvider;
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
+import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.References;
@@ -103,6 +105,19 @@ class KositValidationTest {
 
         assertThat(result.getProcessingErrors()).isEmpty();
         assertThat(scenarios(result)).containsExactly("EN16931 (CII)");
+        assertThat(problems(result)).isEmpty();
+        assertThat(result.getAcceptRecommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
+    }
+
+    @Test
+    void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
+        Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+                Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
+        byte[] dkkXml = new ZugferdXmlGenerator().generateXml(inDkk, List.of());
+        assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");
+
+        Result result = kosit.checkInput(InputFactory.read(dkkXml, "invoice.xml"));
+
         assertThat(problems(result)).isEmpty();
         assertThat(result.getAcceptRecommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
     }

@@ -26,7 +26,9 @@ import java.util.Objects;
  * profile EN 16931).
  *
  * <p>Mustang calculates the totals in the XML itself. They are compared with the amounts of our
- * {@link Invoice} (which appear in the PDF), so PDF and XML cannot contradict each other.
+ * {@link Invoice} (which appear in the PDF), so PDF and XML cannot contradict each other. The currency
+ * (BT-5) is also taken from the {@link Invoice}; there is no separate VAT accounting currency (BT-6), as
+ * the invoice currency is the one the VAT is declared in.
  */
 public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
 
@@ -62,7 +64,7 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 .setDeliveryDate(Zugferd.date(invoice.period().to()))
                 // BT-20; without it, Mustang would write its own English text ("Please remit until ...")
                 .setPaymentTermDescription(invoice.paymentNote())
-                .setCurrency("EUR")
+                .setCurrency(invoice.currency())
                 .setSender(seller(invoice.seller(), invoice.references()))
                 .setRecipient(buyer(invoice.customer()))
                 .addItem(new Item(product, invoice.hourlyRate(), invoice.hours()));
