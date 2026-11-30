@@ -29,6 +29,11 @@ template:                   # optional, e.g. invoice.ftlh (otherwise the built-i
 # {number} is required. The fixed text must not contain / \ : * ? " < > | (no subdirectories). Default:
 fileName: "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf"
 
+# VAT rate in percent for all invoices (optional), category S (standard rate): greater than 0 and less
+# than 100, at most two decimals, "." as decimal separator, e.g. 7 or 7.5. How it is printed is set by
+# invoiceFormat.vatRate below. Default:
+vatRate: 19
+
 # Number and date formats of the invoice (optional; also used in the dialog). Leave out a key for its
 # default. Always quote the values: unquoted, YAML would read "#" as the start of a comment.
 invoiceFormat:
@@ -37,7 +42,7 @@ invoiceFormat:
   month: "MM/yyyy"          # {period} in paymentNote/timesheetLabel, the billing period in the dialog
   money: "#,##0.00 €"       # exactly two decimals; write the currency symbol itself
   hours: "#,##0.00"
-  vatRate: "0.## %"         # must contain %
+  vatRate: "0.## %"         # pattern for vatRate above; must contain %
   # In the number patterns above, "," always means grouping and "." always means decimal separator.
   # Which characters appear on the invoice is set here ("" for no grouping):
   decimalSeparator: ","

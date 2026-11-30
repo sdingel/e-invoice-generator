@@ -106,6 +106,11 @@ Further design decisions:
   `InvoiceFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
   fixed locale, and `toLowerCase` and `String.format` use `Locale.ROOT`. The language of the invoice comes
   only from the template and the texts in the configuration.
+- **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `Settings` (greater than 0,
+  less than 100, at most two decimals) and passed to `InvoiceCalculator`; everything downstream (XML,
+  template, dialog) takes it from `Invoice.vatRate()`. The category is always `S`. `ConfigLoader` formats
+  the rate once with `invoiceFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
+  when an invoice is generated.
 - **No rounding when formatting:** a format that rounded would make the PDF show another value than the
   XML. `money` must have exactly two decimals (checked at start-up); formatting hours or a VAT rate with
   more decimals than the pattern shows is an `IllegalArgumentException` (and `RoundingMode.UNNECESSARY` is
