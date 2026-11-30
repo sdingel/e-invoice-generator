@@ -39,10 +39,15 @@ import java.util.regex.Pattern;
  */
 public final class InteractiveDialog {
 
-    /** Exit codes of {@link #run()}. */
-    public static final int CREATED = 0;
-    public static final int FAILED = 1;
-    public static final int ABORTED = 2;
+    /** How the dialog ended; {@code App} maps it to the exit code. */
+    public enum Outcome {
+        /** The invoice was created. */
+        CREATED,
+        /** An error; the messages have been shown. */
+        FAILED,
+        /** Aborted by the user; no invoice was created. */
+        ABORTED
+    }
 
     private static final String LINE = "─".repeat(52);
     /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
@@ -108,21 +113,21 @@ public final class InteractiveDialog {
         }
     }
 
-    /** Runs the dialog; returns {@link #CREATED}, {@link #FAILED} or {@link #ABORTED}. */
-    public int run() {
+    /** Runs the dialog. */
+    public Outcome run() {
         try {
             return dialog();
         } catch (DialogAbortedException e) {
             console.println();
             console.println("Aborted, no invoice was created.");
-            return ABORTED;
+            return Outcome.ABORTED;
         } catch (IOException e) {
             console.println("✘ Error: " + e.getMessage());
-            return FAILED;
+            return Outcome.FAILED;
         }
     }
 
-    private int dialog() throws IOException {
+    private Outcome dialog() throws IOException {
         Customer customer = askCustomer();
         LocalDate invoiceDate = askInvoiceDate();
         BillingPeriod period = askPeriod(invoiceDate);
@@ -421,25 +426,25 @@ public final class InteractiveDialog {
         return String.format(Locale.ROOT, "= %13s", format.money(value));
     }
 
-    private int generate(Invoice invoice, Timesheet timesheet) {
+    private Outcome generate(Invoice invoice, Timesheet timesheet) {
         try {
             String stored = service.generate(invoice, List.of(timesheet),
                     step -> console.println("✔ " + step.number() + " " + STEP_TEXTS.get(step)));
             console.println();
             console.println("Invoice created: " + stored);
-            return CREATED;
+            return Outcome.CREATED;
         } catch (InvoiceGenerationException e) {
             console.println("✘ Error in step " + e.getMessage());
             e.problems().forEach(problem -> console.println("  - " + problem));
             console.println(e.step() == Step.INCREMENT_NUMBER
                     ? "The invoice was stored, but the invoice counter was not incremented (see above)."
                     : "No invoice was stored; the invoice number is still free.");
-            return FAILED;
+            return Outcome.FAILED;
         }
     }
 
-    private int abort() {
+    private Outcome abort() {
         console.println("Aborted, no invoice was created.");
-        return ABORTED;
+        return Outcome.ABORTED;
     }
 }

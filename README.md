@@ -215,8 +215,8 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
 
-Exit code: 0 invoice created, 1 error, 2 aborted. An unexpected error (a bug) is reported with its type,
-message and stack trace.
+Exit code: 0 invoice created (or help or version shown), 1 error, 2 aborted. An unexpected error (a bug)
+is reported with its type, message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
 document properties of PDF viewers) and XMP CreatorTool with the project URL. Title, author and subject
