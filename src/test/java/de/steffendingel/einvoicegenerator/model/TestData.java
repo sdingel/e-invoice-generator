@@ -84,6 +84,14 @@ public final class TestData {
                 c.paymentTermDays(), c.itemText(), references, c.fields());
     }
 
+    /** The example invoice as it is read back from its e-invoice. */
+    public static StoredInvoice storedInvoice() {
+        Invoice i = invoice();
+        return new StoredInvoice("380", i.number(), i.invoiceDate(), i.period(), i.hours(), i.hourlyRate(),
+                i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(), i.references(),
+                i.customer().name(), i.customer().address(), null);
+    }
+
     public static InvoiceRequest request(String hours) {
         return new InvoiceRequest(customer(), BillingPeriod.of(YearMonth.of(2026, 10)),
                 new BigDecimal(hours), LocalDate.of(2026, 11, 2), references());
