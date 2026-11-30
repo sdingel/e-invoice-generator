@@ -28,6 +28,8 @@ class FileInvoiceArchiveTest {
 
     private static final byte[] CONTENT = "%PDF-1.7 e-invoice".getBytes();
     private static final String FILE_NAME = "2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf";
+    private static final String DRY_RUN_NAME =
+            "2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf";
 
     @TempDir
     Path tempDir;
@@ -108,6 +110,68 @@ class FileInvoiceArchiveTest {
         @Test
         void rejectsAnInvalidTemplateRightAway() {
             assertThatIllegalArgumentException().isThrownBy(() -> new FileInvoiceArchive(tempDir, "{datum}.pdf"));
+        }
+    }
+
+    @Nested
+    class DryRun {
+
+        @Test
+        void writesTheFileWithTheSuffixBeforeTheExtension() throws IOException {
+            String stored = archive().storeDryRun(TestData.invoice(), CONTENT);
+
+            assertThat(stored).isEqualTo(invoicesDir.resolve(DRY_RUN_NAME).toString());
+            assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent(CONTENT);
+            try (Stream<Path> files = Files.list(invoicesDir)) {
+                assertThat(files).hasSize(1); // no temporary files
+            }
+        }
+
+        @Test
+        void keepsAnUppercaseExtension() throws IOException {
+            String stored = new FileInvoiceArchive(invoicesDir, "Rechnung {number}.PDF")
+                    .storeDryRun(TestData.invoice(), CONTENT);
+
+            assertThat(stored).isEqualTo(invoicesDir.resolve("Rechnung 302-dry-run.PDF").toString());
+        }
+
+        @Test
+        void replacesAnEarlierDryRun() throws IOException {
+            archive().storeDryRun(TestData.invoice(), "earlier".getBytes());
+
+            archive().storeDryRun(TestData.invoice(), CONTENT);
+
+            assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent(CONTENT);
+        }
+
+        @Test
+        void isAllowedAfterTheRealInvoice() throws IOException {
+            archive().store(TestData.invoice(), CONTENT);
+
+            archive().storeDryRun(TestData.invoice(), CONTENT);
+
+            assertThat(invoicesDir.resolve(DRY_RUN_NAME)).exists();
+            assertThat(invoicesDir.resolve(FILE_NAME)).exists();
+        }
+
+        @Test
+        void doesNotBlockTheRealInvoice() throws IOException {
+            archive().storeDryRun(TestData.invoice(), "dry run".getBytes());
+
+            assertThat(archive().findExisting(TestData.customer(), TestData.invoice().period())).isEmpty();
+            String stored = archive().store(TestData.invoice(), CONTENT);
+
+            assertThat(Path.of(stored)).hasBinaryContent(CONTENT);
+            assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent("dry run".getBytes());
+        }
+
+        @Test
+        void doesNotBlockTheRealInvoiceWithAnUppercaseExtension() throws IOException {
+            FileInvoiceArchive archive = new FileInvoiceArchive(invoicesDir, "{number} {customerId} {period}.PDF");
+            archive.storeDryRun(TestData.invoice(), CONTENT);
+
+            assertThat(archive.findExisting(TestData.customer(), TestData.invoice().period())).isEmpty();
+            assertThat(archive.store(TestData.invoice(), CONTENT)).endsWith("302 beispiel 2026-10.PDF");
         }
     }
 

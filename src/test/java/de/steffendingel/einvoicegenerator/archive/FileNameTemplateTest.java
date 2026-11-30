@@ -27,6 +27,38 @@ class FileNameTemplateTest {
     }
 
     @Test
+    void dryRunHasTheSuffixBeforeTheExtension() {
+        assertThat(new FileNameTemplate(null).dryRunFileName(TestData.invoice()))
+                .isEqualTo("2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf");
+        assertThat(new FileNameTemplate("Rechnung {number}.PDF").dryRunFileName(TestData.invoice()))
+                .isEqualTo("Rechnung 302-dry-run.PDF");
+        assertThat(new FileNameTemplate("Rechnung {number}").dryRunFileName(TestData.invoice()))
+                .isEqualTo("Rechnung 302-dry-run.pdf");
+    }
+
+    @Test
+    void recognizesDryRunsByTheirName() {
+        assertThat(FileNameTemplate.isDryRun("Rechnung 302-dry-run.pdf")).isTrue();
+        assertThat(FileNameTemplate.isDryRun("Rechnung 302-dry-run.PDF")).isTrue();
+        assertThat(FileNameTemplate.isDryRun("Rechnung 302.pdf")).isFalse();
+        assertThat(FileNameTemplate.isDryRun("Rechnung 302-dry-run.pdf.tmp")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Rechnung {number}-dry-run.pdf", "Rechnung {number}-DRY-RUN.PDF", "Rechnung {number}-dry-run"})
+    void rejectsATemplateThatLooksLikeADryRun(String template) {
+        assertThatIllegalArgumentException().isThrownBy(() -> new FileNameTemplate(template))
+                .withMessageContaining("-dry-run.pdf");
+    }
+
+    @Test
+    void patternsAlsoMatchDryRunsSoTheArchiveHasToFilterThem() {
+        String dryRun = "2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf";
+
+        assertThat(new FileNameTemplate(null).patternForNumber("302").matcher(dryRun).matches()).isTrue();
+    }
+
+    @Test
     void canBeChangedForOtherLanguages() {
         FileNameTemplate english = new FileNameTemplate("{invoiceDate} {customerName} Invoice {number} for {period}");
 

@@ -22,10 +22,16 @@ import java.util.regex.Pattern;
  *
  * <p>Characters that are not allowed in file names on common systems are replaced by "-" in the values
  * of the placeholders; in the fixed text of the template they are an error (no subdirectories).
+ *
+ * <p>The file of a dry run has the suffix {@value #DRY_RUN_SUFFIX} before the extension, e.g.
+ * "… Rechnung 304 für 2026-10-dry-run.pdf"; such files are not taken for invoices.
  */
 final class FileNameTemplate {
 
     static final String DEFAULT = "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf";
+    static final String DRY_RUN_SUFFIX = "-dry-run";
+
+    private static final String EXTENSION = ".pdf";
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z]+)}");
     private static final Pattern FORBIDDEN = Pattern.compile("[/\\\\:*?\"<>|\\p{Cntrl}]");
@@ -46,13 +52,14 @@ final class FileNameTemplate {
 
     /**
      * @param template template or {@code null} for {@link #DEFAULT}; ".pdf" is appended if missing
-     * @throws IllegalArgumentException for unknown placeholders, without {@code {number}} or for characters
-     *                                  that are not allowed in file names in the fixed text
+     * @throws IllegalArgumentException for unknown placeholders, without {@code {number}}, for characters
+     *                                  that are not allowed in file names in the fixed text or if it ends in
+     *                                  the suffix of a dry run
      */
     FileNameTemplate(String template) {
         String value = template == null || template.isBlank() ? DEFAULT : template.trim();
-        if (!value.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            value = value + ".pdf";
+        if (!value.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) {
+            value = value + EXTENSION;
         }
         Set<String> unknown = new TreeSet<>();
         Matcher matcher = PLACEHOLDER.matcher(value);
@@ -73,6 +80,11 @@ final class FileNameTemplate {
             throw new IllegalArgumentException("file name template must not contain / \\ : * ? \" < > | or"
                     + " control characters (no subdirectories): " + value);
         }
+        if (isDryRun(value)) {
+            // Its invoices would be taken for dry runs and escape the duplicate checks
+            throw new IllegalArgumentException("file name template must not end in \"" + DRY_RUN_SUFFIX + EXTENSION
+                    + "\", which marks the file of a dry run: " + value);
+        }
         this.template = value;
     }
 
@@ -81,7 +93,22 @@ final class FileNameTemplate {
         return replace(placeholder -> sanitize(VALUES.get(placeholder).apply(invoice)));
     }
 
-    /** Matches file names of any invoice for this customer and period (other date and number). */
+    /** The file name of a dry run: {@link #fileName} with {@value #DRY_RUN_SUFFIX} before the extension. */
+    String dryRunFileName(Invoice invoice) {
+        String fileName = fileName(invoice);
+        int extension = fileName.length() - EXTENSION.length();
+        return fileName.substring(0, extension) + DRY_RUN_SUFFIX + fileName.substring(extension);
+    }
+
+    /** Whether this is the name of a dry run file (in any case, like the extension). */
+    static boolean isDryRun(String fileName) {
+        return fileName.toLowerCase(Locale.ROOT).endsWith(DRY_RUN_SUFFIX + EXTENSION);
+    }
+
+    /**
+     * Matches file names of any invoice for this customer and period (other date and number); may also match
+     * dry run files (see {@link #isDryRun}).
+     */
     Pattern patternFor(Customer customer, BillingPeriod period) {
         return pattern(Map.of(
                 "period", MONTH.format(period.from()),
@@ -90,7 +117,10 @@ final class FileNameTemplate {
                 "customerId", customer.id()));
     }
 
-    /** Matches file names of any invoice with this number (any date, customer and period). */
+    /**
+     * Matches file names of any invoice with this number (any date, customer and period); may also match dry
+     * run files (see {@link #isDryRun}).
+     */
     Pattern patternForNumber(String number) {
         return pattern(Map.of("number", number));
     }
