@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
@@ -303,6 +304,115 @@ class InvoiceServiceTest {
         service().generate(prepared(), List.of(), null);
 
         assertThat(service().findExisting(TestData.customer(), TestData.invoice().period())).contains("302_beispiel.pdf");
+    }
+
+    @Nested
+    class Cancellation {
+
+        private Invoice preparedCancellation() throws IOException {
+            numbers.next = 310;
+            return service().prepareCancellation(TestData.storedInvoice(), TestData.customer(),
+                    TestData.CANCELLATION_DATE, "Falscher Stundensatz");
+        }
+
+        @Test
+        void prepareTakesTheNextNumberWithoutUsingItUp() throws IOException {
+            Invoice cancellation = preparedCancellation();
+
+            assertThat(cancellation.isCancellation()).isTrue();
+            assertThat(cancellation.number()).isEqualTo("310");
+            assertThat(cancellation.grossAmount()).isEqualByComparingTo("-4239.38");
+            assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
+            assertThat(numbers.peekNext()).isEqualTo("310");
+        }
+
+        @Test
+        void prepareRejectsTheCancellationOfACancellation() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> service().prepareCancellation(TestData.storedCancellation(), TestData.customer(),
+                            TestData.CANCELLATION_DATE, null))
+                    .withMessageContaining("is itself a cancellation");
+        }
+
+        @Test
+        void generateSkipsTheTimesheetsAndUsesUpTheNumber() throws Exception {
+            appender = (base, attachments) -> {
+                throw new AssertionError("a cancellation has no timesheets to append");
+            };
+
+            String stored = service().generate(preparedCancellation(), List.of(), completed::add);
+
+            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
+                    Step.CHECK_TEXT, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML, Step.VALIDATE_E_INVOICE,
+                    Step.STORE_INVOICE, Step.INCREMENT_NUMBER);
+            assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8))
+                    .isEqualTo("PDF[<html>310 []</html>]<xml>310</xml>");
+            assertThat(numbers.peekNext()).isEqualTo("311");
+        }
+
+        @Test
+        void dryRunSkipsTheTimesheetsAndKeepsTheNumber() throws Exception {
+            service().generateDryRun(preparedCancellation(), null, completed::add);
+
+            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
+                    Step.CHECK_TEXT, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML, Step.VALIDATE_E_INVOICE,
+                    Step.STORE_INVOICE);
+            assertThat(archive.dryRuns).hasSize(1);
+            assertThat(numbers.peekNext()).isEqualTo("310");
+        }
+
+        @Test
+        void refusesTimesheets() throws Exception {
+            Invoice cancellation = preparedCancellation();
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> service().generate(cancellation, List.of(TIMESHEET), completed::add))
+                    .withMessage("a cancellation has no timesheets");
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> service().generateDryRun(cancellation, List.of(TIMESHEET), completed::add));
+            assertThat(completed).isEmpty();
+            assertThat(archive.files).isEmpty();
+            assertThat(archive.dryRuns).isEmpty();
+        }
+
+        @Test
+        void checksForItsNumberTheCancelledInvoiceAndTheNegativeTotal() throws Exception {
+            List<String> checked = new ArrayList<>();
+            textVerifier = (pdf, expected) -> {
+                checked.addAll(expected);
+                return ValidationResult.valid("ok");
+            };
+
+            service().generate(preparedCancellation(), List.of(), null);
+
+            assertThat(checked).containsExactly("310", "302", "-4.239,38 €");
+        }
+
+        @Test
+        void aFailedTextCheckHintsAtTheCancellationPartOfTheTemplate() throws Exception {
+            textVerifier = (pdf, expected) -> ValidationResult.invalid("expected text missing in PDF",
+                    List.of("missing text: \"302\""));
+            Invoice cancellation = preparedCancellation();
+
+            assertThatThrownBy(() -> service().generate(cancellation, List.of(), null))
+                    .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
+                        assertThat(e.step()).isEqualTo(Step.CHECK_TEXT);
+                        assertThat(e.problems()).hasSize(2).first().isEqualTo("missing text: \"302\"");
+                        assertThat(e.problems().get(1)).contains("part for cancellations", "<#if invoice.cancellation>");
+                    });
+            assertThat(archive.files).isEmpty();
+        }
+
+        @Test
+        void aFailedTextCheckOfAnInvoiceHasNoHint() throws Exception {
+            textVerifier = (pdf, expected) -> ValidationResult.invalid("expected text missing in PDF",
+                    List.of("missing text: \"302\""));
+            Invoice invoice = prepared();
+
+            assertThatThrownBy(() -> service().generate(invoice, List.of(), null))
+                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
+                            e -> assertThat(e.problems()).containsExactly("missing text: \"302\""));
+        }
     }
 
     @Nested

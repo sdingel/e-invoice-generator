@@ -21,6 +21,8 @@ import de.steffendingel.einvoicegenerator.pdf.PdfPageAppender;
 import de.steffendingel.einvoicegenerator.pdf.PdfTextVerifier;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,6 +38,9 @@ import java.util.Optional;
  * stores it as a dry run and leaves the invoice number unused.
  *
  * <p>{@link #loadInvoice} reads a stored invoice back, outside the steps ① to ⑪.
+ *
+ * <p>A cancellation is prepared with {@link #prepareCancellation} and then created like an invoice with
+ * {@link #generate} or {@link #generateDryRun}. It has no timesheets, so step ⑤ is skipped and not reported.
  */
 public final class InvoiceService {
 
@@ -147,10 +152,28 @@ public final class InvoiceService {
     }
 
     /**
-     * Steps ② to ⑪: creates, checks and stores the e-invoice and uses up the invoice number.
+     * Step ① for a cancellation: takes the next invoice number (without using it up, the same counter as for
+     * invoices) and calculates the full cancellation of the original invoice.
      *
+     * @param original         the invoice to cancel, e.g. from {@link #loadInvoice}
+     * @param customer         the customer of the original, from the current configuration
+     * @param cancellationDate the date of the cancellation, not before the date of the original
+     * @param reason           why the invoice is cancelled, optional ({@code null} or blank for none)
+     * @throws IllegalArgumentException if the original is itself a cancellation or the date is before it
+     */
+    public Invoice prepareCancellation(StoredInvoice original, Customer customer, LocalDate cancellationDate,
+                                       String reason) throws IOException {
+        Objects.requireNonNull(original, "original must not be null");
+        return calculator.calculateCancellation(original, customer, cancellationDate, reason, numbers.peekNext());
+    }
+
+    /**
+     * Steps ② to ⑪: creates, checks and stores the e-invoice (or cancellation) and uses up the invoice number.
+     *
+     * @param timesheets the timesheets to append; must be empty (or {@code null}) for a cancellation
      * @return where the e-invoice was stored
      * @throws InvoiceGenerationException with the failed step; nothing is stored if a step up to ⑨ fails
+     * @throws IllegalArgumentException   for a cancellation with timesheets
      */
     public String generate(Invoice invoice, List<Timesheet> timesheets, ProgressListener progress)
             throws InvoiceGenerationException {
@@ -174,6 +197,7 @@ public final class InvoiceService {
      *
      * @return where the dry run was stored
      * @throws InvoiceGenerationException with the failed step; nothing is stored if a step up to ⑨ fails
+     * @throws IllegalArgumentException   for a cancellation with timesheets
      */
     public String generateDryRun(Invoice invoice, List<Timesheet> timesheets, ProgressListener progress)
             throws InvoiceGenerationException {
@@ -186,19 +210,22 @@ public final class InvoiceService {
         return progress == null ? step -> { } : progress;
     }
 
-    /** Steps ② to ⑨, after checking that the number is still the next one. */
+    /** Steps ② to ⑨ (without ⑤ for a cancellation), after checking that the number is still the next one. */
     private byte[] createEInvoice(Invoice invoice, List<Timesheet> timesheets, ProgressListener listener)
             throws InvoiceGenerationException {
         Objects.requireNonNull(invoice, "invoice must not be null");
         List<Timesheet> attachments = timesheets == null ? List.of() : List.copyOf(timesheets);
+        if (invoice.isCancellation() && !attachments.isEmpty()) {
+            throw new IllegalArgumentException("a cancellation has no timesheets");
+        }
 
         checkNumberIsStillNext(invoice);
         listener.completed(Step.CALCULATE_INVOICE);
 
         String xhtml = run(Step.FILL_TEMPLATE, () -> htmlRenderer.renderHtml(invoice, labels(attachments)), listener);
         byte[] invoicePdf = run(Step.RENDER_PDF, () -> pdfConverter.convert(xhtml), listener);
-        check(Step.CHECK_TEXT, () -> textVerifier.verify(invoicePdf, expectedTexts(invoice)), listener);
-        byte[] merged = run(Step.APPEND_TIMESHEETS,
+        check(Step.CHECK_TEXT, () -> checkText(invoice, invoicePdf), listener);
+        byte[] merged = invoice.isCancellation() ? invoicePdf : run(Step.APPEND_TIMESHEETS,
                 () -> pageAppender.append(invoicePdf, attachments.stream().map(Timesheet::pdf).toList()), listener);
         check(Step.CHECK_PDF_A, () -> pdfAValidator.validate(merged), listener);
         byte[] xml = run(Step.CREATE_XML, () -> xmlGenerator.generateXml(invoice, attachments), listener);
@@ -221,9 +248,27 @@ public final class InvoiceService {
         }
     }
 
-    /** Texts that must be in the rendered PDF (step ④), formatted like in the template. */
+    /** Step ④; for a cancellation, a failure hints at a template without a part for cancellations. */
+    private ValidationResult checkText(Invoice invoice, byte[] pdf) throws IOException {
+        ValidationResult result = textVerifier.verify(pdf, expectedTexts(invoice));
+        if (result.valid() || !invoice.isCancellation()) {
+            return result;
+        }
+        List<String> problems = new ArrayList<>(result.problems());
+        problems.add("A cancellation must show the number of the cancelled invoice and the negative amounts. Does"
+                + " the template have a part for cancellations (<#if invoice.cancellation>, see the built-in"
+                + " template)?");
+        return ValidationResult.invalid(result.summary(), problems);
+    }
+
+    /**
+     * Texts that must be in the rendered PDF (step ④), formatted like in the template: the number and the gross
+     * amount, for a cancellation also the number of the cancelled invoice (the gross amount is negative).
+     */
     private List<String> expectedTexts(Invoice invoice) {
-        return List.of(invoice.number(), format.money(invoice.grossAmount()));
+        return invoice.isCancellation()
+                ? List.of(invoice.number(), invoice.precedingInvoice().number(), format.money(invoice.grossAmount()))
+                : List.of(invoice.number(), format.money(invoice.grossAmount()));
     }
 
     private static List<String> labels(List<Timesheet> timesheets) {

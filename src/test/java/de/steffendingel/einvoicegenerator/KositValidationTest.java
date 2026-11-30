@@ -125,6 +125,25 @@ class KositValidationTest {
     }
 
     @Test
+    void kositAcceptsACancellationWithNegativeAmounts() throws Exception {
+        byte[] cancellationXml = new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
+                List.of());
+        // KoSIT would also accept the wrong sign (even type code 381 with negative amounts), so it is checked here
+        assertThat(new String(cancellationXml, StandardCharsets.UTF_8))
+                .contains("<ram:TypeCode>384</ram:TypeCode>")
+                .contains("<ram:BilledQuantity unitCode=\"HUR\">-37.5000</ram:BilledQuantity>")
+                .contains("<ram:TaxBasisTotalAmount>-3562.50</ram:TaxBasisTotalAmount>")
+                .contains("<ram:GrandTotalAmount>-4239.38</ram:GrandTotalAmount>")
+                .contains("<ram:DuePayableAmount>-4239.38</ram:DuePayableAmount>");
+
+        Result result = kosit.checkInput(InputFactory.read(cancellationXml, "cancellation.xml"));
+
+        assertThat(scenarios(result)).containsExactly("EN16931 (CII)");
+        assertThat(problems(result)).isEmpty();
+        assertThat(result.getAcceptRecommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
+    }
+
+    @Test
     void kositFindsAContradictionInTheXml() {
         String manipulated = new String(xml, StandardCharsets.UTF_8).replace(
                 "<ram:GrandTotalAmount>4239.38</ram:GrandTotalAmount>",

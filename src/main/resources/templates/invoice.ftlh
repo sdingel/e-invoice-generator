@@ -11,11 +11,21 @@
   directly into the template: job title, mobile, website, bank name (marked "display only" below).
 
   Variables:
-    invoice      number, invoiceDate, dueDate, period.from/to, hours, hourlyRate, netAmount, vatRate
-                 (in percent, e.g. 19), vatAmount, grossAmount,
+    invoice      number, invoiceDate, dueDate (missing for a cancellation), period.from/to, hours,
+                 hourlyRate, netAmount, vatRate (in percent, e.g. 19), vatAmount, grossAmount,
                  paymentNote (formatted, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; also in the XML),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
-                 invoice as confirmed in the dialog, each may be missing; also in the XML)
+                 invoice as confirmed in the dialog, each may be missing; also in the XML),
+                 cancellation (true for a cancellation, see below)
+
+  Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
+  differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
+  negative hours and amounts (the hourly rate stays positive); its paymentNote is the cancellation note
+  from settings.yaml. Additional variables:
+    invoice      precedingInvoice.number/date (the cancelled invoice),
+                 cancellationReason (may be missing)
+  The text check after rendering expects the number of the cancelled invoice and the negative total.
+  Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
     seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email,
                  phone (may be missing)
     customer     name, address.street/zip/city/country, vatId, email, itemText,
@@ -41,13 +51,14 @@
   Missing optional values: ${x!} prints nothing, <#if x??>...</#if> tests for presence.
   Text is escaped automatically (.ftlh), e.g. "&" becomes "&amp;".
 -->
+<#assign documentTitle = invoice.cancellation?then("Stornorechnung", "Rechnung")>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="de">
 <head>
 <meta charset="UTF-8"/>
-<title>Rechnung Nr. ${invoice.number}</title>
+<title>${documentTitle} Nr. ${invoice.number}</title>
 <meta name="author" content="${seller.name}"/>
-<meta name="subject" content="Rechnung Nr. ${invoice.number}"/>
+<meta name="subject" content="${documentTitle} Nr. ${invoice.number}"/>
 <style>
   @page {
     size: A4;
@@ -170,11 +181,16 @@
     <#if references.supplierNumber??><div>Unsere Lieferantennummer: ${references.supplierNumber}</div></#if>
   </div>
 
-  <p class="title">Rechnung Nr. ${invoice.number}</p>
+  <p class="title">${documentTitle} Nr. ${invoice.number}</p>
 
   <p>Sehr geehrte Damen und Herren,</p>
 
+  <#if invoice.cancellation>
+  <p>hiermit storniere ich meine Rechnung Nr. ${invoice.precedingInvoice.number} vom ${format.date(invoice.precedingInvoice.date)} vollständig.</p>
+  <#if invoice.cancellationReason??><p>Grund der Stornierung: ${invoice.cancellationReason}</p></#if>
+  <#else>
   <p>hiermit erlaube ich mir, folgende Leistungen zu berechnen:</p>
+  </#if>
 
   <table class="items">
     <thead>
@@ -211,8 +227,12 @@
     </tbody>
   </table>
 
+  <#if invoice.cancellation>
+  <p>${invoice.paymentNote}</p>
+  <#else>
   <p>${invoice.paymentNote}<br/>
   Vielen Dank für Ihren Auftrag!</p>
+  </#if>
 
   <p>Mit freundlichen Grüßen</p>
 
