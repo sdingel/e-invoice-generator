@@ -57,7 +57,7 @@ de.steffendingel.einvoicegenerator
 ├── model/                      # records without logic: Address, Seller, Customer, References,
 │                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult
 ├── config/                     # Settings, ConfigLoader (YAML)
-├── format/                     # GermanFormat (amounts and dates on the invoice)
+├── format/                     # InvoiceFormat, PaymentNote, TimesheetLabel, TextTemplate
 ├── html/                       # ②
 ├── pdf/                        # ③–⑥
 ├── einvoice/                   # ⑦–⑨ (format-neutral interfaces, ZUGFeRD implementations)
@@ -71,9 +71,9 @@ de.steffendingel.einvoicegenerator
 - `Seller` and `Customer` are domain terms and live in `model`, although they are read from the
   configuration; `config` holds only pure configuration.
 - Dependencies:
-  - `model` depends on no other package; `format` only on `model`.
-  - `config`, `html`, `pdf`, `einvoice`, `archive` and `numbering` depend only on `model` (and `html`
-    on `format`), not on each other.
+  - `model` and `format` depend on no other package.
+  - `config`, `html`, `pdf`, `einvoice`, `archive` and `numbering` depend only on `model` (and `config`
+    and `html` on `format`), not on each other.
   - `InvoiceService` and `InvoiceCalculator` know `model`, `format` and the interfaces of the step
     packages, not their implementations.
   - `cli` and `App` know everything and connect it.
@@ -97,10 +97,31 @@ Further design decisions:
   so they also hold for values from the dialog.
 - **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
-- **Timesheet label:** `TimesheetLabel` in `config` turns `timesheetLabel` from `settings.yaml` into
-  the label for a billing period. It is checked when the configuration is loaded (unknown placeholders,
-  invalid date patterns, which are tried on a sample date); the dialog only calls it. Month names are
-  German for now (#26).
+- **Invoice formats, no locale:** `InvoiceFormat` in `format` holds the number and date formats from
+  `invoiceFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
+  start-up and passed to the calculator (payment note), the template (`format`), the service (expected
+  texts of ④) and the dialog, so all of them format the same way. The locale plays no role anywhere:
+  the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
+  separators), date patterns may contain only the numeric fields `d`, `M` and `y` (parsed by
+  `InvoiceFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
+  fixed locale, and `toLowerCase` and `String.format` use `Locale.ROOT`. The language of the invoice comes
+  only from the template and the texts in the configuration.
+- **No rounding when formatting:** a format that rounded would make the PDF show another value than the
+  XML. `money` must have exactly two decimals (checked at start-up); formatting hours or a VAT rate with
+  more decimals than the pattern shows is an `IllegalArgumentException` (and `RoundingMode.UNNECESSARY` is
+  set as a safety net). The dialog limits the hours to the decimals of the hours format. All patterns are
+  checked at start-up, also by formatting sample values.
+- **Number patterns are not localized:** in the `DecimalFormat` patterns, `,` and `.` always mean grouping
+  and decimal separator; the output characters are `decimalSeparator` and `groupingSeparator`. A pattern
+  with grouping that is not by three digits (e.g. `0,00`, a swapped pattern) is rejected.
+- **Text templates:** `TextTemplate` parses, checks and fills the texts with placeholders
+  (`paymentNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
+  and format their values. Placeholders never take a pattern: the format always comes from
+  `InvoiceFormat`. They are checked when the configuration is loaded; the file name template
+  (`FileNameTemplate` in `archive`) is separate and stays ISO, so that the archive keeps recognizing earlier
+  invoices.
+- **Payment note:** `InvoiceCalculator` formats it into `Invoice.paymentNote`, like the references, so the
+  template and ⑦ (BT-20) read the same text.
 - **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
   the configured values, which are only defaults for the dialog and may be `<ask>`; `InvoiceRequest` and
   `Invoice` hold the values actually used (never `<ask>`). The template and ⑦ both read
@@ -147,7 +168,10 @@ from Mustang, which `requireUpperBoundDeps` allows.
   `incompatible_improvements` 2.3.33.
 - Templates end in `.ftlh`, and standard file extensions are recognized, so FreeMarker escapes `&`, `<`
   and `>`. Without that, the XHTML would be invalid and openhtmltopdf would fail.
-- Amounts and dates are formatted in Java (`GermanFormat`, available in the template as `format`).
+- Amounts and dates are formatted in Java (`InvoiceFormat`, available in the template as `format`, an
+  instance whose methods are called as `${format.money(...)}`).
+- Fixed locale (`Locale.ROOT`) and `number_format` `c`: a number printed without `format` (e.g.
+  `${invoice.hours}`) is `37.5` on every system, never `37,5` because of the system language.
 
 ### openhtmltopdf
 
@@ -190,6 +214,9 @@ from Mustang, which `requireUpperBoundDeps` allows.
   (`Zugferd.date`); a test checks the dates in the XML with several time zones.
 - **Delivery date (BT-72)** is set to the last day of the billing period: it is optional, but without it
   Mustang writes an empty element, which gives warning PEPPOL-EN16931-R008.
+- **Payment note (BT-20)** cannot be left out: without a text, Mustang writes its own "Please remit until
+  02.12.2026", and an empty text gives an empty element and warning PEPPOL-EN16931-R008. A blank
+  `paymentNote` is therefore rejected.
 - **References:** contract (BT-12, `ContractReferencedDocument`), order number (BT-13,
   `BuyerOrderReferencedDocument`), buyer reference (BT-10, `BuyerReference`, Mustang's `referenceNumber`)
   and supplier number (BT-29, `SellerTradeParty/ID`) are written only if present. None is mandatory in
