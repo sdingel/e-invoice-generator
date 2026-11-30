@@ -34,6 +34,7 @@ and output, so the steps can be implemented, tested and replaced one by one.
 - `generateDryRun` (`--dry-run`): the same as `generate` up to ⑨, then ⑩ with `InvoiceArchive.storeDryRun`;
   ⑪ is skipped and not reported, the dialog shows it as not done. The invoice is the one the next real
   run would create (same number, content and metadata), so a template can be tested on the finished PDF.
+- `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices), outside the steps.
 
 Rules for the order and for failures:
 
@@ -52,6 +53,39 @@ Rules for the order and for failures:
 can be tested without a PDF (e.g. the dates in the XML), and a pure XML format would only need ⑦. The
 ZUGFeRD profile (EN 16931) is one shared constant for ⑦ and ⑧.
 
+## Reading stored invoices
+
+A cancellation (issue #45) takes the data of the original invoice from the XML embedded in the stored
+e-invoice instead of entering it again. Every invoice the tool has created contains its XML, so this also
+works for earlier invoices. Reading is not one of the steps ①–⑪:
+
+| Interface (implementation) | Input | Output |
+|---|---|---|
+| `InvoiceArchive.load` (file system) | invoice number | `StoredFile` (location and bytes) |
+| `EInvoiceReader` (Mustang `ZUGFeRDInvoiceImporter`) | e-invoice | `StoredInvoice` |
+
+`InvoiceService.loadInvoice` runs both and checks that the number in the XML is the requested one, so a file
+that matches only by its name is an error. All errors are `IOException`s whose message names the file.
+
+- **Finding the file:** `load` matches the file names against the file name template with
+  `patternForNumber`, like the duplicate number check of ⑩, and ignores dry runs. No match is an error that
+  says that only files matching the current template are found; more than one match names all of them.
+- **`StoredInvoice`** (`model`) holds only what the XML says about the invoice: type code, number, invoice
+  date, billing period, hours, hourly rate, VAT rate, currency, net, VAT and gross amount, the references,
+  buyer name and address, and the preceding invoice (`PrecedingInvoice`, BT-25 and BT-26) or `null`. Due
+  date, payment note, item text, seller and the buyer's VAT ID and e-mail are not included; a cancellation
+  takes them from the current configuration. Quantity, price and VAT rate are read without trailing zeros
+  (the XML has `37.5000`, `95.0000`, `19.00`).
+- **Checks:** the constructor of `StoredInvoice` checks the calculation rules of `InvoiceCalculator` (net =
+  hours × hourly rate and VAT = net × VAT rate / 100, both rounded half up to two decimals; gross = net + VAT;
+  all amounts with exactly two decimals). The reader checks that the XML fits the invoices of the tool: a
+  readable PDF with CII XML, type code 380 without preceding invoice (for now; the cancellation extends
+  this), exactly one line item in hours (`HUR`) with the price per hour, exactly one VAT category `S`, no
+  allowances or charges, no rounding amount, amount due = gross, hours greater than 0 and an hourly rate
+  with at most two decimals. Mustang's own check of the totals stays on; its runtime exceptions (e.g.
+  `ArithmeticException` for wrong totals) are wrapped.
+- **No validation:** step ⑨ is not run again when loading; the file was validated when it was created.
+
 ## Packages
 
 ```
@@ -60,13 +94,15 @@ de.steffendingel.einvoicegenerator
 ├── InvoiceService, Step, ...   # process ①–⑪, knows only the interfaces
 ├── InvoiceCalculator           # ① pure calculation
 ├── model/                      # records without logic: Address, Seller, Customer, References,
-│                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult
+│                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult,
+│                               # StoredInvoice, PrecedingInvoice
 ├── config/                     # Settings, ConfigLoader (YAML)
 ├── format/                     # InvoiceFormat, PaymentNote, TimesheetLabel, TextTemplate
 ├── html/                       # ②
 ├── pdf/                        # ③–⑥
-├── einvoice/                   # ⑦–⑨ (format-neutral interfaces, ZUGFeRD implementations)
-├── archive/                    # ⑩
+├── einvoice/                   # ⑦–⑨ and reading stored invoices (format-neutral interfaces, ZUGFeRD
+│                               # implementations)
+├── archive/                    # ⑩ and loading stored invoices
 ├── numbering/                  # ① number, ⑪
 └── cli/                        # interactive dialog (JLine)
 ```
@@ -234,6 +270,18 @@ from Mustang, which `requireUpperBoundDeps` allows.
   its formatter was created, once per thread. Midnight in another zone shifts every date in the XML by
   a day without any validator noticing. Dates are therefore passed as noon in the default zone
   (`Zugferd.date`); a test checks the dates in the XML with several time zones.
+- **Dates when reading:** `ZUGFeRDInvoiceImporter` parses the invoice date and the due date with a new
+  `SimpleDateFormat` (the default zone at the time of reading), but the billing period and BT-26 with the
+  per-thread formatter used for writing (the zone that was the default when it was created), both as
+  midnight. If the default zone changes in between, some dates shift by a day and others do not; a date that
+  cannot be parsed silently becomes `null`. The reader therefore reads the dates itself from the XML (format
+  102, `yyyyMMdd`, as `LocalDate`, without any time zone); everything else comes from Mustang. A test reads
+  the dates with several time zones and after a change of the zone at runtime.
+- **Reading a damaged file:** the importer ignores a PDF it cannot load (it only logs the error) and takes any
+  file that does not start with `%PDF` for XML. The reader therefore checks first that the file is a PDF and
+  that PDFBox can load it, so that a damaged file, a PDF without XML and other content give different
+  messages. Allowances and charges on line level are only partly read by Mustang, so the reader looks for
+  them in the XML itself.
 - **Delivery date (BT-72)** is set to the last day of the billing period: it is optional, but without it
   Mustang writes an empty element, which gives warning PEPPOL-EN16931-R008.
 - **Payment note (BT-20)** cannot be left out: without a text, Mustang writes its own "Please remit until
@@ -333,11 +381,12 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
   (`ATOMIC_MOVE` would replace on Linux).
 - File names come from a template. The archive finds earlier invoices by matching file names against
   the template: same customer and month → warning; same number → error (e.g. after resetting the
-  counter). After a change of the template, older files are no longer recognized.
+  counter). After a change of the template, older files are no longer recognized; this also applies to
+  loading an invoice by its number.
 - Dry runs get the suffix `-dry-run` before the extension (keeping its case) and replace an earlier dry
   run of the same name (`REPLACE_EXISTING`). Both checks skip files ending in `-dry-run.pdf` (in any case)
   before matching: the patterns alone would match them, because a placeholder such as `{period}` may have
-  any value. In a dry run both checks are off, so a dry run can be repeated after the real invoice. A file
+  any value. Loading an invoice by its number skips them the same way. In a dry run both checks are off, so a dry run can be repeated after the real invoice. A file
   name template ending in `-dry-run.pdf` is rejected, so that no invoice is taken for a dry run. Sending
   invoices (issue #29) must never pick up dry run files.
 - Non-ASCII file names need a UTF-8 locale; without it there is a clear error (tests set
