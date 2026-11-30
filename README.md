@@ -17,7 +17,8 @@ hour, once a month.
 - **Customers:** German B2B customers only; no public sector customers (XRechnung), no customers abroad.
 - **Format:** ZUGFeRD, profile **EN 16931** (Comfort). Anyone who only wants a PDF can ignore the
   embedded XML.
-- **VAT:** always **19 %**, category `S` (no small business exemption, no reverse charge).
+- **VAT:** one rate for all invoices, **19 %** by default (configurable as [`vatRate`](#vat-rate)),
+  category `S` (no small business exemption, no reverse charge, no 0 %).
 - **One line item** per invoice: quantity = hours (unit `HUR`), price = the customer's hourly rate, a
   fixed text per customer. Hours and hourly rate have at most two decimals (e.g. quarter hours, whole
   cents), so the PDF and the XML show exactly the same values.
@@ -236,7 +237,8 @@ The configuration directory (default `~/rechnungen/config`, another one with `--
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
-  [number and date formats](#invoice-formats), [payment note](#payment-note) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  [VAT rate](#vat-rate), [number and date formats](#invoice-formats), [payment note](#payment-note) and
+  timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
@@ -262,6 +264,21 @@ Notes:
 `customer.fields.<key>`, e.g. `${customer.fields.ansprechpartner!}` (prints nothing if the value is missing)
 or `<#if customer.fields.ansprechpartner??>…</#if>`. The values are used
 as they are, so write dates already in the desired format. They appear only in the PDF, not in the XML.
+
+### VAT rate
+
+The VAT rate in percent is set in `settings.yaml` with `vatRate` (optional, default `19`). It applies to
+all invoices; there is no rate per customer.
+
+```yaml
+vatRate: 19                 # e.g. 7 or 7.5
+```
+
+The rate must be greater than 0 and less than 100 and have at most two decimals, with `.` as decimal
+separator. The category is always `S` (standard rate); 0 % would need another category and an exemption
+reason and is not supported. `vatRate` is the rate itself; how it is printed is set by the pattern
+`invoiceFormat.vatRate` (see below). At start-up the tool checks that the pattern can show the rate, e.g.
+`vatRate: 7.5` needs a pattern with a decimal like the default `0.## %` ("7,5 %"), not `0 %`.
 
 ### Invoice formats
 
@@ -303,7 +320,7 @@ or a trailing zero (after it), everything before and after the number is printed
   pattern written the other way round (`#.##0,00`) is rejected; grouping is always by three digits.
 - Write symbols directly into the pattern, e.g. `€` or `EUR`. `¤` (the currency sign of a locale) is not
   allowed.
-- `vatRate` must contain `%` (it multiplies the rate, which is passed as a fraction, by 100):
+- `vatRate` (the pattern for the [VAT rate](#vat-rate)) must contain `%` (it multiplies the rate, which is passed as a fraction, by 100):
   `0.## %` gives "19 %", `0.0 %` gives "19,0 %". `%` and `‰` are not allowed in `money` and `hours`.
 - **No format rounds**, otherwise the PDF would show another value than the XML: `money` must have exactly
   two decimals (`#,##0 €` is rejected), and printing hours or a VAT rate with more decimals than the

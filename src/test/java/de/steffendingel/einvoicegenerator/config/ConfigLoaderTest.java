@@ -21,6 +21,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ConfigLoaderTest {
 
@@ -81,6 +83,7 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFormat()).hasToString(InvoiceFormat.defaults().toString());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.vatRate()).isEqualByComparingTo("19");
             assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -151,6 +154,7 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFormat()).isSameAs(InvoiceFormat.defaults());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.vatRate()).isEqualByComparingTo("19");
             assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -230,6 +234,62 @@ class ConfigLoaderTest {
             assertThatThrownBy(() -> loader().loadSettings(typo))
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("invoiceFormat.monney: Unrecognized field \"monney\"");
+        }
+
+        @Test
+        void usesNineteenPercentVatWhenTheRateIsMissingOrEmpty() throws Exception {
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
+            Path empty = write("empty.yaml", SELLER + "outputDir: out\nvatRate:\n");
+
+            assertThat(loader().loadSettings(missing).vatRate()).isEqualTo(new BigDecimal("19"));
+            assertThat(loader().loadSettings(empty).vatRate()).isEqualTo(new BigDecimal("19"));
+        }
+
+        @ParameterizedTest(name = "vatRate: {0} → {1}")
+        @CsvSource({
+                "7,      7",
+                "7.5,    7.5",
+                "19.00,  19",       // trailing zeros are removed
+                "20,     20",
+                "0.01,   0.01",
+                "99.99,  99.99",
+                "'\"7\"', 7",       // quoted: also accepted
+        })
+        void readsTheVatRate(String value, String expected) throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
+
+            assertThat(loader().loadSettings(file).vatRate()).isEqualTo(new BigDecimal(expected));
+        }
+
+        @ParameterizedTest(name = "vatRate: {0}")
+        @CsvSource(delimiter = '|', value = {
+                "0       | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): 0",
+                "-7      | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): -7",
+                "100     | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): 100",
+                "7.555   | vatRate must have at most two decimals: 7.555",
+                "7,5     | vatRate: must be a number with \".\" as decimal separator, e.g. 7.5: 7,5",
+                "neunzehn| vatRate: must be a number with \".\" as decimal separator, e.g. 7.5: neunzehn",
+        })
+        void rejectsAnInvalidVatRate(String value, String message) throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: " + message);
+        }
+
+        @Test
+        void rejectsAVatRateThatTheVatRateFormatCannotShow() throws Exception {
+            Path tooPrecise = write("precise.yaml", SELLER + "outputDir: out\nvatRate: 7.5\n"
+                    + "invoiceFormat:\n  vatRate: \"0 %\"\n");
+            Path fits = write("fits.yaml", SELLER + "outputDir: out\nvatRate: 7\n"
+                    + "invoiceFormat:\n  vatRate: \"0 %\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(tooPrecise))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("precise.yaml: vatRate 7.5 cannot be shown with invoiceFormat.vatRate:"
+                            + " VAT rate 7.5 has more decimals than the pattern \"0 %\" shows");
+            Settings settings = loader().loadSettings(fits);
+            assertThat(settings.invoiceFormat().vatRate(settings.vatRate())).isEqualTo("7 %");
         }
 
         @Test

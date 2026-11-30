@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
@@ -17,6 +18,7 @@ import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Seller;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -59,7 +61,8 @@ public final class ConfigLoader {
 
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
-                                InvoiceFormatFile invoiceFormat, String paymentNote, String timesheetLabel) {}
+                                InvoiceFormatFile invoiceFormat, String paymentNote, String timesheetLabel,
+                                BigDecimal vatRate) {}
 
     private record InvoiceFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate, String decimalSeparator, String groupingSeparator) {}
@@ -92,10 +95,28 @@ public final class ConfigLoader {
         } catch (IllegalArgumentException e) {
             throw new ConfigException(file + ": timesheetLabel: " + e.getMessage(), e);
         }
-        return new Settings(raw.seller(), outputDir,
-                existingFile(raw.logo(), "logo", baseDir, file),
-                existingFile(raw.template(), "template", baseDir, file),
-                raw.fileName(), invoiceFormat, paymentNote, timesheetLabel, baseDir.resolve(COUNTER_FILE_NAME));
+        Path logo = existingFile(raw.logo(), "logo", baseDir, file);
+        Path template = existingFile(raw.template(), "template", baseDir, file);
+        Settings settings;
+        try {
+            settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), invoiceFormat, paymentNote,
+                    timesheetLabel, raw.vatRate(), baseDir.resolve(COUNTER_FILE_NAME));
+        } catch (IllegalArgumentException e) {
+            // the message starts with the key, e.g. "vatRate must ..."
+            throw new ConfigException(file + ": " + e.getMessage(), e);
+        }
+        checkVatRateFitsFormat(settings, file);
+        return settings;
+    }
+
+    /** E.g. {@code vatRate: 7.5} with {@code invoiceFormat.vatRate: "0 %"}: report now, not when generating. */
+    private static void checkVatRateFitsFormat(Settings settings, Path file) throws ConfigException {
+        try {
+            settings.invoiceFormat().vatRate(settings.vatRate());
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException(file + ": vatRate " + settings.vatRate().toPlainString()
+                    + " cannot be shown with invoiceFormat.vatRate: " + e.getMessage(), e);
+        }
     }
 
     private static InvoiceFormat invoiceFormat(InvoiceFormatFile raw, Path file) throws ConfigException {
@@ -178,6 +199,8 @@ public final class ConfigLoader {
         } else if (e instanceof MismatchedInputException mismatch && mismatch.getTargetType() == String.class
                 && e.getOriginalMessage().startsWith("Cannot coerce")) {
             message = "text must be in quotes, e.g. zip: \"01067\" (without quotes, YAML reads a number)";
+        } else if (e instanceof InvalidFormatException invalid && invalid.getTargetType() == BigDecimal.class) {
+            message = "must be a number with \".\" as decimal separator, e.g. 7.5: " + invalid.getValue();
         } else if (e instanceof MismatchedInputException mismatch && isInteger(mismatch.getTargetType())
                 && e.getOriginalMessage().startsWith("Cannot coerce")) {
             message = "must be a whole number";

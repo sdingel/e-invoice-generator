@@ -137,7 +137,8 @@ public final class App {
         Path templateDirectory = settings.templateFile().map(Path::getParent).orElse(null);
         return new InvoiceService(
                 numbers,
-                new InvoiceCalculator(settings.seller(), settings.invoiceFormat(), settings.paymentNote()),
+                new InvoiceCalculator(settings.seller(), settings.invoiceFormat(), settings.paymentNote(),
+                        settings.vatRate()),
                 new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.invoiceFormat()),
                 new OpenHtmlToPdfConverter(templateDirectory),
                 new PdfBoxTextVerifier(),

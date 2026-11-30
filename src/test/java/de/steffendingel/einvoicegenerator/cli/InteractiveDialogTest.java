@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
+import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
@@ -86,7 +87,8 @@ class InteractiveDialogTest {
                 return "/invoices/Rechnung " + invoice.number() + ".pdf";
             }
         };
-        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null)),
+        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
+                Settings.DEFAULT_VAT_RATE),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
                 (pdf, expected) -> ValidationResult.valid("text ok"), format,
                 (base, attachments) -> {
