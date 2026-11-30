@@ -249,7 +249,8 @@ class FileInvoiceArchiveTest {
             assertThatThrownBy(() -> archive().load("302"))
                     .isInstanceOf(IOException.class)
                     .hasMessage("no invoice with number 302 found in " + invoicesDir + ". Only files whose names match"
-                            + " the current file name template are found: " + FileNameTemplate.DEFAULT);
+                            + " the current file name templates are found: " + FileNameTemplate.DEFAULT
+                            + " (invoices), " + FileNameTemplate.CANCELLATION_DEFAULT + " (cancellations)");
         }
 
         @Test
@@ -269,6 +270,89 @@ class FileInvoiceArchiveTest {
             assertThatThrownBy(() -> archive().load("302"))
                     .isInstanceOf(IOException.class)
                     .hasMessage("more than one invoice with number 302 found: " + first + ", " + second);
+        }
+    }
+
+    @Nested
+    class Cancellations {
+
+        private static final String CANCELLATION_NAME =
+                "2026-12-01 Max Mustermann Beispielkunde Stornorechnung 310 für 2026-10.pdf";
+
+        @Test
+        void areStoredUnderTheirOwnTemplate() throws IOException {
+            String stored = archive().store(TestData.cancellation(), CONTENT);
+
+            assertThat(stored).isEqualTo(invoicesDir.resolve(CANCELLATION_NAME).toString());
+        }
+
+        @Test
+        void useTheConfiguredTemplate() throws IOException {
+            String stored = new FileInvoiceArchive(invoicesDir, null, "Storno {number} {customerId}")
+                    .store(TestData.cancellation(), CONTENT);
+
+            assertThat(stored).isEqualTo(invoicesDir.resolve("Storno 310 beispiel.pdf").toString());
+        }
+
+        @Test
+        void haveDryRunsWithTheSuffix() throws IOException {
+            String dryRun = archive().storeDryRun(TestData.cancellation(), CONTENT);
+
+            assertThat(dryRun).isEqualTo(invoicesDir.resolve(
+                    "2026-12-01 Max Mustermann Beispielkunde Stornorechnung 310 für 2026-10-dry-run.pdf").toString());
+        }
+
+        @Test
+        void shareTheNumbersWithInvoices() throws IOException {
+            String invoice = archive().store(invoice("310", LocalDate.of(2026, 11, 30), YearMonth.of(2026, 11)),
+                    CONTENT);
+
+            assertThatThrownBy(() -> archive().store(TestData.cancellation(), CONTENT))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("invoice number 310 is already used: " + invoice);
+        }
+
+        @Test
+        void blockAnInvoiceWithTheSameNumber() throws IOException {
+            String cancellation = archive().store(TestData.cancellation(), CONTENT);
+
+            assertThatThrownBy(() -> archive().store(invoice("310", LocalDate.of(2026, 12, 2), YearMonth.of(2026, 11)),
+                    CONTENT))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("invoice number 310 is already used: " + cancellation);
+        }
+
+        @Test
+        void areLoadedByTheirNumber() throws IOException {
+            archive().store(TestData.invoice(), "invoice".getBytes());
+            String stored = archive().store(TestData.cancellation(), CONTENT);
+
+            InvoiceArchive.StoredFile file = archive().load("310");
+
+            assertThat(file.location()).isEqualTo(stored);
+            assertThat(file.eInvoice()).isEqualTo(CONTENT);
+            assertThat(archive().load("302").eInvoice()).isEqualTo("invoice".getBytes());
+        }
+
+        @Test
+        void areFoundOnceIfBothTemplatesAreTheSame() throws IOException {
+            FileInvoiceArchive same = new FileInvoiceArchive(invoicesDir, "{number}", "{number}");
+            String stored = same.store(TestData.cancellation(), CONTENT);
+
+            assertThat(same.load("310").location()).isEqualTo(stored);
+        }
+
+        @Test
+        void areNotTakenForInvoicesOfTheSamePeriod() throws IOException {
+            archive().store(TestData.cancellation(), CONTENT);
+
+            assertThat(archive().findExisting(TestData.customer(), TestData.invoice().period())).isEmpty();
+        }
+
+        @Test
+        void rejectAnInvalidTemplateRightAway() {
+            assertThatIllegalArgumentException().isThrownBy(() -> new FileInvoiceArchive(tempDir, null, "Storno.pdf"))
+                    .withMessageContaining("cancellation file name template must contain {number}");
         }
     }
 

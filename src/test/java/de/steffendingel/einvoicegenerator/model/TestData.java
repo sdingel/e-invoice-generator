@@ -65,9 +65,9 @@ public final class TestData {
     /** The example invoice with another seller. */
     public static Invoice invoice(Seller seller) {
         Invoice i = invoice();
-        return new Invoice(i.number(), i.invoiceDate(), i.dueDate(), i.period(), seller, i.customer(),
-                i.references(), i.paymentNote(), i.hours(), i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount(),
-                i.currency());
+        return new Invoice(i.type(), i.number(), i.invoiceDate(), i.dueDate(), i.period(), seller, i.customer(),
+                i.references(), i.paymentNote(), i.hours(), i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(),
+                i.grossAmount(), i.currency(), i.precedingInvoice(), i.cancellationReason());
     }
 
     /** Copy of the example customer with other free fields. */
@@ -90,6 +90,28 @@ public final class TestData {
         return new StoredInvoice("380", i.number(), i.invoiceDate(), i.period(), i.hours(), i.hourlyRate(),
                 i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(), i.references(),
                 i.customer().name(), i.customer().address(), null);
+    }
+
+    /** Date of the example cancellation. */
+    public static final LocalDate CANCELLATION_DATE = LocalDate.of(2026, 12, 1);
+
+    /** The full cancellation of the example invoice: number 310, without reason. */
+    public static Invoice cancellation() {
+        return cancellation(null);
+    }
+
+    /** The full cancellation of the example invoice with this reason. */
+    public static Invoice cancellation(String reason) {
+        return new InvoiceCalculator(seller()).calculateCancellation(storedInvoice(), customer(), CANCELLATION_DATE,
+                reason, "310");
+    }
+
+    /** The example cancellation as it is read back from its e-invoice. */
+    public static StoredInvoice storedCancellation() {
+        Invoice c = cancellation();
+        return new StoredInvoice("384", c.number(), c.invoiceDate(), c.period(), c.hours(), c.hourlyRate(),
+                c.vatRate(), c.currency(), c.netAmount(), c.vatAmount(), c.grossAmount(), c.references(),
+                c.customer().name(), c.customer().address(), c.precedingInvoice());
     }
 
     public static InvoiceRequest request(String hours) {

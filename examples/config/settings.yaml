@@ -29,6 +29,10 @@ template:                   # optional, e.g. invoice.ftlh (otherwise the built-i
 # {number} is required. The fixed text must not contain / \ : * ? " < > | (no subdirectories). Default:
 fileName: "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf"
 
+# File name of cancellations ("Stornorechnung", optional), with the same placeholders and rules as fileName.
+# Default:
+cancellationFileName: "{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf"
+
 # VAT rate in percent for all invoices (optional), category S (standard rate): greater than 0 and less
 # than 100, at most two decimals, "." as decimal separator, e.g. 7 or 7.5. How it is printed is set by
 # invoiceFormat.vatRate below. Default:
@@ -56,6 +60,12 @@ invoiceFormat:
 # Payment note on the invoice and in the XML (optional). Placeholders: {dueDate}, {invoiceDate} (both in
 # the format "date" above), {paymentTermDays}. Default:
 paymentNote: "Zahlbar bis {dueDate} ohne Abzug."
+
+# Payment note of a cancellation, on the cancellation and in the XML (optional). A cancellation has no due
+# date. Placeholders: {invoiceDate} (date of the cancellation), {precedingInvoiceNumber},
+# {precedingInvoiceDate} (number and date of the cancelled invoice); dates in the format "date" above.
+# Default:
+cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."
 
 # Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
 # month in which the billing period starts, in the format "month" above. Default:

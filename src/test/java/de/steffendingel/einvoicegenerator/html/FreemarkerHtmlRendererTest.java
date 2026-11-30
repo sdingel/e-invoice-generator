@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.config.Settings;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
@@ -287,7 +288,7 @@ class FreemarkerHtmlRendererTest {
         @Test
         void providesTheCurrency() throws IOException {
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>Alle Beträge in ${invoice.currency}</p>");
-            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))

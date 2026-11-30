@@ -19,11 +19,13 @@ import java.util.stream.Stream;
 
 /**
  * Step ⑩ in a directory: one file per invoice, no subdirectories. The file name comes from a
- * {@link FileNameTemplate}.
+ * {@link FileNameTemplate}, one for invoices and one for cancellations.
  *
  * <p>Files are written to a temporary file first and then renamed, so a crash never leaves a half-written
  * invoice; an existing file is never overwritten, and an invoice number that is already used by another
- * file (recognized by the file name template) is refused.
+ * file (recognized by either file name template, as invoices and cancellations share the numbers) is refused.
+ * Loading by number also matches both templates. The warning about double billing ({@link #findExisting})
+ * matches invoices only.
  *
  * <p>Dry runs are stored with the suffix "-dry-run" before the extension. They replace an earlier dry run
  * with the same name and are ignored when looking for earlier invoices and when loading an invoice.
@@ -32,14 +34,37 @@ public final class FileInvoiceArchive implements InvoiceArchive {
 
     private final Path directory;
     private final FileNameTemplate fileNameTemplate;
+    private final FileNameTemplate cancellationFileNameTemplate;
+
+    /** With the default template for cancellations. */
+    public FileInvoiceArchive(Path directory, String fileNameTemplate) {
+        this(directory, fileNameTemplate, null);
+    }
 
     /**
-     * @param fileNameTemplate template for the file names, or {@code null} for the default
-     * @throws IllegalArgumentException if the template is invalid
+     * @param fileNameTemplate             template for the file names of invoices, or {@code null} for the default
+     * @param cancellationFileNameTemplate template for the file names of cancellations, or {@code null} for the
+     *                                     default
+     * @throws IllegalArgumentException if a template is invalid
      */
-    public FileInvoiceArchive(Path directory, String fileNameTemplate) {
+    public FileInvoiceArchive(Path directory, String fileNameTemplate, String cancellationFileNameTemplate) {
         this.directory = Objects.requireNonNull(directory, "directory must not be null").toAbsolutePath();
         this.fileNameTemplate = new FileNameTemplate(fileNameTemplate);
+        this.cancellationFileNameTemplate = new FileNameTemplate(cancellationFileNameTemplate,
+                FileNameTemplate.CANCELLATION_DEFAULT, "cancellation file name template");
+    }
+
+    private FileNameTemplate templateFor(Invoice invoice) {
+        return invoice.isCancellation() ? cancellationFileNameTemplate : fileNameTemplate;
+    }
+
+    /** The files of invoices and cancellations with this number (no dry runs), sorted by name. */
+    private List<Path> findNumber(String number) throws IOException {
+        return Stream.concat(findFiles(fileNameTemplate.patternForNumber(number)).stream(),
+                        findFiles(cancellationFileNameTemplate.patternForNumber(number)).stream())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     private Path resolve(String fileName) throws IOException {
@@ -84,10 +109,11 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     @Override
     public StoredFile load(String number) throws IOException {
         Objects.requireNonNull(number, "number must not be null");
-        List<Path> files = findFiles(fileNameTemplate.patternForNumber(number));
+        List<Path> files = findNumber(number);
         if (files.isEmpty()) {
             throw new IOException("no invoice with number " + number + " found in " + directory + ". Only files"
-                    + " whose names match the current file name template are found: " + fileNameTemplate);
+                    + " whose names match the current file name templates are found: " + fileNameTemplate
+                    + " (invoices), " + cancellationFileNameTemplate + " (cancellations)");
         }
         if (files.size() > 1) {
             throw new IOException("more than one invoice with number " + number + " found: " + String.join(", ",
@@ -102,13 +128,13 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         Objects.requireNonNull(invoice, "invoice must not be null");
         Objects.requireNonNull(eInvoice, "eInvoice must not be null");
         Files.createDirectories(directory);
-        Path target = resolve(fileNameTemplate.fileName(invoice));
+        Path target = resolve(templateFor(invoice).fileName(invoice));
         if (Files.exists(target)) {
             throw new FileAlreadyExistsException(target.toString(), null, "invoice file already exists, not overwritten");
         }
         // Invoice numbers must be unique; a reset counter file would otherwise create a second invoice
         // with the same number under another file name (other date)
-        Optional<String> sameNumber = findFile(fileNameTemplate.patternForNumber(invoice.number()));
+        Optional<String> sameNumber = findNumber(invoice.number()).stream().findFirst().map(Path::toString);
         if (sameNumber.isPresent()) {
             throw new IOException("invoice number " + invoice.number() + " is already used: " + sameNumber.get()
                     + ". Is the invoice counter file correct?");
@@ -123,7 +149,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         Objects.requireNonNull(invoice, "invoice must not be null");
         Objects.requireNonNull(eInvoice, "eInvoice must not be null");
         Files.createDirectories(directory);
-        return write(resolve(fileNameTemplate.dryRunFileName(invoice)), eInvoice, StandardCopyOption.REPLACE_EXISTING);
+        return write(resolve(templateFor(invoice).dryRunFileName(invoice)), eInvoice, StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**

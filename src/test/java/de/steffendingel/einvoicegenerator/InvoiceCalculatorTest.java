@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import de.steffendingel.einvoicegenerator.config.Settings;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
@@ -44,7 +45,7 @@ class InvoiceCalculatorTest {
     })
     void usesTheConfiguredVatRate(BigDecimal rate, String vat) {
         InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
-                new PaymentNote(null), rate, Settings.DEFAULT_CURRENCY);
+                new PaymentNote(null), new CancellationNote(null), rate, Settings.DEFAULT_CURRENCY);
 
         Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
 
@@ -71,7 +72,7 @@ class InvoiceCalculatorTest {
     @Test
     void usesTheConfiguredCurrency() {
         InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
-                new PaymentNote(null), Settings.DEFAULT_VAT_RATE, "DKK");
+                new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, "DKK");
 
         Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
 
@@ -87,7 +88,7 @@ class InvoiceCalculatorTest {
 
         InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), format,
-                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
+                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
         assertThat(configured.calculate(TestData.request("37.5"), "302").paymentNote())
                 .isEqualTo("Due within 30 days (2026-12-02).");
     }
@@ -155,9 +156,9 @@ class InvoiceCalculatorTest {
     void requiresSellerAndRequest() {
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(null));
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                InvoiceFormat.defaults(), new PaymentNote(null), null, Settings.DEFAULT_CURRENCY));
+                InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null), null, Settings.DEFAULT_CURRENCY));
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                InvoiceFormat.defaults(), new PaymentNote(null), Settings.DEFAULT_VAT_RATE, null));
+                InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, null));
         assertThatNullPointerException().isThrownBy(() -> calculator.calculate(null, "1"));
     }
 }

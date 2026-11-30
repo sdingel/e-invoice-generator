@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
@@ -61,8 +62,9 @@ public final class ConfigLoader {
 
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
-                                InvoiceFormatFile invoiceFormat, String paymentNote, String timesheetLabel,
-                                BigDecimal vatRate, String currency) {}
+                                String cancellationFileName, InvoiceFormatFile invoiceFormat, String paymentNote,
+                                String cancellationNote, String timesheetLabel, BigDecimal vatRate,
+                                String currency) {}
 
     private record InvoiceFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate, String decimalSeparator, String groupingSeparator) {}
@@ -89,6 +91,12 @@ public final class ConfigLoader {
         } catch (IllegalArgumentException e) {
             throw new ConfigException(file + ": paymentNote: " + e.getMessage(), e);
         }
+        CancellationNote cancellationNote;
+        try {
+            cancellationNote = new CancellationNote(raw.cancellationNote());
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException(file + ": cancellationNote: " + e.getMessage(), e);
+        }
         TimesheetLabel timesheetLabel;
         try {
             timesheetLabel = new TimesheetLabel(raw.timesheetLabel());
@@ -99,8 +107,9 @@ public final class ConfigLoader {
         Path template = existingFile(raw.template(), "template", baseDir, file);
         Settings settings;
         try {
-            settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), invoiceFormat, paymentNote,
-                    timesheetLabel, raw.vatRate(), raw.currency(), baseDir.resolve(COUNTER_FILE_NAME));
+            settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), raw.cancellationFileName(),
+                    invoiceFormat, paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency(),
+                    baseDir.resolve(COUNTER_FILE_NAME));
         } catch (IllegalArgumentException e) {
             // the message starts with the key, e.g. "vatRate must ..."
             throw new ConfigException(file + ": " + e.getMessage(), e);

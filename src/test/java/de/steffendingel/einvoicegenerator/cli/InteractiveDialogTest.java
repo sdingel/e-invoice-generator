@@ -7,6 +7,7 @@ import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.config.Settings;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
@@ -101,7 +102,7 @@ class InteractiveDialogTest {
                 throw new UnsupportedOperationException();
             }
         };
-        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
+        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
                 (pdf, expected) -> ValidationResult.valid("text ok"), format,
