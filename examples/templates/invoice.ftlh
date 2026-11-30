@@ -16,8 +16,9 @@
   directly into the template: job title, mobile, website, bank name (marked "display only" below).
 
   Variables:
-    invoice      number, invoiceDate, dueDate, period.from/to, hours, hourlyRate, netAmount, vatRate,
-                 vatAmount, grossAmount,
+    invoice      number, invoiceDate, dueDate, period.from/to, hours, hourlyRate, netAmount, vatRate
+                 (in percent, e.g. 19), vatAmount, grossAmount,
+                 paymentNote (formatted, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; also in the XML),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
                  invoice as confirmed in the dialog, each may be missing; also in the XML)
     seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email,
@@ -27,7 +28,16 @@
                  (customer.references are only the configured defaults: use invoice.references)
     attachments  list of attachment labels, e.g. "Tätigkeitsnachweis 10/2026"
     logo         file URI of the logo (missing if no logo is configured)
-    format       money(), decimal(), percent(), date(), shortDate(), iban()
+    format       formatting helpers; the formats come from "invoiceFormat" in settings.yaml:
+                 money(amount)    e.g. "3.562,50 €" (with the currency symbol)
+                 hours(hours)     e.g. "37,50"
+                 vatRate(rate)    e.g. "19 %" (with the percent sign)
+                 date(date)       e.g. "02.11.2026"
+                 shortDate(date)  e.g. "02.11.26"
+                 month(date)      e.g. "10/2026"
+                 iban(iban)       e.g. "DE89 3704 0044 0532 0130 00" (groups of four)
+                 Always print amounts, hours and dates with these helpers. A number without a helper
+                 (e.g. ${invoice.hours}) is printed as "37.5", whatever the configuration says.
 
   Fonts: only "Carlito" is available (also under the names "Calibri" and "sans-serif"). Text in any
   other font family is left out of the PDF (the invoice is then rejected as incomplete).
@@ -186,7 +196,7 @@
         <td>${customer.itemText}</td>
         <td class="center">${format.shortDate(invoice.period.from)} – ${format.shortDate(invoice.period.to)}</td>
         <td class="center">Stunden</td>
-        <td class="center">${format.decimal(invoice.hours)}</td>
+        <td class="center">${format.hours(invoice.hours)}</td>
         <td class="num">${format.money(invoice.hourlyRate)}</td>
         <td class="num">${format.money(invoice.netAmount)}</td>
       </tr>
@@ -195,7 +205,7 @@
         <td class="num">${format.money(invoice.netAmount)}</td>
       </tr>
       <tr>
-        <td colspan="5">Umsatzsteuer ${format.percent(invoice.vatRate)}</td>
+        <td colspan="5">Umsatzsteuer ${format.vatRate(invoice.vatRate)}</td>
         <td class="num">${format.money(invoice.vatAmount)}</td>
       </tr>
       <tr class="total">
@@ -205,7 +215,7 @@
     </tbody>
   </table>
 
-  <p>Bitte überweisen Sie den Rechnungsbetrag bis zum ${format.shortDate(invoice.dueDate)} auf das unten angegebene Konto.<br/>
+  <p>${invoice.paymentNote}<br/>
   Vielen Dank für Ihren Auftrag!</p>
 
   <p>Mit freundlichen Grüßen</p>

@@ -66,7 +66,7 @@ public final class TestData {
     public static Invoice invoice(Seller seller) {
         Invoice i = invoice();
         return new Invoice(i.number(), i.invoiceDate(), i.dueDate(), i.period(), seller, i.customer(),
-                i.references(), i.hours(), i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount());
+                i.references(), i.paymentNote(), i.hours(), i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount());
     }
 
     /** Copy of the example customer with other free fields. */

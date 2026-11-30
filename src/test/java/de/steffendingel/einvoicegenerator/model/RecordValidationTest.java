@@ -221,7 +221,7 @@ class RecordValidationTest {
         private Invoice invoice(LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
                                 String net, String vat, String gross) {
             return new Invoice("1", invoiceDate, dueDate, period, TestData.seller(), TestData.customer(),
-                    References.NONE, BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
+                    References.NONE, "Zahlbar sofort.", BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
                     new BigDecimal(vat), new BigDecimal(gross));
         }
     }

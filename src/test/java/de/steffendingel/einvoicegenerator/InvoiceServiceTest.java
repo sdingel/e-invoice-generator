@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -76,6 +77,7 @@ class InvoiceServiceTest {
     private final List<Step> completed = new ArrayList<>();
 
     private PdfTextVerifier textVerifier = (pdf, expected) -> ValidationResult.valid("text ok");
+    private InvoiceFormat format = InvoiceFormat.defaults();
     private PdfPageAppender appender = (base, attachments) -> concat(base, attachments.toArray(byte[][]::new));
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator eInvoiceValidator =
@@ -85,7 +87,7 @@ class InvoiceServiceTest {
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
                 (invoice, labels) -> "<html>" + invoice.number() + " " + labels + "</html>",
                 xhtml -> ("PDF[" + xhtml + "]").getBytes(StandardCharsets.UTF_8),
-                textVerifier, appender, pdfAValidator,
+                textVerifier, format, appender, pdfAValidator,
                 (invoice, timesheets) -> ("<xml>" + invoice.number() + "</xml>").getBytes(StandardCharsets.UTF_8),
                 (pdf, xml) -> concat(pdf, xml),
                 eInvoiceValidator, archive);
@@ -131,6 +133,20 @@ class InvoiceServiceTest {
         service().generate(prepared(), List.of(), null);
 
         assertThat(checked).containsExactly("302", "4.239,38 €");
+    }
+
+    @Test
+    void checksForTheTotalInTheConfiguredFormat() throws Exception {
+        List<String> checked = new ArrayList<>();
+        textVerifier = (pdf, expected) -> {
+            checked.addAll(expected);
+            return ValidationResult.valid("ok");
+        };
+        format = new InvoiceFormat(null, null, null, "EUR #,##0.00", null, null, ".", ",");
+
+        service().generate(prepared(), List.of(), null);
+
+        assertThat(checked).containsExactly("302", "EUR 4,239.38");
     }
 
     @Nested

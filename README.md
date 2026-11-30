@@ -28,8 +28,9 @@ hour, once a month.
   term in days (not moved to a working day).
 - **Amounts:** rounded commercially to two decimals.
 - **Seller:** needs a VAT ID or a tax number (at least one).
-- **Language:** the invoice is German (template, file name, amounts and dates); the console dialog is
-  English.
+- **Language:** the console dialog is English. The invoice is German by default; its language comes
+  only from the template, the texts in `settings.yaml` (payment note, timesheet label) and the configured
+  [number and date formats](#invoice-formats), not from a locale. The default file name is German.
 
 ## How an invoice is generated
 
@@ -177,6 +178,7 @@ Billing period           01.10.2026 – 31.10.2026
 plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
+Payment note             Zahlbar bis 14.12.2026 ohne Abzug.
 Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
@@ -191,8 +193,11 @@ Create the invoice? [Y/n]:
 Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf
 ```
 
-- Dates are entered as `DD.MM.YYYY`, the billing period as `MM/YYYY`; hours take a comma or a point and
-  at most two decimals (`37,5`, `37.25`; no thousands separators, signs or exponents).
+- Dates, the billing period, hours and amounts are shown and entered in the [formats of the
+  invoice](#invoice-formats); by default dates as `09.11.2026` (leading zeros optional: `9.11.2026`), the
+  billing period as `10/2026`. Hours take the configured decimal separator (by default a comma: `37,5`;
+  `37.5` is then rejected, never misread) and at most two decimals, fewer if the hours format shows fewer;
+  no grouping separators, signs or exponents.
 - The customer can be chosen by its number in the list or by its ID (in any case).
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
   changed) and is checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with
@@ -230,8 +235,8 @@ Tests named `*IT` run against the finished JAR after packaging (`mvn verify`, no
 The configuration directory (default `~/rechnungen/config`, another one with `--config`) contains three
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
-- **`settings.yaml`:** seller data, output directory, optional logo, template, file name template and
-  timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+- **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
+  [number and date formats](#invoice-formats), [payment note](#payment-note) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
@@ -257,6 +262,70 @@ Notes:
 `customer.fields.<key>`, e.g. `${customer.fields.ansprechpartner!}` (prints nothing if the value is missing)
 or `<#if customer.fields.ansprechpartner??>…</#if>`. The values are used
 as they are, so write dates already in the desired format. They appear only in the PDF, not in the XML.
+
+### Invoice formats
+
+The number and date formats of the invoice are set in `settings.yaml` under `invoiceFormat` (optional;
+each key is optional, the defaults give German formats). They are used in the template (`format`), in the
+payment note and the timesheet label, and in the dialog.
+
+```yaml
+invoiceFormat:
+  date: "dd.MM.yyyy"        # invoice date, {dueDate}, {invoiceDate}, dates in the dialog
+  shortDate: "dd.MM.yy"     # e.g. the billing period in the built-in template
+  month: "MM/yyyy"          # {period}, the billing period in the dialog
+  money: "#,##0.00 €"       # amounts, with the currency symbol
+  hours: "#,##0.00"
+  vatRate: "0.## %"         # with the percent sign
+  decimalSeparator: ","
+  groupingSeparator: "."    # "" for none
+```
+
+Always write the values in quotes: unquoted, YAML reads `#` as the start of a comment, and `,` cannot
+start an unquoted value.
+
+**Date patterns** (`date`, `shortDate`, `month`) consist of the fields `d`/`dd` (day), `M`/`MM` (month,
+`MM` with a leading zero) and `yy`/`yyyy` (year) and any other text, e.g. `dd.MM.yyyy`, `yyyy-MM-dd` or
+`MM/dd/yyyy`. Letters as text must be in single quotes (`'Monat' MM/yyyy`). Month names and other fields
+are not allowed, because they would depend on a language. `date` and `shortDate` need day, month and
+year; `month` needs month and year and no day. In the dialog, leading zeros are optional where the fields
+are separated by text.
+
+**Number patterns** (`money`, `hours`, `vatRate`) are
+[`DecimalFormat`](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/text/DecimalFormat.html)
+patterns: `0` is a digit, `#` a digit that is left out if it is a leading zero (before the decimal point)
+or a trailing zero (after it), everything before and after the number is printed as it is.
+
+- **In the pattern, `,` always means grouping and `.` always means decimal separator**, whatever the
+  invoice shows. Which characters the invoice shows is set with `decimalSeparator` and
+  `groupingSeparator`. So the German "3.562,50 €" is also written `#,##0.00 €`, with `decimalSeparator:
+  ","` and `groupingSeparator: "."`; the English "€3,562.50" is `€#,##0.00` with `"."` and `","`. A
+  pattern written the other way round (`#.##0,00`) is rejected; grouping is always by three digits.
+- Write symbols directly into the pattern, e.g. `€` or `EUR`. `¤` (the currency sign of a locale) is not
+  allowed.
+- `vatRate` must contain `%` (it multiplies the rate, which is passed as a fraction, by 100):
+  `0.## %` gives "19 %", `0.0 %` gives "19,0 %". `%` and `‰` are not allowed in `money` and `hours`.
+- **No format rounds**, otherwise the PDF would show another value than the XML: `money` must have exactly
+  two decimals (`#,##0 €` is rejected), and printing hours or a VAT rate with more decimals than the
+  pattern shows is an error (e.g. 37.25 hours with `#,##0.0`). In the dialog, hours are limited to the
+  decimals of `hours`.
+- Separators: one character each, not a digit, different from each other; `groupingSeparator: ""` for no
+  grouping, `" "` for a space.
+
+All patterns are checked at start-up. The file name template is not affected: `{invoiceDate}` and
+`{period}` stay `2026-11-09` and `2026-10` there.
+
+### Payment note
+
+The payment note appears on the invoice (built-in template: below the line items) and in the XML (BT-20,
+payment terms). Default: `paymentNote: "Zahlbar bis {dueDate} ohne Abzug."` → "Zahlbar bis 02.12.2026 ohne
+Abzug.".
+
+- Placeholders: `{dueDate}` and `{invoiceDate}` (in the format `date`), `{paymentTermDays}` (the payment
+  term of the customer in days). Placeholders take no format of their own; unknown placeholders and a blank
+  note are an error at start-up.
+- It cannot be left out: without a text, the XML library would write its own English text, and an empty
+  text gives a warning in the validation.
 
 ### References
 
@@ -298,9 +367,15 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
-- Available data: `invoice`, `seller`, `customer` (including `customer.fields`), `attachments` (labels
-  of the timesheets), `logo` (only if set) and `format` for amounts and dates in German format, e.g.
-  `${format.money(invoice.grossAmount)}`.
+- Available data: `invoice` (including the formatted `invoice.paymentNote`), `seller`, `customer`
+  (including `customer.fields`), `attachments` (labels of the timesheets), `logo` (only if set) and
+  `format` for amounts, hours and dates in the [formats of the invoice](#invoice-formats):
+  `format.money()` ("3.562,50 €", with the symbol), `format.hours()` ("37,50"), `format.vatRate()`
+  ("19 %", for `invoice.vatRate`, which is in percent), `format.date()` ("02.11.2026"),
+  `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
+  e.g. `${format.money(invoice.grossAmount)}`. The template writes no symbols itself. A number printed
+  without `format` (e.g. `${invoice.hours}`) is "37.5", independent of the configuration and of the
+  system.
 - The [references](#references) on the invoice are `invoice.references.contract`, `.orderNumber`,
   `.buyerReference` and `.supplierNumber`, each only if present (`<#if invoice.references.orderNumber??>`).
   `customer.references` are only the configured defaults.
@@ -348,16 +423,13 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
 
 The timesheet is labelled "Tätigkeitsnachweis 10/2026" by default, in the "Anlagen" section of the
 invoice and as the description of the attachment in the XML (BT-123). The label can be changed with
-`timesheetLabel:` in `settings.yaml`, e.g. `timesheetLabel: "Stundennachweis {period:MMMM yyyy}"` →
-"Stundennachweis Oktober 2026".
+`timesheetLabel:` in `settings.yaml`, e.g. `timesheetLabel: "Stundennachweis {period}"` →
+"Stundennachweis 10/2026".
 
-- The only placeholder is `{period}`, the month in which the billing period starts. After a colon, a
-  [date pattern](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns)
-  can follow: `{period:MM/yyyy}` → `10/2026`, `{period:yyyy-MM}` → `2026-10`, `{period:MMMM yyyy}` →
-  `Oktober 2026`. Without a pattern, `{period}` is `2026-10`, the same as in the file name. Month names are
-  German.
-- Default: `Tätigkeitsnachweis {period:MM/yyyy}`. Unknown placeholders, invalid patterns and a blank
-  label are an error at start-up.
+- The only placeholder is `{period}`, the month in which the billing period starts, in the format `month`
+  of the [invoice formats](#invoice-formats). It takes no format of its own.
+- Default: `Tätigkeitsnachweis {period}`. Unknown placeholders and a blank label are an error at
+  start-up.
 
 ## Storage and file names
 

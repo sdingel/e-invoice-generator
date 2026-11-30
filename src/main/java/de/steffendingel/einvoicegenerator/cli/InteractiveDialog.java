@@ -4,8 +4,8 @@ import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
-import de.steffendingel.einvoicegenerator.config.TimesheetLabel;
-import de.steffendingel.einvoicegenerator.format.GermanFormat;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -22,11 +22,9 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,7 +33,8 @@ import java.util.regex.Pattern;
 /**
  * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
  * configured references, shows a summary and generates the invoice after confirmation. The texts are
- * English; the invoice itself is German (formats; the timesheet label comes from the configuration).
+ * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
+ * ({@code invoiceFormat} in {@code settings.yaml}).
  */
 public final class InteractiveDialog {
 
@@ -45,13 +44,11 @@ public final class InteractiveDialog {
     public static final int ABORTED = 2;
 
     private static final String LINE = "─".repeat(52);
-    private static final DateTimeFormatter DATE_INPUT = DateTimeFormatter.ofPattern("d.M.uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
-    private static final DateTimeFormatter MONTH_INPUT = DateTimeFormatter.ofPattern("M/uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
-    private static final DateTimeFormatter MONTH_OUTPUT = DateTimeFormatter.ofPattern("MM/yyyy");
-    /** Digits with at most two decimals (quarter hours are enough); no sign, exponent or thousands separator. */
-    private static final Pattern HOURS_INPUT = Pattern.compile("[0-9]+([.,][0-9]{1,2})?");
+    /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
+    private static final int MAX_HOURS_DECIMALS = 2;
+    /** Example values for the input hints, shown in the configured formats. */
+    private static final LocalDate EXAMPLE_DATE = LocalDate.of(2026, 11, 9);
+    private static final LocalDate EXAMPLE_MONTH = LocalDate.of(2026, 10, 1);
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
 
@@ -74,22 +71,32 @@ public final class InteractiveDialog {
     private final LocalDate today;
     private final Path workingDirectory;
     private final Path homeDirectory;
+    private final InvoiceFormat format;
     private final TimesheetLabel timesheetLabel;
+    /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
+    private final Pattern hoursInput;
+    private final int hoursDecimals;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory
+     * @param format           formats of the invoice, also for the input and the summary
      * @param timesheetLabel   label of the timesheet on the invoice and in the XML
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                             Path workingDirectory, Path homeDirectory, TimesheetLabel timesheetLabel) {
+                             Path workingDirectory, Path homeDirectory, InvoiceFormat format,
+                             TimesheetLabel timesheetLabel) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
         this.today = Objects.requireNonNull(today, "today must not be null");
         this.workingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory must not be null");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory must not be null");
+        this.format = Objects.requireNonNull(format, "format must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
+        this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
+        this.hoursInput = Pattern.compile("[0-9]+" + (hoursDecimals == 0 ? ""
+                : "(" + Pattern.quote(String.valueOf(format.decimalSeparator())) + "[0-9]{1," + hoursDecimals + "})?"));
         if (this.customers.isEmpty()) {
             throw new IllegalArgumentException("customers must not be empty");
         }
@@ -117,7 +124,7 @@ public final class InteractiveDialog {
         Optional<String> existing = service.findExisting(customer, period);
         if (existing.isPresent()) {
             console.println("⚠ There is already an invoice for " + customer.shortName() + " for "
-                    + MONTH_OUTPUT.format(period.from()) + ":");
+                    + format.month(period.from()) + ":");
             console.println("  " + existing.get());
             if (!askYesNo("Continue anyway?", false)) {
                 return abort();
@@ -140,7 +147,7 @@ public final class InteractiveDialog {
         console.println("Customer:");
         for (int i = 0; i < customers.size(); i++) {
             Customer customer = customers.get(i);
-            console.println(String.format("  %d) %-12s %s", i + 1, customer.id(), customer.name()));
+            console.println(String.format(Locale.ROOT, "  %d) %-12s %s", i + 1, customer.id(), customer.name()));
         }
         while (true) {
             String answer = console.readLine("Choice [1]: ").trim();
@@ -158,29 +165,29 @@ public final class InteractiveDialog {
 
     private LocalDate askDate(String label, LocalDate defaultValue) {
         while (true) {
-            String answer = console.readLine(label + " [" + GermanFormat.date(defaultValue) + "]: ").trim();
+            String answer = console.readLine(label + " [" + format.date(defaultValue) + "]: ").trim();
             if (answer.isEmpty()) {
                 return defaultValue;
             }
             try {
-                return LocalDate.parse(answer, DATE_INPUT);
+                return format.parseDate(answer);
             } catch (DateTimeParseException e) {
-                console.println("  Please enter a date like 09.11.2026 (day.month.year).");
+                console.println("  Please enter a date like " + format.date(EXAMPLE_DATE) + " (9 November 2026).");
             }
         }
     }
 
     private BillingPeriod askPeriod(BillingPeriod defaultValue) {
-        String defaultMonth = MONTH_OUTPUT.format(defaultValue.from());
+        String defaultMonth = format.month(defaultValue.from());
         while (true) {
             String answer = console.readLine("Billing period [" + defaultMonth + "]: ").trim();
             if (answer.isEmpty()) {
                 return defaultValue;
             }
             try {
-                return BillingPeriod.of(YearMonth.parse(answer, MONTH_INPUT));
+                return BillingPeriod.of(format.parseMonth(answer));
             } catch (DateTimeParseException e) {
-                console.println("  Please enter a month like 10/2026.");
+                console.println("  Please enter a month like " + format.month(EXAMPLE_MONTH) + " (October 2026).");
             }
         }
     }
@@ -188,18 +195,21 @@ public final class InteractiveDialog {
     private BigDecimal askHours() {
         while (true) {
             String answer = console.readLine("Hours: ").trim();
-            if (HOURS_INPUT.matcher(answer).matches()) {
-                BigDecimal hours = new BigDecimal(answer.replace(',', '.'));
+            if (hoursInput.matcher(answer).matches()) {
+                BigDecimal hours = new BigDecimal(answer.replace(format.decimalSeparator(), '.'));
                 if (hours.signum() > 0) {
                     return hours;
                 }
             }
-            console.println("  Please enter a positive number with at most two decimals, e.g. 37.5.");
+            console.println(hoursDecimals == 0
+                    ? "  Please enter a positive whole number, e.g. 37."
+                    : "  Please enter a positive number with at most " + (hoursDecimals == 1 ? "one decimal" : "two decimals")
+                    + ", e.g. 37" + format.decimalSeparator() + "5 (no grouping separators).");
         }
     }
 
     private Timesheet askTimesheet(BillingPeriod period) throws IOException {
-        String label = timesheetLabel.format(period);
+        String label = timesheetLabel.format(period.from(), format);
         while (true) {
             String answer = console.readPath("Timesheet (PDF): ").trim();
             Optional<Path> file = resolve(answer);
@@ -307,7 +317,7 @@ public final class InteractiveDialog {
 
     private boolean askYesNo(String question, boolean defaultValue) {
         while (true) {
-            String answer = console.readLine(question + (defaultValue ? " [Y/n]: " : " [y/N]: ")).trim().toLowerCase();
+            String answer = console.readLine(question + (defaultValue ? " [Y/n]: " : " [y/N]: ")).trim().toLowerCase(Locale.ROOT);
             if (answer.isEmpty()) {
                 return defaultValue;
             }
@@ -324,14 +334,15 @@ public final class InteractiveDialog {
     private void printSummary(Invoice invoice, Timesheet timesheet) {
         console.println(LINE);
         console.println("Invoice no. " + invoice.number() + " to " + invoice.customer().name());
-        console.println(row("Invoice date", GermanFormat.date(invoice.invoiceDate())));
-        console.println(row("Billing period", GermanFormat.date(invoice.period().from()) + " – "
-                + GermanFormat.date(invoice.period().to())));
-        console.println(row(GermanFormat.decimal(invoice.hours()) + " h × " + GermanFormat.money(invoice.hourlyRate()),
+        console.println(row("Invoice date", format.date(invoice.invoiceDate())));
+        console.println(row("Billing period", format.date(invoice.period().from()) + " – "
+                + format.date(invoice.period().to())));
+        console.println(row(format.hours(invoice.hours()) + " h × " + format.money(invoice.hourlyRate()),
                 amount(invoice.netAmount())));
-        console.println(row("plus " + GermanFormat.percent(invoice.vatRate()) + " VAT", amount(invoice.vatAmount())));
+        console.println(row("plus " + format.vatRate(invoice.vatRate()) + " VAT", amount(invoice.vatAmount())));
         console.println(row("Total", amount(invoice.grossAmount())));
-        console.println(row("Due date", GermanFormat.date(invoice.dueDate())));
+        console.println(row("Due date", format.date(invoice.dueDate())));
+        console.println(row("Payment note", invoice.paymentNote()));
         References references = invoice.references();
         printIfPresent("Contract", references.contract());
         printIfPresent("Order number", references.orderNumber());
@@ -348,12 +359,12 @@ public final class InteractiveDialog {
     }
 
     private static String row(String label, String value) {
-        return String.format("%-24s %s", label, value);
+        return String.format(Locale.ROOT, "%-24s %s", label, value);
     }
 
     /** "=   676,88 €", right-aligned so that the amounts line up. */
-    private static String amount(BigDecimal value) {
-        return String.format("= %13s", GermanFormat.money(value));
+    private String amount(BigDecimal value) {
+        return String.format(Locale.ROOT, "= %13s", format.money(value));
     }
 
     private int generate(Invoice invoice, Timesheet timesheet) {

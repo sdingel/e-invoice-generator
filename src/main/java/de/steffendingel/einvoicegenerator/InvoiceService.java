@@ -4,7 +4,7 @@ import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlGenerator;
-import de.steffendingel.einvoicegenerator.format.GermanFormat;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.html.InvoiceHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
@@ -47,6 +47,7 @@ public final class InvoiceService {
     private final InvoiceHtmlRenderer htmlRenderer;
     private final HtmlToPdfConverter pdfConverter;
     private final PdfTextVerifier textVerifier;
+    private final InvoiceFormat format;
     private final PdfPageAppender pageAppender;
     private final PdfAValidator pdfAValidator;
     private final EInvoiceXmlGenerator xmlGenerator;
@@ -56,9 +57,14 @@ public final class InvoiceService {
 
     private byte[] emptyPage;
 
-    /** The parameters follow the order of the steps. */
+    /**
+     * The parameters follow the order of the steps.
+     *
+     * @param format the formats of the invoice, for the texts that the text check (step ④) expects
+     */
     public InvoiceService(InvoiceNumberSource numbers, InvoiceCalculator calculator, InvoiceHtmlRenderer htmlRenderer,
-                          HtmlToPdfConverter pdfConverter, PdfTextVerifier textVerifier, PdfPageAppender pageAppender,
+                          HtmlToPdfConverter pdfConverter, PdfTextVerifier textVerifier, InvoiceFormat format,
+                          PdfPageAppender pageAppender,
                           PdfAValidator pdfAValidator, EInvoiceXmlGenerator xmlGenerator, EInvoiceXmlEmbedder xmlEmbedder,
                           EInvoiceValidator eInvoiceValidator, InvoiceArchive archive) {
         this.numbers = Objects.requireNonNull(numbers, "numbers must not be null");
@@ -66,6 +72,7 @@ public final class InvoiceService {
         this.htmlRenderer = Objects.requireNonNull(htmlRenderer, "htmlRenderer must not be null");
         this.pdfConverter = Objects.requireNonNull(pdfConverter, "pdfConverter must not be null");
         this.textVerifier = Objects.requireNonNull(textVerifier, "textVerifier must not be null");
+        this.format = Objects.requireNonNull(format, "format must not be null");
         this.pageAppender = Objects.requireNonNull(pageAppender, "pageAppender must not be null");
         this.pdfAValidator = Objects.requireNonNull(pdfAValidator, "pdfAValidator must not be null");
         this.xmlGenerator = Objects.requireNonNull(xmlGenerator, "xmlGenerator must not be null");
@@ -157,8 +164,8 @@ public final class InvoiceService {
     }
 
     /** Texts that must be in the rendered PDF (step ④), formatted like in the template. */
-    private static List<String> expectedTexts(Invoice invoice) {
-        return List.of(invoice.number(), GermanFormat.money(invoice.grossAmount()));
+    private List<String> expectedTexts(Invoice invoice) {
+        return List.of(invoice.number(), format.money(invoice.grossAmount()));
     }
 
     private static List<String> labels(List<Timesheet> timesheets) {

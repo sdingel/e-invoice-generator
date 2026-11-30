@@ -1,13 +1,11 @@
 package de.steffendingel.einvoicegenerator.html;
 
-import de.steffendingel.einvoicegenerator.format.GermanFormat;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import freemarker.template.Configuration;
-import freemarker.template.DefaultObjectWrapperBuilder;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
-import freemarker.template.TemplateModelException;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -16,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -25,8 +24,11 @@ import java.util.regex.Pattern;
  * configured by the user.
  *
  * <p>The template gets the records of the model ({@code invoice}, {@code seller}, {@code customer}),
- * the attachment labels, the optional logo and {@link GermanFormat} as {@code format}. HTML escaping is
- * active because templates use the {@code .ftlh} extension.
+ * the attachment labels, the optional logo and the configured {@link InvoiceFormat} as {@code format}. HTML
+ * escaping is active because templates use the {@code .ftlh} extension.
+ *
+ * <p>The locale plays no role: FreeMarker gets a fixed locale and the number format {@code c}, so that a number
+ * printed without {@code format} (e.g. {@code ${invoice.hours}}) is "37.5" on every system.
  */
 public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
 
@@ -42,18 +44,28 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
     private final Configuration configuration;
     private final String templateName;
     private final Path logo;
+    private final InvoiceFormat format;
 
-    /** Uses the built-in template and no logo. */
+    /** Uses the built-in template, no logo and the default formats. */
     public FreemarkerHtmlRenderer() throws IOException {
         this(null, null);
+    }
+
+    /** Uses the default formats. */
+    public FreemarkerHtmlRenderer(Path template, Path logo) throws IOException {
+        this(template, logo, InvoiceFormat.defaults());
     }
 
     /**
      * @param template template file ({@code .ftlh}) or {@code null} for the built-in template
      * @param logo     logo file or {@code null} for no logo
+     * @param format   the formats for {@code format} in the template
      */
-    public FreemarkerHtmlRenderer(Path template, Path logo) throws IOException {
+    public FreemarkerHtmlRenderer(Path template, Path logo, InvoiceFormat format) throws IOException {
+        this.format = Objects.requireNonNull(format, "format must not be null");
         this.configuration = new Configuration(VERSION);
+        configuration.setLocale(Locale.ROOT);
+        configuration.setNumberFormat("c");
         configuration.setDefaultEncoding(StandardCharsets.UTF_8.name());
         configuration.setRecognizeStandardFileExtensions(true); // .ftlh → HTML escaping
         configuration.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
@@ -88,7 +100,7 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
         model.put("seller", invoice.seller());
         model.put("customer", invoice.customer());
         model.put("attachments", attachmentLabels == null ? List.of() : List.copyOf(attachmentLabels));
-        model.put("format", formatModel());
+        model.put("format", format);
         if (logo != null) {
             model.put("logo", logo.toAbsolutePath().toUri().toString());
         }
@@ -102,15 +114,5 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
             throw new IOException("error in template " + templateName + ": " + e.getMessageWithoutStackTop(), e);
         }
         return html.toString();
-    }
-
-    /** Makes the static methods of {@link GermanFormat} callable as {@code format.money(...)}. */
-    private static Object formatModel() throws IOException {
-        try {
-            return new DefaultObjectWrapperBuilder(VERSION).build()
-                    .getStaticModels().get(GermanFormat.class.getName());
-        } catch (TemplateModelException e) {
-            throw new IOException("cannot expose GermanFormat to the template", e);
-        }
     }
 }
