@@ -69,7 +69,7 @@ class ExecutableJarIT {
         Result result = run(java("--help"), "");
 
         assertThat(result.exitCode()).as(result.output()).isZero();
-        assertThat(result.output()).contains("Usage: e-invoice-generator [--config <directory>]");
+        assertThat(result.output()).contains("Usage: e-invoice-generator [--config <directory>]").contains("--dry-run");
     }
 
     @Test

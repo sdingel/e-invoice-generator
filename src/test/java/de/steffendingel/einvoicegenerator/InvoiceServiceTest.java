@@ -55,9 +55,10 @@ class InvoiceServiceTest {
         }
     }
 
-    /** Archive in memory: file name → content. */
+    /** Archive in memory: file name → content; dry runs separately. */
     static final class Archive implements InvoiceArchive {
         final Map<String, byte[]> files = new LinkedHashMap<>();
+        final Map<String, byte[]> dryRuns = new LinkedHashMap<>();
 
         @Override
         public Optional<String> findExisting(Customer customer, BillingPeriod period) {
@@ -68,6 +69,13 @@ class InvoiceServiceTest {
         public String store(Invoice invoice, byte[] eInvoice) {
             String name = invoice.number() + "_" + invoice.customer().id() + ".pdf";
             files.put(name, eInvoice);
+            return name;
+        }
+
+        @Override
+        public String storeDryRun(Invoice invoice, byte[] eInvoice) {
+            String name = invoice.number() + "_" + invoice.customer().id() + "-dry-run.pdf";
+            dryRuns.put(name, eInvoice);
             return name;
         }
     }
@@ -115,6 +123,53 @@ class InvoiceServiceTest {
         assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8))
                 .isEqualTo("PDF[<html>302 [Stundennachweis 10/2026]</html>]TS<xml>302</xml>");
         assertThat(numbers.peekNext()).isEqualTo("303");
+    }
+
+    @Nested
+    class DryRun {
+
+        @Test
+        void createsTheSameEInvoiceAsTheRealRunButKeepsTheNumber() throws Exception {
+            String dryRun = service().generateDryRun(prepared(), List.of(TIMESHEET), completed::add);
+
+            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
+                    Step.CHECK_TEXT, Step.APPEND_TIMESHEETS, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML,
+                    Step.VALIDATE_E_INVOICE, Step.STORE_INVOICE);
+            assertThat(dryRun).isEqualTo("302_beispiel-dry-run.pdf");
+            assertThat(archive.files).isEmpty();
+            assertThat(numbers.peekNext()).isEqualTo("302");
+
+            String stored = service().generate(prepared(), List.of(TIMESHEET), null);
+
+            assertThat(archive.files.get(stored)).isEqualTo(archive.dryRuns.get(dryRun));
+        }
+
+        @Test
+        void worksWithoutTimesheetsAndProgressListener() throws Exception {
+            assertThat(service().generateDryRun(prepared(), null, null)).isEqualTo("302_beispiel-dry-run.pdf");
+        }
+
+        @Test
+        void runsAllChecks() throws Exception {
+            eInvoiceValidator = eInvoice -> ValidationResult.invalid("check failed", List.of("problem"));
+            Invoice invoice = prepared();
+
+            assertThatThrownBy(() -> service().generateDryRun(invoice, List.of(TIMESHEET), null))
+                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
+                            e -> assertThat(e.step()).isEqualTo(Step.VALIDATE_E_INVOICE));
+            assertThat(archive.dryRuns).isEmpty();
+        }
+
+        @Test
+        void refusesANumberThatIsNoLongerTheNextOne() throws Exception {
+            Invoice invoice = prepared();
+            numbers.next = 303;
+
+            assertThatThrownBy(() -> service().generateDryRun(invoice, List.of(), null))
+                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
+                            e -> assertThat(e.step()).isEqualTo(Step.CALCULATE_INVOICE));
+            assertThat(archive.dryRuns).isEmpty();
+        }
     }
 
     @Test

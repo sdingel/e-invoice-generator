@@ -5,10 +5,12 @@ import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 
 import java.io.IOException;
+import java.nio.file.CopyOption;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -21,6 +23,9 @@ import java.util.stream.Stream;
  * <p>Files are written to a temporary file first and then renamed, so a crash never leaves a half-written
  * invoice; an existing file is never overwritten, and an invoice number that is already used by another
  * file (recognized by the file name template) is refused.
+ *
+ * <p>Dry runs are stored with the suffix "-dry-run" before the extension. They replace an earlier dry run
+ * with the same name and are ignored when looking for earlier invoices.
  */
 public final class FileInvoiceArchive implements InvoiceArchive {
 
@@ -59,7 +64,12 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         }
         try (Stream<Path> files = Files.list(directory)) {
             return files.filter(Files::isRegularFile)
-                    .filter(file -> pattern.matcher(file.getFileName().toString()).matches())
+                    .map(Path::getFileName)
+                    .map(Path::toString)
+                    // A pattern with a placeholder of any value can also match a dry run file
+                    .filter(name -> !FileNameTemplate.isDryRun(name))
+                    .filter(name -> pattern.matcher(name).matches())
+                    .map(directory::resolve)
                     .map(Path::toString)
                     .sorted()
                     .findFirst();
@@ -82,12 +92,28 @@ public final class FileInvoiceArchive implements InvoiceArchive {
             throw new IOException("invoice number " + invoice.number() + " is already used: " + sameNumber.get()
                     + ". Is the invoice counter file correct?");
         }
+        // Without options, move refuses to replace an existing file (ATOMIC_MOVE would silently replace it on
+        // Linux)
+        return write(target, eInvoice);
+    }
+
+    @Override
+    public String storeDryRun(Invoice invoice, byte[] eInvoice) throws IOException {
+        Objects.requireNonNull(invoice, "invoice must not be null");
+        Objects.requireNonNull(eInvoice, "eInvoice must not be null");
+        Files.createDirectories(directory);
+        return write(resolve(fileNameTemplate.dryRunFileName(invoice)), eInvoice, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * Writes a temporary file and moves it to the target; within the same directory this is a rename, so the
+     * file appears complete at once.
+     */
+    private String write(Path target, byte[] eInvoice, CopyOption... options) throws IOException {
         Path temporary = Files.createTempFile(directory, ".invoice-", ".tmp");
         try {
             Files.write(temporary, eInvoice);
-            // Without options, move refuses to replace an existing file (ATOMIC_MOVE would silently replace
-            // it on Linux); within the same directory it is a rename, so the file appears complete at once
-            Files.move(temporary, target);
+            Files.move(temporary, target, options);
             if (Files.size(target) != eInvoice.length) {
                 throw new IOException("invoice file was not written completely: " + target);
             }

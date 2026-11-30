@@ -36,12 +36,15 @@ import java.util.regex.Pattern;
  * configured references, shows a summary and generates the invoice after confirmation. The texts are
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code invoiceFormat} in {@code settings.yaml}).
+ *
+ * <p>In a dry run the dialog is the same; it says that it is a dry run, does not warn about an existing
+ * invoice for the customer and period, and creates the invoice as a dry run.
  */
 public final class InteractiveDialog {
 
     /** How the dialog ended; {@code App} maps it to the exit code. */
     public enum Outcome {
-        /** The invoice was created. */
+        /** The invoice (or the dry run) was created. */
         CREATED,
         /** An error; the messages have been shown. */
         FAILED,
@@ -87,16 +90,18 @@ public final class InteractiveDialog {
     /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
     private final Pattern hoursInput;
     private final int hoursDecimals;
+    private final boolean dryRun;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory
      * @param format           formats of the invoice, also for the input and the summary
      * @param timesheetLabel   label of the timesheet on the invoice and in the XML
+     * @param dryRun           whether to create the invoice as a dry run (see {@link InvoiceService#generateDryRun})
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
                              Path workingDirectory, Path homeDirectory, InvoiceFormat format,
-                             TimesheetLabel timesheetLabel) {
+                             TimesheetLabel timesheetLabel, boolean dryRun) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
@@ -105,6 +110,7 @@ public final class InteractiveDialog {
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
+        this.dryRun = dryRun;
         this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
         this.hoursInput = Pattern.compile("[0-9]+" + (hoursDecimals == 0 ? ""
                 : "(" + Pattern.quote(String.valueOf(format.decimalSeparator())) + "[0-9]{1," + hoursDecimals + "})?"));
@@ -128,11 +134,16 @@ public final class InteractiveDialog {
     }
 
     private Outcome dialog() throws IOException {
+        if (dryRun) {
+            console.println("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
+                    + " changed.");
+        }
         Customer customer = askCustomer();
         LocalDate invoiceDate = askInvoiceDate();
         BillingPeriod period = askPeriod(invoiceDate);
 
-        Optional<String> existing = service.findExisting(customer, period);
+        // A dry run may be repeated after the real invoice, e.g. to test a template change
+        Optional<String> existing = dryRun ? Optional.empty() : service.findExisting(customer, period);
         if (existing.isPresent()) {
             console.println("⚠ There is already an invoice for " + customer.shortName() + " for "
                     + format.month(period.from()) + ":");
@@ -148,7 +159,7 @@ public final class InteractiveDialog {
         Invoice invoice = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate, references));
 
         printSummary(invoice, timesheet);
-        if (!askYesNo("Create the invoice?", true)) {
+        if (!askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
             return abort();
         }
         return generate(invoice, timesheet);
@@ -427,9 +438,18 @@ public final class InteractiveDialog {
     }
 
     private Outcome generate(Invoice invoice, Timesheet timesheet) {
+        InvoiceService.ProgressListener progress = step -> console.println("✔ " + step.number() + " " + STEP_TEXTS.get(step));
         try {
-            String stored = service.generate(invoice, List.of(timesheet),
-                    step -> console.println("✔ " + step.number() + " " + STEP_TEXTS.get(step)));
+            if (dryRun) {
+                String stored = service.generateDryRun(invoice, List.of(timesheet), progress);
+                console.println("– " + Step.INCREMENT_NUMBER.number() + " Invoice number not incremented (dry run)");
+                console.println();
+                console.println("Dry run created: " + stored);
+                console.println("The invoice counter was not changed; the next invoice gets number " + invoice.number()
+                        + " again.");
+                return Outcome.CREATED;
+            }
+            String stored = service.generate(invoice, List.of(timesheet), progress);
             console.println();
             console.println("Invoice created: " + stored);
             return Outcome.CREATED;

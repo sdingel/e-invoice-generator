@@ -31,6 +31,9 @@ and output, so the steps can be implemented, tested and replaced one by one.
 - `prepare`: takes the next number (`peekNext`) and runs ①; the dialog shows the result as summary.
 - `generate`: after confirmation ② → ⑪. Every check aborts. The service reports each finished step
   (`Step`) to a `ProgressListener`; failures are `InvoiceGenerationException`s with step and problems.
+- `generateDryRun` (`--dry-run`): the same as `generate` up to ⑨, then ⑩ with `InvoiceArchive.storeDryRun`;
+  ⑪ is skipped and not reported, the dialog shows it as not done. The invoice is the one the next real
+  run would create (same number, content and metadata), so a template can be tested on the finished PDF.
 
 Rules for the order and for failures:
 
@@ -41,6 +44,8 @@ Rules for the order and for failures:
   PDF/A conformance.
 - If ⑪ fails after ⑩, the message names the stored file and asks to set the counter by hand; the
   duplicate number check in ⑩ catches a forgotten counter later.
+- A dry run is chosen on the command line, not in the dialog. It is a separate method of the service and
+  of the archive rather than a flag, so that a real run cannot skip ⑪ by mistake.
 
 **⑦ and ⑧ are separate** (unlike the usual single Mustang call): Mustang creates the XML on its own
 (`ZUGFeRD2PullProvider`) and embeds a finished XML (`setXML`); the embedded XML is byte-identical. So ⑦
@@ -329,6 +334,12 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - File names come from a template. The archive finds earlier invoices by matching file names against
   the template: same customer and month → warning; same number → error (e.g. after resetting the
   counter). After a change of the template, older files are no longer recognized.
+- Dry runs get the suffix `-dry-run` before the extension (keeping its case) and replace an earlier dry
+  run of the same name (`REPLACE_EXISTING`). Both checks skip files ending in `-dry-run.pdf` (in any case)
+  before matching: the patterns alone would match them, because a placeholder such as `{period}` may have
+  any value. In a dry run both checks are off, so a dry run can be repeated after the real invoice. A file
+  name template ending in `-dry-run.pdf` is rejected, so that no invoice is taken for a dry run. Sending
+  invoices (issue #29) must never pick up dry run files.
 - Non-ASCII file names need a UTF-8 locale; without it there is a clear error (tests set
   `LC_ALL=C.UTF-8`).
 

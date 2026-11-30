@@ -57,7 +57,7 @@ flowchart TD
     s1["① Calculate invoice"]
     invoice[/"Invoice"/]
     s2["② Fill template"]
-    xhtml[/"XHTML<br/>(also the HTML preview)"/]
+    xhtml[/"XHTML"/]
     s3["③ Render to PDF/A"]
     invoicePdf[/"Invoice PDF<br/>PDF/A-3b"/]
     s4{{"④ Read text back"}}
@@ -119,7 +119,8 @@ flowchart TD
 | ⑩ Store invoice | `InvoiceArchive` | – | invoice, e-invoice → file in the output directory |
 | ⑪ Increment invoice number | `InvoiceNumberSource` | – | used number → counter file |
 
-`InvoiceService` runs the steps in this order and aborts at the first failed check.
+`InvoiceService` runs the steps in this order and aborts at the first failed check. A
+[dry run](#dry-run) runs the same steps, but stores the file as a dry run in ⑩ and skips ⑪.
 
 Notes:
 
@@ -151,6 +152,7 @@ e-invoice-generator                       # Linux, WSL, macOS
 e-invoice-generator.cmd                   # Windows
 java -jar lib/e-invoice-generator-<version>.jar   # without the scripts
 e-invoice-generator --config ~/my-config  # other configuration directory
+e-invoice-generator --dry-run             # test run, see Dry run below
 e-invoice-generator --version             # show the version
 ```
 
@@ -215,13 +217,29 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
 
-Exit code: 0 invoice created (or help or version shown), 1 error, 2 aborted. An unexpected error (a bug)
-is reported with its type, message and stack trace.
+Exit code: 0 invoice created (or dry run created, help or version shown), 1 error, 2 aborted. An
+unexpected error (a bug) is reported with its type, message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
 document properties of PDF viewers) and XMP CreatorTool with the project URL. Title, author and subject
 are taken from the template (`<title>`, `<meta name="author">`, `<meta name="subject">`) and written both
 into the document information and the XMP metadata; a value the template does not set is left out.
+
+### Dry run
+
+`--dry-run` creates exactly the invoice that the next real run would create, e.g. to test an own
+[template](#invoice-template) or new settings on the finished PDF, without using up the invoice number:
+
+- The dialog runs as usual and says at the start that this is a dry run; all steps up to ⑨ run with all
+  checks. The invoice gets the next invoice number, the same content and metadata; nothing in the PDF marks
+  it as a dry run.
+- ⑩ stores the file in the output directory with the suffix `-dry-run` before the extension, e.g.
+  `2026-11-09 Max Mustermann Beispielkunde Rechnung 304 für 2026-10-dry-run.pdf`. A dry run file of the same
+  name from an earlier dry run is replaced.
+- ⑪ is skipped: the invoice counter is not changed, so the next real invoice gets the same number.
+- There is no warning about an existing invoice for the customer and month, and no check whether the
+  invoice number is already used. In a real run, dry run files are ignored by both checks.
+- Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
 
 ## Build
 
@@ -261,7 +279,7 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
-  an invoice was stored.
+  an invoice was stored (not in a [dry run](#dry-run)).
 
 Notes:
 
@@ -418,7 +436,8 @@ number. For such customers, `customers.yaml` takes an optional block `references
 
 The built-in template (`src/main/resources/templates/invoice.ftlh`) contains only example data. For your
 own invoices, copy it into the configuration directory, adjust it and set `template:` in
-`settings.yaml`; no new build is needed.
+`settings.yaml`; no new build is needed. Test it with a [dry run](#dry-run) (`--dry-run`), which creates
+the next invoice without using up its number.
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
@@ -490,8 +509,10 @@ invoice and as the description of the attachment in the XML (BT-123). The label 
 
 ## Storage and file names
 
-Invoices are stored in the output directory (`outputDir`), without subdirectories. Existing files are
-never overwritten, and a stored invoice is never created again from the current configuration.
+Invoices are stored in the output directory (`outputDir`), without subdirectories. Existing invoices are
+never overwritten, and a stored invoice is never created again from the current configuration. A
+[dry run](#dry-run) is stored there too, with the suffix `-dry-run` before the extension, and replaces an
+earlier dry run of the same name.
 
 The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 `{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf`, e.g.
@@ -516,7 +537,9 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
   are then better left out (e.g. use a `shortName` without umlauts).
 - The tool recognizes earlier invoices by their file names: same customer and month → warning in the
   dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
-  of the template, older files are no longer recognized.
+  of the template, older files are no longer recognized. Dry run files (ending in `-dry-run.pdf`, in any
+  case) are ignored, and a file name template must not end in `-dry-run.pdf`, so that no invoice is taken
+  for a dry run.
 
 **Retention:** The stored PDF is the e-invoice; the embedded XML is part of it. Keep the file unchanged in
 its original form for the statutory retention period, e.g. do not edit it, re-save it from a PDF viewer or

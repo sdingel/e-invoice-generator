@@ -29,6 +29,9 @@ import java.util.Optional;
  *
  * <p>Nothing is written before all checks (④, ⑥, ⑨) have passed: if a step fails, no file is stored
  * and the invoice number is not used up.
+ *
+ * <p>A dry run ({@link #generateDryRun}) creates exactly the invoice that the next real run would create,
+ * stores it as a dry run and leaves the invoice number unused.
  */
 public final class InvoiceService {
 
@@ -98,7 +101,10 @@ public final class InvoiceService {
         return pdfAValidator.validate(merged);
     }
 
-    /** Warning about double billing: an invoice that is already stored for this customer and period. */
+    /**
+     * Warning about double billing: an invoice that is already stored for this customer and period (dry runs
+     * do not count).
+     */
     public Optional<String> findExisting(Customer customer, BillingPeriod period) throws IOException {
         return archive.findExisting(customer, period);
     }
@@ -106,11 +112,6 @@ public final class InvoiceService {
     /** Step ①: takes the next invoice number (without using it up) and calculates the invoice. */
     public Invoice prepare(InvoiceRequest request) throws IOException {
         return calculator.calculate(request, numbers.peekNext());
-    }
-
-    /** Step ② on its own, e.g. as HTML preview. */
-    public String previewHtml(Invoice invoice, List<Timesheet> timesheets) throws IOException {
-        return htmlRenderer.renderHtml(invoice, labels(timesheets));
     }
 
     /**
@@ -121,9 +122,43 @@ public final class InvoiceService {
      */
     public String generate(Invoice invoice, List<Timesheet> timesheets, ProgressListener progress)
             throws InvoiceGenerationException {
+        ProgressListener listener = listener(progress);
+        byte[] eInvoice = createEInvoice(invoice, timesheets, listener);
+        String stored = run(Step.STORE_INVOICE, () -> archive.store(invoice, eInvoice), listener);
+        try {
+            numbers.markUsed(invoice.number());
+        } catch (IOException e) {
+            throw new InvoiceGenerationException(Step.INCREMENT_NUMBER, "the invoice was stored as " + stored
+                    + ", but the invoice counter could not be updated: " + e.getMessage()
+                    + ". Set it to the next number by hand.", e);
+        }
+        listener.completed(Step.INCREMENT_NUMBER);
+        return stored;
+    }
+
+    /**
+     * Dry run of {@link #generate}: steps ② to ⑩ with all checks, but ⑩ stores the e-invoice as a dry run
+     * and ⑪ is skipped, so the invoice number stays unused.
+     *
+     * @return where the dry run was stored
+     * @throws InvoiceGenerationException with the failed step; nothing is stored if a step up to ⑨ fails
+     */
+    public String generateDryRun(Invoice invoice, List<Timesheet> timesheets, ProgressListener progress)
+            throws InvoiceGenerationException {
+        ProgressListener listener = listener(progress);
+        byte[] eInvoice = createEInvoice(invoice, timesheets, listener);
+        return run(Step.STORE_INVOICE, () -> archive.storeDryRun(invoice, eInvoice), listener);
+    }
+
+    private static ProgressListener listener(ProgressListener progress) {
+        return progress == null ? step -> { } : progress;
+    }
+
+    /** Steps ② to ⑨, after checking that the number is still the next one. */
+    private byte[] createEInvoice(Invoice invoice, List<Timesheet> timesheets, ProgressListener listener)
+            throws InvoiceGenerationException {
         Objects.requireNonNull(invoice, "invoice must not be null");
         List<Timesheet> attachments = timesheets == null ? List.of() : List.copyOf(timesheets);
-        ProgressListener listener = progress == null ? step -> { } : progress;
 
         checkNumberIsStillNext(invoice);
         listener.completed(Step.CALCULATE_INVOICE);
@@ -137,16 +172,7 @@ public final class InvoiceService {
         byte[] xml = run(Step.CREATE_XML, () -> xmlGenerator.generateXml(invoice, attachments), listener);
         byte[] eInvoice = run(Step.EMBED_XML, () -> xmlEmbedder.embed(merged, xml), listener);
         check(Step.VALIDATE_E_INVOICE, () -> eInvoiceValidator.validate(eInvoice), listener);
-        String stored = run(Step.STORE_INVOICE, () -> archive.store(invoice, eInvoice), listener);
-        try {
-            numbers.markUsed(invoice.number());
-        } catch (IOException e) {
-            throw new InvoiceGenerationException(Step.INCREMENT_NUMBER, "the invoice was stored as " + stored
-                    + ", but the invoice counter could not be updated: " + e.getMessage()
-                    + ". Set it to the next number by hand.", e);
-        }
-        listener.completed(Step.INCREMENT_NUMBER);
-        return stored;
+        return eInvoice;
     }
 
     /** Another invoice may have been created between {@link #prepare} and the confirmation. */
@@ -169,7 +195,7 @@ public final class InvoiceService {
     }
 
     private static List<String> labels(List<Timesheet> timesheets) {
-        return timesheets == null ? List.of() : timesheets.stream().map(Timesheet::label).toList();
+        return timesheets.stream().map(Timesheet::label).toList();
     }
 
     private byte[] emptyPage() throws IOException {
