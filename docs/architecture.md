@@ -236,8 +236,8 @@ from Mustang, which `requireUpperBoundDeps` allows.
   so that a change by our code or by a Mustang update shows up as a concrete diff:
   `invoice-without-references.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦, timesheet of fixed example bytes)
   and `einvoice-chain.xml` (`EInvoiceChainTest`, XML extracted from the finished e-invoice, all references).
-  The complete files are compared as one string (line endings as LF, kept by `.gitattributes`), so IDEs
-  show a diff. Every run writes the actual XML to `target/actual-xml/`; an intended change is accepted by
+  The complete files are compared as one string, with line endings normalized to LF on both sides, so
+  the result does not depend on how Git checks them out; IDEs show the difference as a diff. Every run writes the actual XML to `target/actual-xml/`; an intended change is accepted by
   copying it over the expected file. The XML contains no timestamps, only the dates of the invoice;
   timestamps exist only in the PDF metadata, which is not compared. A timesheet PDF, however, contains its
   creation date and a random document ID and is embedded as Base64, so the chain test uses a checked-in
