@@ -29,6 +29,10 @@ import java.util.Objects;
  * {@link Invoice} (which appear in the PDF), so PDF and XML cannot contradict each other. The currency
  * (BT-5) is also taken from the {@link Invoice}; there is no separate VAT accounting currency (BT-6), as
  * the invoice currency is the one the VAT is declared in.
+ *
+ * <p>A cancellation gets type code 384 with negative quantity and amounts, refers to the cancelled invoice
+ * (BT-25, BT-26) and has its reason as invoice note (BT-22). It has no due date (BT-9) and no bank details
+ * (BG-16), which would ask for a transfer to the seller's account, and no attachments (BG-24).
  */
 public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
 
@@ -52,11 +56,14 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
     }
 
     private static org.mustangproject.Invoice toMustang(Invoice invoice, List<Timesheet> timesheets) {
+        if (invoice.isCancellation() && !timesheets.isEmpty()) {
+            throw new IllegalArgumentException("a cancellation has no timesheets");
+        }
         Product product = new Product(invoice.customer().itemText(), "", UNIT_HOUR, invoice.vatRate());
         org.mustangproject.Invoice transaction = new org.mustangproject.Invoice()
+                .setDocumentCode(invoice.type().typeCode()) // BT-3
                 .setNumber(invoice.number())
                 .setIssueDate(Zugferd.date(invoice.invoiceDate()))
-                .setDueDate(Zugferd.date(invoice.dueDate()))
                 // The billing period is what the PDF shows. The delivery date (BT-72, last day of the
                 // period) is not required, but without it Mustang writes an empty delivery element,
                 // which the validator reports as a warning (PEPPOL-EN16931-R008).
@@ -65,9 +72,18 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 // BT-20; without it, Mustang would write its own English text ("Please remit until ...")
                 .setPaymentTermDescription(invoice.paymentNote())
                 .setCurrency(invoice.currency())
-                .setSender(seller(invoice.seller(), invoice.references()))
+                .setSender(seller(invoice.seller(), invoice.references(), !invoice.isCancellation()))
                 .setRecipient(buyer(invoice.customer()))
                 .addItem(new Item(product, invoice.hourlyRate(), invoice.hours()));
+        if (invoice.isCancellation()) {
+            transaction.setInvoiceReferencedDocumentID(invoice.precedingInvoice().number()) // BT-25
+                    .setInvoiceReferencedIssueDate(Zugferd.date(invoice.precedingInvoice().date())); // BT-26
+            if (invoice.cancellationReason() != null) {
+                transaction.addNote(invoice.cancellationReason()); // BT-22
+            }
+        } else {
+            transaction.setDueDate(Zugferd.date(invoice.dueDate())); // BT-9
+        }
         References references = invoice.references();
         if (references.contract() != null) {
             transaction.setContractReferencedDocument(new ReferencedDocument(references.contract())); // BT-12
@@ -85,7 +101,8 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
         return transaction;
     }
 
-    private static TradeParty seller(Seller seller, References references) {
+    /** @param withBankDetails whether the seller's account is given for the payment (BG-16) */
+    private static TradeParty seller(Seller seller, References references, boolean withBankDetails) {
         TradeParty party = party(seller.name(), seller.address())
                 .setEmail(seller.email())
                 // BG-6: for a freelancer, the contact is the seller (BT-41 name, BT-42 phone, BT-43 email)
@@ -99,9 +116,11 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
         if (seller.taxNumber() != null) {
             party.addTaxID(seller.taxNumber());
         }
-        party.addBankDetails(seller.bic() == null
-                ? new BankDetails(seller.iban())
-                : new BankDetails(seller.iban(), seller.bic()));
+        if (withBankDetails) {
+            party.addBankDetails(seller.bic() == null
+                    ? new BankDetails(seller.iban())
+                    : new BankDetails(seller.iban(), seller.bic()));
+        }
         return party;
     }
 

@@ -1,9 +1,11 @@
 package de.steffendingel.einvoicegenerator.einvoice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.config.Settings;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
@@ -64,7 +66,7 @@ class ZugferdXmlGeneratorTest {
         @Test
         void takesThePaymentNoteFromTheInvoice() throws Exception {
             Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
-                    new PaymentNote("Payable by {dueDate}."), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
+                    new PaymentNote("Payable by {dueDate}."), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
 
@@ -149,7 +151,7 @@ class ZugferdXmlGeneratorTest {
 
         @Test
         void useTheConfiguredVatRate() throws Exception {
-            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     new BigDecimal("7.5"), Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
@@ -169,7 +171,7 @@ class ZugferdXmlGeneratorTest {
 
         @Test
         void areInTheConfiguredCurrency() throws Exception {
-            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             byte[] generated = new ZugferdXmlGenerator().generateXml(invoice, List.of(TIMESHEET));
@@ -353,6 +355,98 @@ class ZugferdXmlGeneratorTest {
             Xml without = new Xml(new ZugferdXmlGenerator().generateXml(TestData.invoice(), List.of()));
 
             assertThat(without.count("AdditionalReferencedDocument")).isZero();
+        }
+    }
+
+    @Nested
+    class Cancellation {
+
+        private static Xml cancellation;
+
+        @BeforeAll
+        static void generate() throws Exception {
+            cancellation = new Xml(new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
+                    List.of()));
+        }
+
+        @Test
+        void isACorrectedInvoiceThatRefersToTheCancelledInvoice() throws Exception {
+            assertThat(cancellation.text("ExchangedDocument/ID")).isEqualTo("310");
+            assertThat(cancellation.text("ExchangedDocument/TypeCode")).isEqualTo("384");
+            assertThat(cancellation.text("ExchangedDocument/IssueDateTime/DateTimeString")).isEqualTo("20261201");
+            assertThat(cancellation.text("InvoiceReferencedDocument/IssuerAssignedID")).isEqualTo("302"); // BT-25
+            assertThat(cancellation.text("InvoiceReferencedDocument/FormattedIssueDateTime/DateTimeString"))
+                    .isEqualTo("20261102"); // BT-26
+        }
+
+        @Test
+        void hasTheReasonAsInvoiceNote() throws Exception {
+            assertThat(cancellation.text("ExchangedDocument/IncludedNote/Content")).isEqualTo("Falscher Stundensatz");
+        }
+
+        @Test
+        void hasNoNoteWithoutReason() throws Exception {
+            Xml withoutReason = new Xml(new ZugferdXmlGenerator().generateXml(TestData.cancellation(), List.of()));
+
+            assertThat(withoutReason.count("IncludedNote")).isZero();
+        }
+
+        @Test
+        void repeatsTheOriginalWithNegativeQuantityAndAmounts() throws Exception {
+            assertThat(new BigDecimal(cancellation.text("BilledQuantity"))).isEqualByComparingTo("-37.5");
+            assertThat(new BigDecimal(cancellation.text("NetPriceProductTradePrice/ChargeAmount")))
+                    .isEqualByComparingTo("95.00"); // BR-27: the price is never negative
+            assertThat(cancellation.text("SpecifiedTradeSettlementLineMonetarySummation/LineTotalAmount"))
+                    .isEqualTo("-3562.50");
+            assertThat(cancellation.text("SpecifiedTradeSettlementHeaderMonetarySummation/TaxBasisTotalAmount"))
+                    .isEqualTo("-3562.50");
+            assertThat(cancellation.text("SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount"))
+                    .isEqualTo("-676.88");
+            assertThat(cancellation.text("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount"))
+                    .isEqualTo("-4239.38");
+            assertThat(cancellation.text("SpecifiedTradeSettlementHeaderMonetarySummation/DuePayableAmount"))
+                    .isEqualTo("-4239.38");
+            assertThat(cancellation.text("BillingSpecifiedPeriod/StartDateTime/DateTimeString")).isEqualTo("20261001");
+            assertThat(cancellation.text("BillingSpecifiedPeriod/EndDateTime/DateTimeString")).isEqualTo("20261031");
+        }
+
+        @Test
+        void hasNoDueDateAndNoBankDetailsButTheCancellationNote() throws Exception {
+            assertThat(cancellation.count("DueDateDateTime")).isZero();
+            assertThat(cancellation.count("SpecifiedTradeSettlementPaymentMeans")).isZero();
+            assertThat(cancellation.count("IBANID")).isZero();
+            assertThat(cancellation.text("SpecifiedTradePaymentTerms/Description"))
+                    .isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
+        }
+
+        @Test
+        void keepsTheReferencesOfTheOriginal() throws Exception {
+            assertThat(cancellation.text("BuyerReference")).isEqualTo("ABC-123");
+            assertThat(cancellation.text("ContractReferencedDocument/IssuerAssignedID")).isEqualTo("Vertrag vom 15.01.2026");
+        }
+
+        @Test
+        void rejectsTimesheets() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new ZugferdXmlGenerator().generateXml(TestData.cancellation(), List.of(TIMESHEET)))
+                    .withMessage("a cancellation has no timesheets");
+        }
+
+        @Test
+        void isValidWithoutWarnings() throws Exception {
+            byte[] generated = new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
+                    List.of());
+
+            ValidationResult result = new MustangValidator().validate(generated);
+
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.valid()).isTrue();
+        }
+
+        @Test
+        void matchesTheExpectedFile() throws Exception {
+            ExpectedXml.assertMatches(new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
+                    List.of()), "cancellation.xml");
         }
     }
 

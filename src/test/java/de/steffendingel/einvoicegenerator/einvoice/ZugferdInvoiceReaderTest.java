@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
@@ -210,6 +211,49 @@ class ZugferdInvoiceReaderTest {
 
     /** XML that does not fit the invoices of this tool. */
     @Nested
+    class Cancellation {
+
+        @Test
+        void readsTheExampleCancellation() throws IOException {
+            assertThat(READER.read(embed(cancellationXml())))
+                    .usingRecursiveComparison()
+                    .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                    .isEqualTo(TestData.storedCancellation());
+        }
+
+        @Test
+        void readsNegativeHoursAndAmounts() throws IOException {
+            StoredInvoice read = READER.read(embed(cancellationXml()));
+
+            assertThat(read.isCancellation()).isTrue();
+            assertThat(read.hours()).isEqualTo(new BigDecimal("-37.5"));
+            assertThat(read.hourlyRate()).isEqualTo(new BigDecimal("95"));
+            assertThat(read.netAmount()).isEqualTo(new BigDecimal("-3562.50"));
+            assertThat(read.grossAmount()).isEqualTo(new BigDecimal("-4239.38"));
+            assertThat(read.precedingInvoice()).isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
+        }
+
+        @ParameterizedTest(name = "JVM time zone {0}")
+        @ValueSource(strings = {"America/Los_Angeles", "Pacific/Kiritimati"})
+        void readsTheDateOfThePrecedingInvoiceIndependentOfTheTimeZone(String zone) throws IOException {
+            byte[] cancellation = embed(cancellationXml());
+            TimeZone original = TimeZone.getDefault();
+            try {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+
+                assertThat(READER.read(cancellation).precedingInvoice().date()).isEqualTo(LocalDate.of(2026, 11, 2));
+            } finally {
+                TimeZone.setDefault(original);
+            }
+        }
+    }
+
+    private static String cancellationXml() throws IOException {
+        return new String(new ZugferdXmlGenerator().generateXml(TestData.cancellation(), List.of()),
+                StandardCharsets.UTF_8);
+    }
+
+    @Nested
     class Structure {
 
         private static final String DOES_NOT_FIT = "the e-invoice does not fit the invoices of this tool: ";
@@ -222,17 +266,50 @@ class ZugferdInvoiceReaderTest {
         }
 
         @Test
-        void onlyCommercialInvoices() throws IOException {
+        void onlyCommercialInvoicesAndCancellations() throws IOException {
             assertRejected(replaced("<ram:TypeCode>380</ram:TypeCode>", "<ram:TypeCode>381</ram:TypeCode>"),
-                    "type code 381 instead of 380");
+                    "type code 381 instead of 380 (invoice) or 384 (cancellation)");
         }
 
         @Test
-        void noPrecedingInvoice() throws IOException {
+        void noPrecedingInvoiceForAnInvoice() throws IOException {
             assertRejected(replaced("</ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
                     "</ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:InvoiceReferencedDocument>"
                             + "<ram:IssuerAssignedID>301</ram:IssuerAssignedID></ram:InvoiceReferencedDocument>"),
-                    "it refers to a preceding invoice (BT-25)");
+                    "an invoice (type code 380) must not refer to a preceding invoice (BT-25)");
+        }
+
+        @Test
+        void positiveHoursForAnInvoice() throws IOException {
+            String negative = replaced(cancellationXml(), "<ram:TypeCode>384</ram:TypeCode>",
+                    "<ram:TypeCode>380</ram:TypeCode>");
+            assertRejected(negative.replaceAll("(?s)<ram:InvoiceReferencedDocument>.*?</ram:InvoiceReferencedDocument>", ""),
+                    "the hours of an invoice must be greater than 0: -37.5");
+        }
+
+        @Test
+        void aPrecedingInvoiceForACancellation() throws IOException {
+            assertRejected(cancellationXml().replaceAll("(?s)<ram:InvoiceReferencedDocument>.*?"
+                            + "</ram:InvoiceReferencedDocument>", ""),
+                    "a cancellation (type code 384) must refer to exactly one preceding invoice (BT-25), not 0");
+        }
+
+        @Test
+        void theDateOfThePrecedingInvoice() throws IOException {
+            assertRejected(cancellationXml().replaceAll("(?s)<ram:FormattedIssueDateTime>.*?"
+                            + "</ram:FormattedIssueDateTime>", ""),
+                    "the date of the preceding invoice (BT-26) is missing");
+        }
+
+        @Test
+        void negativeHoursForACancellation() throws IOException {
+            String positive = replaced(xml, "<ram:TypeCode>380</ram:TypeCode>", "<ram:TypeCode>384</ram:TypeCode>");
+            positive = replaced(positive, "</ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+                    "</ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:InvoiceReferencedDocument>"
+                            + "<ram:IssuerAssignedID>301</ram:IssuerAssignedID><ram:FormattedIssueDateTime>"
+                            + "<qdt:DateTimeString format=\"102\">20261001</qdt:DateTimeString>"
+                            + "</ram:FormattedIssueDateTime></ram:InvoiceReferencedDocument>");
+            assertRejected(positive, "the hours of a cancellation must be less than 0: 37.5");
         }
 
         @Test
