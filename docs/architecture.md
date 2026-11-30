@@ -29,6 +29,9 @@ and output, so the steps can be implemented, tested and replaced one by one.
   interface is needed for this.
 - `findExisting`: warning about double billing (same customer and month).
 - `prepare`: takes the next number (`peekNext`) and runs ①; the dialog shows the result as summary.
+- `prepareCancellation`: ① for a cancellation (see Cancellations): takes the next number from the same
+  counter and calculates the cancellation of a stored invoice; `generate` and `generateDryRun` then create it
+  like an invoice.
 - `generate`: after confirmation ② → ⑪. Every check aborts. The service reports each finished step
   (`Step`) to a `ProgressListener`; failures are `InvoiceGenerationException`s with step and problems.
 - `generateDryRun` (`--dry-run`): the same as `generate` up to ⑨, then ⑩ with `InvoiceArchive.storeDryRun`;
@@ -79,12 +82,51 @@ that matches only by its name is an error. All errors are `IOException`s whose m
 - **Checks:** the constructor of `StoredInvoice` checks the calculation rules of `InvoiceCalculator` (net =
   hours × hourly rate and VAT = net × VAT rate / 100, both rounded half up to two decimals; gross = net + VAT;
   all amounts with exactly two decimals). The reader checks that the XML fits the invoices of the tool: a
-  readable PDF with CII XML, type code 380 without preceding invoice (for now; the cancellation extends
-  this), exactly one line item in hours (`HUR`) with the price per hour, exactly one VAT category `S`, no
-  rounding amount, amount due = gross, hours greater than 0 and an hourly rate
-  with at most two decimals. Mustang's own check of the totals stays on; its runtime exceptions (e.g.
+  readable PDF with CII XML, type code 380 without preceding invoice and with hours greater than 0, or type
+  code 384 with exactly one preceding invoice (BT-25 and BT-26) and hours less than 0 (a cancellation, so that
+  a cancellation of a cancellation can be refused with a clear message), exactly one line item in hours (`HUR`) with the price per hour, exactly one VAT category `S`, no
+  rounding amount, amount due = gross and an hourly rate with at most two decimals. `StoredInvoice` allows
+  negative amounts; its calculation checks are the same for both type codes. Mustang's own check of the totals stays on; its runtime exceptions (e.g.
   `ArithmeticException` for wrong totals) are wrapped.
 - **No validation:** step ⑨ is not run again when loading; the file was validated when it was created.
+
+## Cancellations
+
+A wrong invoice is cancelled completely ("Stornorechnung", issue #45); the correct invoice is then created with
+the normal dialog. There are no partial or difference corrections. (Own technical assessment, no legal or tax
+advice.)
+
+- **Type code 384 with negative amounts:** the cancellation repeats the original with the negated quantity, so
+  net, VAT and gross are the negated amounts of the original, and original plus cancellation is 0. The hourly
+  rate stays positive (BR-27). PDF and XML show the same amounts, with a minus sign. An experiment with Mustang
+  and KoSIT (EN 16931 CII) showed that 381 with positive amounts, 380 with negative amounts and 384 with
+  negative amounts are all valid without errors and warnings, with and without due date and bank details. 384
+  was chosen over the credit note 381 because viewers (e.g. the KoSIT visualization) show 381 as "Gutschrift",
+  which in German VAT law means self-billing, and because PDF and XML then have identical amounts. Even 381
+  with negative amounts is accepted, so the validators do not catch a wrong sign: tests check it.
+- **XML:** BT-25 and BT-26 refer to the original, the optional reason is an invoice note (BT-22). There is no
+  due date (BT-9) and there are no bank details (BG-16), which would ask for a transfer to the seller's
+  account; the IBAN in the footer of the PDF stays (letterhead, not a payment instruction). The payment note
+  (BT-20) is `cancellationNote` from `settings.yaml`, because Mustang needs a text (see Mustang). No timesheets
+  (BG-24).
+- **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice
+  and the optional reason (both only for cancellations); its due date is `null` exactly for cancellations, and
+  its hours and amounts are negative exactly for cancellations. `InvoiceCalculator.calculateCancellation`
+  takes billing period, hours (negated), hourly rate, VAT rate, currency and references from the read original
+  (`StoredInvoice`), even if `settings.yaml` has changed since, and customer and seller from the current
+  configuration. It recalculates the amounts with the same rules and checks that they are the negated amounts
+  of the original; rounding half up is symmetric (`BigDecimal` rounds away from zero). The cancellation date
+  must not be before the date of the original, and an original that is itself a cancellation is refused.
+- **Steps:** the same as for an invoice; ⑤ is skipped and not reported. Timesheets with a cancellation are an
+  `IllegalArgumentException`. The text check ④ also expects the number of the original and finds the negative
+  gross amount; an own template without a part for cancellations fails there, and the message hints at it.
+- **Template:** one shared template with `<#if invoice.cancellation>` for the differences (title
+  "Stornorechnung", also in `<title>` and the subject of the metadata; the sentence that cancels the original;
+  the reason; no "Vielen Dank"), so that the layout exists only once. FreeMarker exposes `isCancellation()` of
+  the record as `invoice.cancellation`.
+- **File name:** a separate setting `cancellationFileName` with the same rules as `fileName` (see Storage and
+  numbering), so that "Rechnung" and "Stornorechnung" are only defaults of the configuration, not fixed in the
+  code.
 
 ## Packages
 
@@ -95,9 +137,9 @@ de.steffendingel.einvoicegenerator
 ├── InvoiceCalculator           # ① pure calculation
 ├── model/                      # records without logic: Address, Seller, Customer, References,
 │                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult,
-│                               # StoredInvoice, PrecedingInvoice
+│                               # StoredInvoice, PrecedingInvoice, InvoiceType
 ├── config/                     # Settings, ConfigLoader (YAML)
-├── format/                     # InvoiceFormat, PaymentNote, TimesheetLabel, TextTemplate
+├── format/                     # InvoiceFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
 ├── html/                       # ②
 ├── pdf/                        # ③–⑥
 ├── einvoice/                   # ⑦–⑨ and reading stored invoices (format-neutral interfaces, ZUGFeRD
@@ -298,8 +340,8 @@ from Mustang, which `requireUpperBoundDeps` allows.
   cannot disagree.
 - **Expected XML:** two tests compare the XML as text with files in `src/test/resources/expected-xml/`,
   so that a change by our code or by a Mustang update shows up as a concrete diff:
-  `invoice-without-references.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦, timesheet of fixed example bytes)
-  and `einvoice-chain.xml` (`EInvoiceChainTest`, XML extracted from the finished e-invoice, all references).
+  `invoice-without-references.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦, timesheet of fixed example bytes),
+  `cancellation.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦ for a cancellation with reason) and `einvoice-chain.xml` (`EInvoiceChainTest`, XML extracted from the finished e-invoice, all references).
   The complete files are compared as one string, with line endings normalized to LF on both sides, so
   the result does not depend on how Git checks them out; IDEs show the difference as a diff. Every run writes the actual XML to `target/actual-xml/`; an intended change is accepted by
   copying it over the expected file. The XML contains no timestamps, only the dates of the invoice;
@@ -329,7 +371,8 @@ Maven Central).
   (all references, seller contact, timesheet), extracts the XML from the PDF as a receiving system would and
   validates it. As in ⑨, errors and warnings fail the test, notices are ignored. The test also checks that
   the scenario "EN16931 (CII)" was applied and that a manipulated total is rejected, so that it cannot pass
-  without validating anything.
+  without validating anything. A cancellation (XML of ⑦) is validated as well, and its negative amounts are
+  checked, because KoSIT would also accept a wrong sign.
 - **Configuration:** the validator needs a configuration of scenarios, schemas and Schematron rules. The
   configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release; it is
   checked in unchanged in a directory named after the release asset
@@ -378,10 +421,11 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
   start-up, not after all questions.
 - Stored invoices are never overwritten: written to a temporary file, then moved without replacing
   (`ATOMIC_MOVE` would replace on Linux).
-- File names come from a template. The archive finds earlier invoices by matching file names against
-  the template: same customer and month → warning; same number → error (e.g. after resetting the
-  counter). After a change of the template, older files are no longer recognized; this also applies to
-  loading an invoice by its number.
+- File names come from a template, one for invoices (`fileName`) and one for cancellations
+  (`cancellationFileName`). The archive finds earlier invoices by matching file names against the templates:
+  same customer and month → warning (invoices only, for now); same number → error (e.g. after resetting the
+  counter), with both templates, as invoices and cancellations share the numbers. Loading by number also
+  matches both templates. After a change of a template, older files are no longer recognized.
 - Dry runs get the suffix `-dry-run` before the extension (keeping its case) and replace an earlier dry
   run of the same name (`REPLACE_EXISTING`). Both checks skip files ending in `-dry-run.pdf` (in any case)
   before matching: the patterns alone would match them, because a placeholder such as `{period}` may have
