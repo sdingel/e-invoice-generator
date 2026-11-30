@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
@@ -37,7 +38,7 @@ class InvoiceServiceIntegrationTest {
         OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
         InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
                 new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
-                new PdfBoxTextVerifier(), new PdfBoxPageAppender(), new VeraPdfValidator(),
+                new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
                 new FileInvoiceArchive(invoicesDir, null));
         Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(

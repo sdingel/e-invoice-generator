@@ -1,6 +1,5 @@
 package de.steffendingel.einvoicegenerator.einvoice;
 
-import de.steffendingel.einvoicegenerator.format.GermanFormat;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -61,7 +60,8 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 // which the validator reports as a warning (PEPPOL-EN16931-R008).
                 .setDetailedDeliveryPeriod(Zugferd.date(invoice.period().from()), Zugferd.date(invoice.period().to()))
                 .setDeliveryDate(Zugferd.date(invoice.period().to()))
-                .setPaymentTermDescription("Zahlbar bis " + GermanFormat.date(invoice.dueDate()) + " ohne Abzug.")
+                // BT-20; without it, Mustang would write its own English text ("Please remit until ...")
+                .setPaymentTermDescription(invoice.paymentNote())
                 .setCurrency("EUR")
                 .setSender(seller(invoice.seller(), invoice.references()))
                 .setRecipient(buyer(invoice.customer()))

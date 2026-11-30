@@ -10,6 +10,9 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Seller;
 
@@ -56,7 +59,10 @@ public final class ConfigLoader {
 
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
-                                String timesheetLabel) {}
+                                InvoiceFormatFile invoiceFormat, String paymentNote, String timesheetLabel) {}
+
+    private record InvoiceFormatFile(String date, String shortDate, String month, String money, String hours,
+                                     String vatRate, String decimalSeparator, String groupingSeparator) {}
 
     private record CustomersFile(List<Customer> customers) {}
 
@@ -73,6 +79,13 @@ public final class ConfigLoader {
         if (Files.isRegularFile(outputDir)) {
             throw new ConfigException(file + ": outputDir is a file, not a directory: " + outputDir);
         }
+        InvoiceFormat invoiceFormat = invoiceFormat(raw.invoiceFormat(), file);
+        PaymentNote paymentNote;
+        try {
+            paymentNote = new PaymentNote(raw.paymentNote());
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException(file + ": paymentNote: " + e.getMessage(), e);
+        }
         TimesheetLabel timesheetLabel;
         try {
             timesheetLabel = new TimesheetLabel(raw.timesheetLabel());
@@ -82,7 +95,20 @@ public final class ConfigLoader {
         return new Settings(raw.seller(), outputDir,
                 existingFile(raw.logo(), "logo", baseDir, file),
                 existingFile(raw.template(), "template", baseDir, file),
-                raw.fileName(), timesheetLabel, baseDir.resolve(COUNTER_FILE_NAME));
+                raw.fileName(), invoiceFormat, paymentNote, timesheetLabel, baseDir.resolve(COUNTER_FILE_NAME));
+    }
+
+    private static InvoiceFormat invoiceFormat(InvoiceFormatFile raw, Path file) throws ConfigException {
+        if (raw == null) {
+            return InvoiceFormat.defaults();
+        }
+        try {
+            return new InvoiceFormat(raw.date(), raw.shortDate(), raw.month(), raw.money(), raw.hours(),
+                    raw.vatRate(), raw.decimalSeparator(), raw.groupingSeparator());
+        } catch (IllegalArgumentException e) {
+            // the message starts with the key, e.g. "money: ..."
+            throw new ConfigException(file + ": invoiceFormat." + e.getMessage(), e);
+        }
     }
 
     public List<Customer> loadCustomers(Path file) throws ConfigException {

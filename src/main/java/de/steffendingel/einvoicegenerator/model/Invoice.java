@@ -13,11 +13,13 @@ import java.util.Objects;
  * A fully calculated invoice with a single line item (hours × hourly rate). Basis for both the PDF and
  * the XML. Amounts are not formatted; monetary amounts have two decimal places.
  *
- * @param references the references on the invoice; the template and the XML both read them from here
- * @param vatRate    VAT rate in percent, e.g. 19
+ * @param references  the references on the invoice; the template and the XML both read them from here
+ * @param paymentNote the formatted payment note, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; the template and
+ *                    the XML (BT-20) both read it from here
+ * @param vatRate     VAT rate in percent, e.g. 19
  */
 public record Invoice(String number, LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
-                      Seller seller, Customer customer, References references, BigDecimal hours, BigDecimal hourlyRate,
+                      Seller seller, Customer customer, References references, String paymentNote, BigDecimal hours, BigDecimal hourlyRate,
                       BigDecimal netAmount, BigDecimal vatRate, BigDecimal vatAmount, BigDecimal grossAmount) {
 
     public Invoice {
@@ -31,6 +33,7 @@ public record Invoice(String number, LocalDate invoiceDate, LocalDate dueDate, B
         Objects.requireNonNull(seller, "seller must not be null");
         Objects.requireNonNull(customer, "customer must not be null");
         references = requireAnswered(references);
+        requireText(paymentNote, "paymentNote");
         requirePositive(hours, "hours");
         requirePositive(hourlyRate, "hourlyRate");
         requireNotNegative(netAmount, "netAmount");

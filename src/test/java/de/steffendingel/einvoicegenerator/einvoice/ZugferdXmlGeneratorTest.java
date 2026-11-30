@@ -2,6 +2,9 @@ package de.steffendingel.einvoicegenerator.einvoice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -54,6 +57,16 @@ class ZugferdXmlGeneratorTest {
             assertThat(xml.text("ActualDeliverySupplyChainEvent/OccurrenceDateTime/DateTimeString")).isEqualTo("20261031");
             assertThat(xml.text("SpecifiedTradePaymentTerms/DueDateDateTime/DateTimeString")).isEqualTo("20261202");
             assertThat(xml.text("SpecifiedTradePaymentTerms/Description")).isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
+        }
+
+        @Test
+        void takesThePaymentNoteFromTheInvoice() throws Exception {
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+                    new PaymentNote("Payable by {dueDate}.")).calculate(TestData.request("37.5"), "302");
+
+            Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
+
+            assertThat(own.text("SpecifiedTradePaymentTerms/Description")).isEqualTo("Payable by 02.12.2026.");
         }
 
         @ParameterizedTest(name = "JVM time zone {0}")

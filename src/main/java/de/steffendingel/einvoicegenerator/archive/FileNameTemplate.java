@@ -7,6 +7,7 @@ import de.steffendingel.einvoicegenerator.model.Invoice;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -29,7 +30,7 @@ final class FileNameTemplate {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z]+)}");
     private static final Pattern FORBIDDEN = Pattern.compile("[/\\\\:*?\"<>|\\p{Cntrl}]");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE;
-    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM");
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM", Locale.ROOT);
 
     /** Placeholders and their values; the period is the month in which the billing period starts. */
     private static final Map<String, Function<Invoice, String>> VALUES = Map.of(
@@ -50,7 +51,7 @@ final class FileNameTemplate {
      */
     FileNameTemplate(String template) {
         String value = template == null || template.isBlank() ? DEFAULT : template.trim();
-        if (!value.toLowerCase().endsWith(".pdf")) {
+        if (!value.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
             value = value + ".pdf";
         }
         Set<String> unknown = new TreeSet<>();

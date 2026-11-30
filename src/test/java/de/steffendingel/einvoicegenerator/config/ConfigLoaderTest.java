@@ -3,13 +3,18 @@ package de.steffendingel.einvoicegenerator.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.Seller;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -73,7 +78,9 @@ class ConfigLoaderTest {
             assertThat(settings.templateFile()).isEmpty();
             assertThat(settings.fileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
-            assertThat(settings.timesheetLabel()).hasToString("Tätigkeitsnachweis {period:MM/yyyy}");
+            assertThat(settings.invoiceFormat()).hasToString(InvoiceFormat.defaults().toString());
+            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -141,6 +148,8 @@ class ConfigLoaderTest {
             Settings settings = loader().loadSettings(file);
 
             assertThat(settings.fileNameTemplate()).isNull();
+            assertThat(settings.invoiceFormat()).isSameAs(InvoiceFormat.defaults());
+            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
         }
@@ -189,6 +198,47 @@ class ConfigLoaderTest {
             Path file = write("settings.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {period}\"\n");
 
             assertThat(loader().loadSettings(file).timesheetLabel()).hasToString("Nachweis {period}");
+        }
+
+        @Test
+        void readsThePaymentNoteAndTheInvoiceFormat() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "paymentNote: \"Payable by {dueDate} ({paymentTermDays} days).\"\n"
+                    + "invoiceFormat:\n"
+                    + "  date: yyyy-MM-dd\n"
+                    + "  money: \"€ #,##0.00\"\n"
+                    + "  decimalSeparator: \".\"\n"
+                    + "  groupingSeparator: \",\"\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.paymentNote()).hasToString("Payable by {dueDate} ({paymentTermDays} days).");
+            InvoiceFormat format = settings.invoiceFormat();
+            assertThat(format.date(LocalDate.of(2026, 11, 2))).isEqualTo("2026-11-02");
+            assertThat(format.money(new BigDecimal("3562.50"))).isEqualTo("€ 3,562.50");
+            assertThat(format.shortDate(LocalDate.of(2026, 11, 2))).isEqualTo("02.11.26"); // default
+        }
+
+        @Test
+        void reportsAnInvalidInvoiceFormat() throws IOException {
+            Path money = write("money.yaml", SELLER + "outputDir: out\ninvoiceFormat:\n  money: \"#,##0 €\"\n");
+            Path typo = write("typo.yaml", SELLER + "outputDir: out\ninvoiceFormat:\n  monney: \"#,##0.00\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(money))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("money.yaml: invoiceFormat.money: the pattern must have exactly two decimals");
+            assertThatThrownBy(() -> loader().loadSettings(typo))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("invoiceFormat.monney: Unrecognized field \"monney\"");
+        }
+
+        @Test
+        void reportsAnInvalidPaymentNote() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\npaymentNote: \"Bis {dueDate:dd.MM.}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("paymentNote: unknown placeholder in payment note: {dueDate:dd.MM.}");
         }
 
         @Test

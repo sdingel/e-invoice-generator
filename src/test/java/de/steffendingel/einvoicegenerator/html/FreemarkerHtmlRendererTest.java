@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.html;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -15,6 +16,7 @@ import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -59,7 +61,8 @@ class FreemarkerHtmlRendererTest {
                     .contains("Umsatzsteuer 19 %")
                     .contains("676,88 €")
                     .contains("4.239,38 €")
-                    .contains("bis zum 02.12.26");
+                    .contains("Zahlbar bis 02.12.2026 ohne Abzug.")
+                    .contains("Vielen Dank für Ihren Auftrag!");
         }
 
         @Test
@@ -276,6 +279,35 @@ class FreemarkerHtmlRendererTest {
             String html = new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS);
 
             assertThat(html).isEqualTo("<p>302 Beispiel GmbH 4.239,38 € -</p>");
+        }
+
+        @Test
+        void usesTheConfiguredFormats() throws IOException {
+            Path template = Files.writeString(tempDir.resolve("own.ftlh"),
+                    "<p>${format.money(invoice.grossAmount)} ${format.hours(invoice.hours)}"
+                            + " ${format.vatRate(invoice.vatRate)} ${format.date(invoice.invoiceDate)}"
+                            + " ${format.shortDate(invoice.dueDate)} ${format.month(invoice.period.from)}</p>");
+            InvoiceFormat english = new InvoiceFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
+                    "0 %", ".", ",");
+
+            String html = new FreemarkerHtmlRenderer(template, null, english).renderHtml(TestData.invoice(), ATTACHMENTS);
+
+            assertThat(html).isEqualTo("<p>€4,239.38 37.5 19 % 11/02/2026 12/2/26 2026-10</p>");
+        }
+
+        @Test
+        void printsNumbersWithoutHelperIndependentOfTheLocale() throws IOException {
+            Path template = Files.writeString(tempDir.resolve("own.ftlh"),
+                    "<p>${invoice.hours} ${invoice.grossAmount} ${customer.paymentTermDays * 1000}</p>");
+            Locale before = Locale.getDefault();
+            Locale.setDefault(Locale.GERMANY);
+            try {
+                String html = new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS);
+
+                assertThat(html).isEqualTo("<p>37.5 4239.38 30000</p>");
+            } finally {
+                Locale.setDefault(before);
+            }
         }
 
         @Test

@@ -29,10 +29,26 @@ template:                   # optional, e.g. invoice.ftlh (otherwise the built-i
 # {number} is required. The fixed text must not contain / \ : * ? " < > | (no subdirectories). Default:
 fileName: "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf"
 
+# Number and date formats of the invoice (optional; also used in the dialog). Leave out a key for its
+# default. Always quote the values: unquoted, YAML would read "#" as the start of a comment.
+invoiceFormat:
+  date: "dd.MM.yyyy"        # day, month, year: d or dd, M or MM, yy or yyyy; other text as is
+  shortDate: "dd.MM.yy"     # e.g. the billing period in the built-in template
+  month: "MM/yyyy"          # {period} in paymentNote/timesheetLabel, the billing period in the dialog
+  money: "#,##0.00 €"       # exactly two decimals; write the currency symbol itself
+  hours: "#,##0.00"
+  vatRate: "0.## %"         # must contain %
+  # In the number patterns above, "," always means grouping and "." always means decimal separator.
+  # Which characters appear on the invoice is set here ("" for no grouping):
+  decimalSeparator: ","
+  groupingSeparator: "."
+
+# Payment note on the invoice and in the XML (optional). Placeholders: {dueDate}, {invoiceDate} (both in
+# the format "date" above), {paymentTermDays}. Default:
+paymentNote: "Zahlbar bis {dueDate} ohne Abzug."
+
 # Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
-# month in which the billing period starts; an optional date pattern follows after a colon:
-# {period:MM/yyyy} (10/2026), {period:yyyy-MM} (2026-10, the same as {period}), {period:MMMM yyyy}
-# (Oktober 2026; month names are German). Default:
-timesheetLabel: "Tätigkeitsnachweis {period:MM/yyyy}"
+# month in which the billing period starts, in the format "month" above. Default:
+timesheetLabel: "Tätigkeitsnachweis {period}"
 
 # The next invoice number is read from the file "invoice-counter" next to this file (e.g. content: 302).

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
-import de.steffendingel.einvoicegenerator.config.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -52,6 +54,7 @@ class InteractiveDialogTest {
     private Optional<String> existing = Optional.empty();
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private ValidationResult eInvoiceResult = ValidationResult.valid("valid e-invoice");
+    private InvoiceFormat format = InvoiceFormat.defaults();
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
 
     @BeforeEach
@@ -83,9 +86,9 @@ class InteractiveDialogTest {
                 return "/invoices/Rechnung " + invoice.number() + ".pdf";
             }
         };
-        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
+        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null)),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
-                (pdf, expected) -> ValidationResult.valid("text ok"),
+                (pdf, expected) -> ValidationResult.valid("text ok"), format,
                 (base, attachments) -> {
                     StringBuilder merged = new StringBuilder(new String(base));
                     attachments.forEach(pdf -> merged.append(new String(pdf)));
@@ -109,20 +112,20 @@ class InteractiveDialogTest {
         Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), null, null,
                 new BigDecimal("110"), 14, "Softwareentwicklung", null, null);
         return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
-                TODAY, workDir, homeDir, timesheetLabel).run();
+                TODAY, workDir, homeDir, format, timesheetLabel).run();
     }
 
     @Test
     void labelsTheTimesheetAsConfigured() {
-        timesheetLabel = new TimesheetLabel("Stundenzettel {period:MMMM yyyy}");
+        timesheetLabel = new TimesheetLabel("Stundenzettel {period}");
         ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "37,5", "nachweis.pdf", "");
 
         int exitCode = run(console);
 
         assertThat(exitCode).isEqualTo(InteractiveDialog.CREATED);
         assertThat(attachedTimesheets).singleElement()
-                .satisfies(timesheet -> assertThat(timesheet.label()).isEqualTo("Stundenzettel September 2026"));
-        assertThat(console.transcript()).contains("Attachment               Stundenzettel September 2026 (nachweis.pdf)");
+                .satisfies(timesheet -> assertThat(timesheet.label()).isEqualTo("Stundenzettel 09/2026"));
+        assertThat(console.transcript()).contains("Attachment               Stundenzettel 09/2026 (nachweis.pdf)");
     }
 
     @Test
@@ -149,7 +152,9 @@ class InteractiveDialogTest {
                 .contains("Invoice no. 304 to Beispiel GmbH")
                 .contains("37,50 h × 95,00 €")
                 .contains("4.239,38 €")
+                .contains("plus 19 % VAT")
                 .contains("Due date                 13.12.2026")
+                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.")
                 .contains("✔ ⑥ PDF/A-3b checked")
                 .contains("✔ ⑪ Invoice number incremented")
                 .contains("Invoice created: /invoices/Rechnung 304.pdf");
@@ -157,8 +162,42 @@ class InteractiveDialogTest {
     }
 
     @Test
+    void readsAndShowsEverythingInTheConfiguredFormats() {
+        format = new InvoiceFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
+        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "2026-11", "37,5", "37.25", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(generated).singleElement().satisfies(invoice -> {
+            assertThat(invoice.invoiceDate()).isEqualTo(LocalDate.of(2027, 1, 2));
+            assertThat(invoice.period().from()).isEqualTo(LocalDate.of(2026, 11, 1));
+            assertThat(invoice.hours()).isEqualByComparingTo("37.25");
+        });
+        assertThat(console.transcript())
+                .contains("Invoice date [11/13/2026]: ")
+                .contains("Billing period [2026-12]: ")
+                .contains("Please enter a positive number with at most two decimals, e.g. 37.5 (no grouping separators).")
+                .contains("Billing period           11/01/2026 – 11/30/2026")
+                .contains("37.25 h × €95.00")
+                .contains("€3,538.75")
+                .contains("plus 19 % VAT")
+                .contains("Due date                 02/01/2027")
+                .contains("Attachment               Tätigkeitsnachweis 2026-11 (nachweis.pdf)");
+    }
+
+    @Test
+    void limitsTheHoursToTheDecimalsOfTheHoursFormat() {
+        format = new InvoiceFormat(null, null, null, null, "#,##0.0", null, null, null);
+        ScriptedConsole console = new ScriptedConsole("", "", "", "37,25", "37,5", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(console.transcript())
+                .contains("Please enter a positive number with at most one decimal, e.g. 37,5 (no grouping separators).")
+                .contains("37,5 h × 95,00 €");
+    }
+
+    @Test
     void acceptsOwnValues() {
-        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "11/2026", "12.25", "nachweis.pdf", "y");
+        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "11/2026", "12,25", "nachweis.pdf", "y");
 
         assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
         assertThat(generated).singleElement().satisfies(invoice -> {
@@ -185,9 +224,9 @@ class InteractiveDialogTest {
         assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
         assertThat(console.transcript())
                 .contains("Please enter a number from 1 to 2 or a customer ID.")
-                .contains("Please enter a date like 09.11.2026 (day.month.year).")
-                .contains("Please enter a month like 10/2026.")
-                .contains("Please enter a positive number with at most two decimals, e.g. 37.5.")
+                .contains("Please enter a date like 09.11.2026 (9 November 2026).")
+                .contains("Please enter a month like 10/2026 (October 2026).")
+                .contains("Please enter a positive number with at most two decimals, e.g. 37,5 (no grouping separators).")
                 .contains("File not found: " + workDir.resolve("fehlt.pdf"))
                 .contains("Please enter y or n.");
         assertThat(generated).singleElement().satisfies(invoice -> {
@@ -204,19 +243,21 @@ class InteractiveDialogTest {
     }
 
     @ParameterizedTest(name = "\"{0}\" → {1} h")
-    @CsvSource({"8, 8", "'37,5', 37.5", "37.25, 37.25", "'0,25', 0.25", "160.00, 160"})
+    @CsvSource({"8, 8", "'37,5', 37.5", "'37,25', 37.25", "'0,25', 0.25", "'160,00', 160"})
     void acceptsHoursWithAtMostTwoDecimals(String input, String expected) {
         assertThat(run(new ScriptedConsole("", "", "", input, "nachweis.pdf", ""))).isEqualTo(InteractiveDialog.CREATED);
         assertThat(generated).singleElement().satisfies(invoice -> assertThat(invoice.hours()).isEqualByComparingTo(expected));
     }
 
     @ParameterizedTest(name = "\"{0}\" is rejected")
-    @ValueSource(strings = {"37,555", "37.125", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5.", "0,00"})
+    @ValueSource(strings = {"37,555", "37.5", "37.25", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5,",
+            "0,00"})
     void rejectsOtherHours(String input) {
         ScriptedConsole console = new ScriptedConsole("", "", "", input, "1", "nachweis.pdf", "");
 
         assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
-        assertThat(console.transcript()).contains("Please enter a positive number with at most two decimals, e.g. 37.5.");
+        assertThat(console.transcript())
+                .contains("Please enter a positive number with at most two decimals, e.g. 37,5 (no grouping separators).");
         assertThat(generated).singleElement().satisfies(invoice -> assertThat(invoice.hours()).isEqualByComparingTo("1"));
     }
 

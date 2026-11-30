@@ -3,6 +3,8 @@ package de.steffendingel.einvoicegenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
@@ -29,6 +31,18 @@ class InvoiceCalculatorTest {
         assertThat(invoice.vatRate()).isEqualByComparingTo("19");
         assertThat(invoice.vatAmount()).isEqualByComparingTo("676.88"); // 676.875 rounded half up
         assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
+    }
+
+    @Test
+    void formatsThePaymentNote() {
+        assertThat(calculator.calculate(TestData.request("37.5"), "302").paymentNote())
+                .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
+
+        InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), format,
+                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."));
+        assertThat(configured.calculate(TestData.request("37.5"), "302").paymentNote())
+                .isEqualTo("Due within 30 days (2026-12-02).");
     }
 
     @Test
