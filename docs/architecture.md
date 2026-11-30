@@ -111,6 +111,13 @@ Further design decisions:
   template, dialog) takes it from `Invoice.vatRate()`. The category is always `S`. `ConfigLoader` formats
   the rate once with `invoiceFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
   when an invoice is generated.
+- **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `Settings` (three
+  uppercase letters, known to `java.util.Currency`, exactly two decimals) and passed to
+  `InvoiceCalculator`; the XML (BT-5) and the template take it from `Invoice.currency()`. Only currencies
+  with two decimals are accepted because the amounts are always rounded to two decimals (in
+  `InvoiceCalculator` and in Mustang) and `money` has exactly two decimals; rounding to other minor units
+  would make our totals differ from Mustang's. The currency symbol comes only from the `money` pattern and
+  is not checked against the currency. There is no VAT accounting currency (BT-6).
 - **No rounding when formatting:** a format that rounded would make the PDF show another value than the
   XML. `money` must have exactly two decimals (checked at start-up); formatting hours or a VAT rate with
   more decimals than the pattern shows is an `IllegalArgumentException` (and `RoundingMode.UNNECESSARY` is

@@ -19,6 +19,8 @@ hour, once a month.
   embedded XML.
 - **VAT:** one rate for all invoices, **19 %** by default (configurable as [`vatRate`](#vat-rate)),
   category `S` (no small business exemption, no reverse charge, no 0 %).
+- **Currency:** one currency for all invoices, **EUR** by default (configurable as
+  [`currency`](#currency)); only currencies with two decimals.
 - **One line item** per invoice: quantity = hours (unit `HUR`), price = the customer's hourly rate, a
   fixed text per customer. Hours and hourly rate have at most two decimals (e.g. quarter hours, whole
   cents), so the PDF and the XML show exactly the same values.
@@ -237,14 +239,14 @@ The configuration directory (default `~/rechnungen/config`, another one with `--
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
-  [VAT rate](#vat-rate), [number and date formats](#invoice-formats), [payment note](#payment-note) and
+  [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#invoice-formats), [payment note](#payment-note) and
   timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
   website or bank name belong in the template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
-  optional VAT ID and email, hourly rate (net, EUR, at most two decimals), payment term in days (a whole
+  optional VAT ID and email, hourly rate (net, in the configured [currency](#currency), at most two decimals), payment term in days (a whole
   number, at least 1), line item text, optional [references](#references) (`references`) and optional free
   placeholders for the template (`fields`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
@@ -279,6 +281,33 @@ separator. The category is always `S` (standard rate); 0 % would need another ca
 reason and is not supported. `vatRate` is the rate itself; how it is printed is set by the pattern
 `invoiceFormat.vatRate` (see below). At start-up the tool checks that the pattern can show the rate, e.g.
 `vatRate: 7.5` needs a pattern with a decimal like the default `0.## %` ("7,5 %"), not `0 %`.
+
+### Currency
+
+The currency of all invoices is set in `settings.yaml` with `currency` (optional, default `EUR`), as an
+ISO 4217 code. There is no currency per customer; the hourly rates in `customers.yaml` are in this currency.
+
+```yaml
+currency: DKK               # Danish kroner
+invoiceFormat:
+  money: "#,##0.00 kr."     # the symbol in the pattern is not adjusted automatically
+```
+
+- The code is three uppercase letters (`DKK`, not `dkk`) and must be known to Java.
+- Only currencies with exactly two decimals are supported, because all amounts are rounded to two
+  decimals: currencies without minor units (e.g. `JPY`, `ISK`), with three decimals (e.g. `KWD`, which
+  EN 16931 cannot represent) and codes that are not currencies (e.g. `XAU`) are rejected at start-up.
+  Historical codes (e.g. `DEM`) are only reported by the e-invoice validation when an invoice is
+  generated.
+- The currency is written into the XML (BT-5); it is the seller's own currency, the one the VAT is
+  declared in. There is no separate VAT accounting currency and no exchange rate, so invoices in a
+  foreign currency with domestic VAT (e.g. USD with German VAT) are not supported.
+- **The currency symbol on the invoice comes only from the pattern `invoiceFormat.money`** (see below):
+  when you change `currency`, adjust `money` yourself (e.g. `#,##0.00 kr.` or `DKK #,##0.00`). The tool
+  does not check that the symbol matches the currency. In an own template, the code is available as
+  `${invoice.currency}`, e.g. for "Alle Beträge in DKK".
+- Whether a ZUGFeRD invoice (CII, EN 16931) is accepted outside Germany depends on the country and on
+  the customer.
 
 ### Invoice formats
 
@@ -319,7 +348,7 @@ or a trailing zero (after it), everything before and after the number is printed
   ","` and `groupingSeparator: "."`; the English "€3,562.50" is `€#,##0.00` with `"."` and `","`. A
   pattern written the other way round (`#.##0,00`) is rejected; grouping is always by three digits.
 - Write symbols directly into the pattern, e.g. `€` or `EUR`. `¤` (the currency sign of a locale) is not
-  allowed.
+  allowed. The symbol must match the [currency](#currency); it is not adjusted automatically.
 - `vatRate` (the pattern for the [VAT rate](#vat-rate)) must contain `%` (it multiplies the rate, which is passed as a fraction, by 100):
   `0.## %` gives "19 %", `0.0 %` gives "19,0 %". `%` and `‰` are not allowed in `money` and `hours`.
 - **No format rounds**, otherwise the PDF would show another value than the XML: `money` must have exactly
@@ -384,7 +413,8 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
-- Available data: `invoice` (including the formatted `invoice.paymentNote`), `seller`, `customer`
+- Available data: `invoice` (including the formatted `invoice.paymentNote` and the ISO code of the
+  [currency](#currency) `invoice.currency`, e.g. "EUR"), `seller`, `customer`
   (including `customer.fields`), `attachments` (labels of the timesheets), `logo` (only if set) and
   `format` for amounts, hours and dates in the [formats of the invoice](#invoice-formats):
   `format.money()` ("3.562,50 €", with the symbol), `format.hours()` ("37,50"), `format.vatRate()`

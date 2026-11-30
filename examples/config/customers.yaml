@@ -12,7 +12,7 @@ customers:
       country: DE
     vatId: DE987654321                # optional
     email: buchhaltung@example.com    # optional, for sending invoices later
-    hourlyRate: 95.00                 # net, in EUR, at most two decimals
+    hourlyRate: 95.00                 # net, in the currency of settings.yaml, at most two decimals
     paymentTermDays: 30               # whole number of days, at least 1
     itemText: Beratungs- und Entwicklungsleistungen
     references:                       # optional, each entry optional: only for customers whose receiving
