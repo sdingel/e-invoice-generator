@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
+import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
@@ -78,6 +79,15 @@ class InvoiceServiceTest {
             dryRuns.put(name, eInvoice);
             return name;
         }
+
+        @Override
+        public StoredFile load(String number) throws IOException {
+            List<String> names = files.keySet().stream().filter(name -> name.startsWith(number + "_")).toList();
+            if (names.size() != 1) {
+                throw new IOException(names.size() + " invoices with number " + number);
+            }
+            return new StoredFile(names.get(0), files.get(names.get(0)));
+        }
     }
 
     private final Numbers numbers = new Numbers();
@@ -90,6 +100,7 @@ class InvoiceServiceTest {
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator eInvoiceValidator =
             eInvoice -> ValidationResult.valid("valid e-invoice");
+    private EInvoiceReader reader = eInvoice -> TestData.storedInvoice();
 
     private InvoiceService service() {
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
@@ -98,7 +109,7 @@ class InvoiceServiceTest {
                 textVerifier, format, appender, pdfAValidator,
                 (invoice, timesheets) -> ("<xml>" + invoice.number() + "</xml>").getBytes(StandardCharsets.UTF_8),
                 (pdf, xml) -> concat(pdf, xml),
-                eInvoiceValidator, archive);
+                eInvoiceValidator, archive, reader);
     }
 
     private Invoice prepared() throws IOException {
@@ -292,6 +303,52 @@ class InvoiceServiceTest {
         service().generate(prepared(), List.of(), null);
 
         assertThat(service().findExisting(TestData.customer(), TestData.invoice().period())).contains("302_beispiel.pdf");
+    }
+
+    @Nested
+    class LoadInvoice {
+
+        @Test
+        void readsTheStoredInvoiceWithThisNumber() throws Exception {
+            service().generate(prepared(), List.of(), null);
+            List<String> read = new ArrayList<>();
+            reader = eInvoice -> {
+                read.add(new String(eInvoice, StandardCharsets.UTF_8));
+                return TestData.storedInvoice();
+            };
+
+            assertThat(service().loadInvoice("302")).isEqualTo(TestData.storedInvoice());
+            assertThat(read).containsExactly(new String(archive.files.get("302_beispiel.pdf"), StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void reportsAnArchiveError() {
+            assertThatThrownBy(() -> service().loadInvoice("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("0 invoices with number 302");
+        }
+
+        @Test
+        void namesTheFileThatCannotBeRead() throws Exception {
+            service().generate(prepared(), List.of(), null);
+            reader = eInvoice -> {
+                throw new IOException("the PDF contains no e-invoice XML");
+            };
+
+            assertThatThrownBy(() -> service().loadInvoice("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("cannot read 302_beispiel.pdf: the PDF contains no e-invoice XML");
+        }
+
+        @Test
+        void refusesAFileWhoseXmlHasAnotherNumber() throws Exception {
+            service().generate(prepared(), List.of(), null);
+            archive.files.put("303_beispiel.pdf", archive.files.remove("302_beispiel.pdf"));
+
+            assertThatThrownBy(() -> service().loadInvoice("303"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("303_beispiel.pdf contains invoice number 302, not 303");
+        }
     }
 
     private static byte[] concat(byte[] first, byte[]... rest) {

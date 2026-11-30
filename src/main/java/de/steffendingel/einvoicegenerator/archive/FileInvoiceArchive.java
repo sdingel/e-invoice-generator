@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -25,7 +26,7 @@ import java.util.stream.Stream;
  * file (recognized by the file name template) is refused.
  *
  * <p>Dry runs are stored with the suffix "-dry-run" before the extension. They replace an earlier dry run
- * with the same name and are ignored when looking for earlier invoices.
+ * with the same name and are ignored when looking for earlier invoices and when loading an invoice.
  */
 public final class FileInvoiceArchive implements InvoiceArchive {
 
@@ -59,8 +60,13 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     private Optional<String> findFile(Pattern pattern) throws IOException {
+        return findFiles(pattern).stream().findFirst().map(Path::toString);
+    }
+
+    /** All invoice files (no dry runs) whose names match the pattern, sorted by name. */
+    private List<Path> findFiles(Pattern pattern) throws IOException {
         if (!Files.isDirectory(directory)) {
-            return Optional.empty();
+            return List.of();
         }
         try (Stream<Path> files = Files.list(directory)) {
             return files.filter(Files::isRegularFile)
@@ -69,11 +75,26 @@ public final class FileInvoiceArchive implements InvoiceArchive {
                     // A pattern with a placeholder of any value can also match a dry run file
                     .filter(name -> !FileNameTemplate.isDryRun(name))
                     .filter(name -> pattern.matcher(name).matches())
-                    .map(directory::resolve)
-                    .map(Path::toString)
                     .sorted()
-                    .findFirst();
+                    .map(directory::resolve)
+                    .toList();
         }
+    }
+
+    @Override
+    public StoredFile load(String number) throws IOException {
+        Objects.requireNonNull(number, "number must not be null");
+        List<Path> files = findFiles(fileNameTemplate.patternForNumber(number));
+        if (files.isEmpty()) {
+            throw new IOException("no invoice with number " + number + " found in " + directory + ". Only files"
+                    + " whose names match the current file name template are found: " + fileNameTemplate);
+        }
+        if (files.size() > 1) {
+            throw new IOException("more than one invoice with number " + number + " found: " + String.join(", ",
+                    files.stream().map(Path::toString).toList()));
+        }
+        Path file = files.get(0);
+        return new StoredFile(file.toString(), Files.readAllBytes(file));
     }
 
     @Override

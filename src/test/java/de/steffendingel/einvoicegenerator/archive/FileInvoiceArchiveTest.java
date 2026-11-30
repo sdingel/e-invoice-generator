@@ -215,4 +215,73 @@ class FileInvoiceArchiveTest {
                     .contains(stored);
         }
     }
+
+    @Nested
+    class Load {
+
+        @Test
+        void loadsTheInvoiceWithThisNumber() throws IOException {
+            String stored = archive().store(TestData.invoice(), CONTENT);
+            archive().store(invoice("3020", LocalDate.of(2026, 11, 2), YearMonth.of(2026, 10)), "other".getBytes());
+
+            InvoiceArchive.StoredFile file = archive().load("302");
+
+            assertThat(file.location()).isEqualTo(stored);
+            assertThat(file.eInvoice()).isEqualTo(CONTENT);
+        }
+
+        @Test
+        void ignoresDryRuns() throws IOException {
+            archive().storeDryRun(TestData.invoice(), "dry run".getBytes());
+            assertThatThrownBy(() -> archive().load("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageStartingWith("no invoice with number 302 found");
+
+            String stored = archive().store(TestData.invoice(), CONTENT);
+            assertThat(archive().load("302").location()).isEqualTo(stored);
+        }
+
+        @Test
+        void explainsThatOnlyFilesMatchingTheTemplateAreFound() throws IOException {
+            Files.createDirectories(invoicesDir);
+            Files.write(invoicesDir.resolve("Rechnung 302.pdf"), CONTENT);
+
+            assertThatThrownBy(() -> archive().load("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("no invoice with number 302 found in " + invoicesDir + ". Only files whose names match"
+                            + " the current file name template are found: " + FileNameTemplate.DEFAULT);
+        }
+
+        @Test
+        void findsNothingWithoutDirectory() {
+            assertThatThrownBy(() -> archive().load("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageStartingWith("no invoice with number 302 found in " + invoicesDir);
+        }
+
+        @Test
+        void namesAllFilesIfThereIsMoreThanOne() throws IOException {
+            String first = archive().store(TestData.invoice(), CONTENT);
+            // written by hand, e.g. after the counter file was reset: same number, other date
+            Path second = invoicesDir.resolve("2026-12-01 Max Mustermann Beispielkunde Rechnung 302 für 2026-11.pdf");
+            Files.write(second, CONTENT);
+
+            assertThatThrownBy(() -> archive().load("302"))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("more than one invoice with number 302 found: " + first + ", " + second);
+        }
+    }
+
+    @Test
+    void aStoredFileIsImmutableAndComparedByContent() {
+        byte[] content = {1, 2, 3};
+        InvoiceArchive.StoredFile file = new InvoiceArchive.StoredFile("a.pdf", content);
+        content[0] = 9;
+        file.eInvoice()[1] = 9;
+
+        assertThat(file.eInvoice()).containsExactly(1, 2, 3);
+        assertThat(file).isEqualTo(new InvoiceArchive.StoredFile("a.pdf", new byte[] {1, 2, 3}));
+        assertThat(file).hasSameHashCodeAs(new InvoiceArchive.StoredFile("a.pdf", new byte[] {1, 2, 3}));
+        assertThat(file.toString()).contains("3 bytes");
+    }
 }

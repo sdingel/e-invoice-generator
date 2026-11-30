@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator;
 
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
+import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlGenerator;
@@ -10,6 +11,7 @@ import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
+import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.model.ValidationResult;
 import de.steffendingel.einvoicegenerator.numbering.InvoiceNumberSource;
@@ -32,6 +34,8 @@ import java.util.Optional;
  *
  * <p>A dry run ({@link #generateDryRun}) creates exactly the invoice that the next real run would create,
  * stores it as a dry run and leaves the invoice number unused.
+ *
+ * <p>{@link #loadInvoice} reads a stored invoice back, outside the steps ① to ⑪.
  */
 public final class InvoiceService {
 
@@ -57,6 +61,7 @@ public final class InvoiceService {
     private final EInvoiceXmlEmbedder xmlEmbedder;
     private final EInvoiceValidator eInvoiceValidator;
     private final InvoiceArchive archive;
+    private final EInvoiceReader reader;
 
     private byte[] emptyPage;
 
@@ -64,12 +69,14 @@ public final class InvoiceService {
      * The parameters follow the order of the steps.
      *
      * @param format the formats of the invoice, for the texts that the text check (step ④) expects
+     * @param reader reads stored invoices back (not one of the steps)
      */
     public InvoiceService(InvoiceNumberSource numbers, InvoiceCalculator calculator, InvoiceHtmlRenderer htmlRenderer,
                           HtmlToPdfConverter pdfConverter, PdfTextVerifier textVerifier, InvoiceFormat format,
                           PdfPageAppender pageAppender,
                           PdfAValidator pdfAValidator, EInvoiceXmlGenerator xmlGenerator, EInvoiceXmlEmbedder xmlEmbedder,
-                          EInvoiceValidator eInvoiceValidator, InvoiceArchive archive) {
+                          EInvoiceValidator eInvoiceValidator, InvoiceArchive archive,
+                          EInvoiceReader reader) {
         this.numbers = Objects.requireNonNull(numbers, "numbers must not be null");
         this.calculator = Objects.requireNonNull(calculator, "calculator must not be null");
         this.htmlRenderer = Objects.requireNonNull(htmlRenderer, "htmlRenderer must not be null");
@@ -82,6 +89,7 @@ public final class InvoiceService {
         this.xmlEmbedder = Objects.requireNonNull(xmlEmbedder, "xmlEmbedder must not be null");
         this.eInvoiceValidator = Objects.requireNonNull(eInvoiceValidator, "eInvoiceValidator must not be null");
         this.archive = Objects.requireNonNull(archive, "archive must not be null");
+        this.reader = Objects.requireNonNull(reader, "reader must not be null");
     }
 
     /**
@@ -107,6 +115,30 @@ public final class InvoiceService {
      */
     public Optional<String> findExisting(Customer customer, BillingPeriod period) throws IOException {
         return archive.findExisting(customer, period);
+    }
+
+    /**
+     * Loads the stored invoice with this number and reads its data from the embedded XML (dry runs are
+     * ignored). The e-invoice is not validated again.
+     *
+     * @throws IOException if there is no such invoice or more than one, if it cannot be read or does not fit the
+     *                     invoices of this tool, or if its XML has another number (a file that matches only by
+     *                     its name); the message names the file
+     */
+    public StoredInvoice loadInvoice(String number) throws IOException {
+        Objects.requireNonNull(number, "number must not be null");
+        InvoiceArchive.StoredFile file = archive.load(number);
+        StoredInvoice invoice;
+        try {
+            invoice = reader.read(file.eInvoice());
+        } catch (IOException e) {
+            throw new IOException("cannot read " + file.location() + ": " + e.getMessage(), e);
+        }
+        if (!invoice.number().equals(number)) {
+            throw new IOException(file.location() + " contains invoice number " + invoice.number() + ", not "
+                    + number);
+        }
+        return invoice;
     }
 
     /** Step ①: takes the next invoice number (without using it up) and calculates the invoice. */

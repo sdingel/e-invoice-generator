@@ -12,6 +12,7 @@ import de.kosit.validationtool.impl.xml.ProcessorProvider;
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
+import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
@@ -74,7 +75,7 @@ class KositValidationTest {
                 new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
                 new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
-                new FileInvoiceArchive(tempDir.resolve("invoices"), null));
+                new FileInvoiceArchive(tempDir.resolve("invoices"), null), new ZugferdInvoiceReader());
         Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Stundennachweis 10/2026</p></body></html>"));

@@ -95,6 +95,11 @@ class InteractiveDialogTest {
                 dryRuns.add(invoice);
                 return "/invoices/Rechnung " + invoice.number() + "-dry-run.pdf";
             }
+
+            @Override
+            public StoredFile load(String number) {
+                throw new UnsupportedOperationException();
+            }
         };
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
                 Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
@@ -110,7 +115,9 @@ class InteractiveDialogTest {
                     attachedTimesheets.addAll(timesheets);
                     return "<xml/>".getBytes();
                 },
-                (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive);
+                (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive, eInvoice -> {
+                    throw new UnsupportedOperationException();
+                });
     }
 
     /** The first customer has no references, so that no references are asked. */
