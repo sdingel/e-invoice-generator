@@ -439,6 +439,7 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
   IBAN, BIC, invoice and customer data, references) comes from the data; only display-only details are
   fixed in the template. Then the PDF and the XML cannot disagree.
 - Relative image paths in your own template are relative to the template's directory.
+- The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template shows the references below the invoice date and starts with "hiermit erlaube ich
 mir, …". The example in [`examples/templates/`](examples/templates/) puts the contract into the intro

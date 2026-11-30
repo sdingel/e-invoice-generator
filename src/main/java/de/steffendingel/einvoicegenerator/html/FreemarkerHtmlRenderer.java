@@ -2,6 +2,7 @@ package de.steffendingel.einvoicegenerator.html;
 
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import freemarker.core.TemplateClassResolver;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
@@ -25,7 +26,8 @@ import java.util.regex.Pattern;
  *
  * <p>The template gets the records of the model ({@code invoice}, {@code seller}, {@code customer}),
  * the attachment labels, the optional logo and the configured {@link InvoiceFormat} as {@code format}. HTML
- * escaping is active because templates use the {@code .ftlh} extension.
+ * escaping is active because templates use the {@code .ftlh} extension. The built-in {@code ?new} is disabled,
+ * so a template cannot create Java objects.
  *
  * <p>The locale plays no role: FreeMarker gets a fixed locale and the number format {@code c}, so that a number
  * printed without {@code format} (e.g. {@code ${invoice.hours}}) is "37.5" on every system.
@@ -72,6 +74,8 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
         configuration.setLogTemplateExceptions(false);
         configuration.setWrapUncheckedExceptions(true);
         configuration.setFallbackOnNullLoopVariable(false);
+        // A template must not create Java objects with ?new (e.g. freemarker.template.utility.Execute)
+        configuration.setNewBuiltinClassResolver(TemplateClassResolver.ALLOWS_NOTHING_RESOLVER);
         if (template == null) {
             configuration.setClassForTemplateLoading(FreemarkerHtmlRenderer.class, BUILT_IN_DIRECTORY);
             this.templateName = BUILT_IN_TEMPLATE;

@@ -337,6 +337,17 @@ class FreemarkerHtmlRendererTest {
         }
 
         @Test
+        void cannotCreateJavaObjects() throws IOException {
+            Path template = Files.writeString(tempDir.resolve("new.ftlh"),
+                    "<#assign exec = \"freemarker.template.utility.Execute\"?new()>${exec(\"echo hacked\")}");
+
+            assertThatThrownBy(() -> new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("new.ftlh")
+                    .hasMessageContaining("freemarker.template.utility.Execute");
+        }
+
+        @Test
         void mustExist() {
             assertThatThrownBy(() -> new FreemarkerHtmlRenderer(tempDir.resolve("missing.ftlh"), null))
                     .isInstanceOf(IOException.class)
