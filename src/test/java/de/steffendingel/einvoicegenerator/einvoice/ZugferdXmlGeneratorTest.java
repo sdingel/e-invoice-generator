@@ -332,6 +332,13 @@ class ZugferdXmlGeneratorTest {
     }
 
     @Test
+    void xmlWithoutReferencesMatchesTheExpectedFile() throws Exception {
+        // fixed bytes as timesheet keep the Base64 content in the expected file short and readable
+        ExpectedXml.assertMatches(new ZugferdXmlGenerator().generateXml(TestData.invoice(References.NONE),
+                List.of(TIMESHEET)), "invoice-without-references.xml");
+    }
+
+    @Test
     void xmlAloneIsValidWithoutWarnings() throws Exception {
         byte[] generated = new ZugferdXmlGenerator().generateXml(TestData.invoice(), List.of(TIMESHEET));
 

@@ -3,5 +3,7 @@
 src/dist/e-invoice-generator text eol=lf
 # Third-party KoSIT configuration, checked in byte for byte as released (some files have CRLF line endings)
 src/test/resources/kosit/xrechnung-*-validator-configuration-*/** -text
-# Expected XML of ExpectedXmlTest, compared as text with LF line endings
-src/test/resources/einvoice/expected-invoice.xml text eol=lf
+# Expected XML files, compared as text with LF line endings
+src/test/resources/expected-xml/*.xml text eol=lf
+# Example timesheet, checked in byte for byte (its Base64 content is part of an expected XML file)
+src/test/resources/timesheet/*.pdf binary
