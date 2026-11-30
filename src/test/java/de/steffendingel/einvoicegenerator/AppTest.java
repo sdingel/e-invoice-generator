@@ -180,6 +180,17 @@ class AppTest {
         }
 
         @Test
+        void reportsAnInvalidCancellationFileNameTemplateBeforeAskingAnything() throws IOException {
+            Path settings = configDir.resolve("settings.yaml");
+            Files.writeString(settings, Files.readString(settings).replace("Stornorechnung {number}", "Stornorechnung"));
+            ScriptedConsole console = new ScriptedConsole();
+
+            assertThat(run(console)).isEqualTo(App.EXIT_ERROR);
+            assertThat(errors()).contains("cancellation file name template must contain {number}");
+            assertThat(console.transcript()).isEmpty();
+        }
+
+        @Test
         void reportsAFileNameTemplateWithASubdirectoryBeforeAskingAnything() throws IOException {
             Path settings = configDir.resolve("settings.yaml");
             Files.writeString(settings, Files.readString(settings).replace("{number} für", "{number}/für"));

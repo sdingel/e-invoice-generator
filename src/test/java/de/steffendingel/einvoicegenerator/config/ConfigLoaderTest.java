@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
@@ -80,8 +81,11 @@ class ConfigLoaderTest {
             assertThat(settings.templateFile()).isEmpty();
             assertThat(settings.fileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
+            assertThat(settings.cancellationFileNameTemplate())
+                    .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
             assertThat(settings.invoiceFormat()).hasToString(InvoiceFormat.defaults().toString());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.vatRate()).isEqualByComparingTo("19");
             assertThat(settings.currency()).isEqualTo("EUR");
@@ -152,6 +156,8 @@ class ConfigLoaderTest {
             Settings settings = loader().loadSettings(file);
 
             assertThat(settings.fileNameTemplate()).isNull();
+            assertThat(settings.cancellationFileNameTemplate()).isNull();
+            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
             assertThat(settings.invoiceFormat()).isSameAs(InvoiceFormat.defaults());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
@@ -204,6 +210,28 @@ class ConfigLoaderTest {
             Path file = write("settings.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {period}\"\n");
 
             assertThat(loader().loadSettings(file).timesheetLabel()).hasToString("Nachweis {period}");
+        }
+
+        @Test
+        void readsTheCancellationNoteAndFileName() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "cancellationNote: \"Storno zu Rechnung {precedingInvoiceNumber}.\"\n"
+                    + "cancellationFileName: \"Storno {number}.pdf\"\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.cancellationNote()).hasToString("Storno zu Rechnung {precedingInvoiceNumber}.");
+            assertThat(settings.cancellationFileNameTemplate()).isEqualTo("Storno {number}.pdf");
+        }
+
+        @Test
+        void reportsAnInvalidCancellationNote() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncancellationNote: \"Bis {dueDate}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: cancellationNote: unknown placeholder in cancellation note:"
+                            + " {dueDate}");
         }
 
         @Test
