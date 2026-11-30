@@ -59,13 +59,14 @@ class AppTest {
         Files.write(workDir.resolve("nachweis.pdf"), converter.convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
-        // References of the example customer: contract, order number (asked), buyer reference, supplier number
-        ScriptedConsole console = new ScriptedConsole("", "02.11.2026", "", "37,5", "nachweis.pdf",
+        // Invoice date other than today (confirmed); references of the example customer: contract, order number
+        // (asked), buyer reference, supplier number
+        ScriptedConsole console = new ScriptedConsole("", "02.11.2026", "y", "", "37,5", "nachweis.pdf",
                 "", "4500012345", "", "", "");
 
         int exitCode = run(console);
 
-        assertThat(exitCode).as(console.transcript() + errors()).isEqualTo(InteractiveDialog.CREATED);
+        assertThat(exitCode).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
         assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
@@ -83,7 +84,7 @@ class AppTest {
         void showsHelp() {
             ScriptedConsole console = new ScriptedConsole();
 
-            assertThat(run(console, "--help")).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(run(console, "--help")).isEqualTo(App.EXIT_SUCCESS);
             assertThat(console.transcript())
                     .contains("E-Invoice Generator " + AppInfo.VERSION)
                     .contains("Usage: e-invoice-generator [--config <directory>]")
@@ -94,7 +95,7 @@ class AppTest {
         void showsVersion() {
             ScriptedConsole console = new ScriptedConsole();
 
-            assertThat(run(console, "--config", "x", "--version")).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(run(console, "--config", "x", "--version")).isEqualTo(App.EXIT_SUCCESS);
             assertThat(console.transcript())
                     .contains("E-Invoice Generator " + AppInfo.VERSION)
                     .contains("https://github.com/sdingel/e-invoice-generator");
@@ -102,7 +103,7 @@ class AppTest {
 
         @Test
         void rejectsUnknownOptions() {
-            assertThat(run(new ScriptedConsole(), "--konfig", "x")).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(new ScriptedConsole(), "--konfig", "x")).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains("Unknown option: --konfig").contains("Usage:");
         }
 
@@ -110,7 +111,7 @@ class AppTest {
         void usesTheConfigurationDirectoryFromTheCommandLine() throws IOException {
             Path other = Files.createDirectories(workDir.resolve("andere-config"));
 
-            assertThat(run(new ScriptedConsole(), "--config", other.toString())).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(new ScriptedConsole(), "--config", other.toString())).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains(other.resolve("settings.yaml") + ": file not found");
         }
 
@@ -118,7 +119,7 @@ class AppTest {
         void reportsAMissingConfigurationDirectory() throws IOException {
             Path missing = workDir.resolve("gibt-es-nicht");
 
-            assertThat(run(new ScriptedConsole(), "--config", missing.toString())).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(new ScriptedConsole(), "--config", missing.toString())).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains("configuration directory not found: " + missing).contains("examples/config");
         }
 
@@ -127,7 +128,7 @@ class AppTest {
             Files.delete(configDir.resolve("invoice-counter"));
             ScriptedConsole console = new ScriptedConsole();
 
-            assertThat(run(console)).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(console)).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains("invoice counter file not found");
             assertThat(console.transcript()).isEmpty();
         }
@@ -137,7 +138,7 @@ class AppTest {
             Path settings = configDir.resolve("settings.yaml");
             Files.writeString(settings, Files.readString(settings).replace("{number}", "{nummer}"));
 
-            assertThat(run(new ScriptedConsole())).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(new ScriptedConsole())).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains("unknown placeholder(s) in file name template: {nummer}");
         }
 
@@ -147,7 +148,7 @@ class AppTest {
             Files.writeString(settings, Files.readString(settings).replace("{number} für", "{number}/für"));
             ScriptedConsole console = new ScriptedConsole();
 
-            assertThat(run(console)).isEqualTo(InteractiveDialog.FAILED);
+            assertThat(run(console)).isEqualTo(App.EXIT_ERROR);
             assertThat(errors()).contains("file name template must not contain");
             assertThat(console.transcript()).isEmpty();
         }
@@ -172,10 +173,27 @@ class AppTest {
         };
 
         assertThat(App.run(new String[0], failing, home, workDir, LocalDate.of(2026, 11, 13),
-                new PrintStream(errors, true, StandardCharsets.UTF_8))).isEqualTo(InteractiveDialog.FAILED);
+                new PrintStream(errors, true, StandardCharsets.UTF_8))).isEqualTo(App.EXIT_ERROR);
         assertThat(errors())
                 .startsWith("Unexpected error: java.lang.IllegalStateException: something went wrong")
                 .contains("\tat de.steffendingel.einvoicegenerator.");
+    }
+
+    @Test
+    void abortReturnsExitCode2() {
+        ScriptedConsole console = new ScriptedConsole(); // no answers: like Ctrl+D at the first question
+
+        assertThat(run(console)).isEqualTo(App.EXIT_ABORTED).isEqualTo(2);
+        assertThat(console.transcript()).endsWith("Aborted, no invoice was created.");
+    }
+
+    @Test
+    void mapsEachOutcomeOfTheDialogToItsExitCode() {
+        assertThat(App.EXIT_SUCCESS).isZero();
+        assertThat(App.EXIT_ERROR).isEqualTo(1);
+        assertThat(App.exitCode(InteractiveDialog.Outcome.CREATED)).isEqualTo(App.EXIT_SUCCESS);
+        assertThat(App.exitCode(InteractiveDialog.Outcome.FAILED)).isEqualTo(App.EXIT_ERROR);
+        assertThat(App.exitCode(InteractiveDialog.Outcome.ABORTED)).isEqualTo(App.EXIT_ABORTED);
     }
 
     @Test

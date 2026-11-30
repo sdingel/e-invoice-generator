@@ -181,6 +181,10 @@
                     <environmentVariables>
                         <LC_ALL>C.UTF-8</LC_ALL>
                     </environmentVariables>
+                    <!-- Only severe log messages, see src/test/resources/logging.properties -->
+                    <systemPropertyVariables>
+                        <java.util.logging.config.file>${project.build.testOutputDirectory}/logging.properties</java.util.logging.config.file>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
@@ -292,6 +296,10 @@
                     <environmentVariables>
                         <LC_ALL>C.UTF-8</LC_ALL>
                     </environmentVariables>
+                    <!-- Only severe log messages, see src/test/resources/logging.properties -->
+                    <systemPropertyVariables>
+                        <java.util.logging.config.file>${project.build.testOutputDirectory}/logging.properties</java.util.logging.config.file>
+                    </systemPropertyVariables>
                 </configuration>
                 <executions>
                     <execution>

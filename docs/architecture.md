@@ -142,6 +142,11 @@ Further design decisions:
   buffer), but with piped input (no terminal, e.g. `ExecutableJarIT`) typed characters are only appended
   to it, and Backspace or Ctrl+U have no effect. Defaults are therefore shown in brackets: Enter keeps
   the default, `-` leaves an optional value out.
+- **Plausibility of invoice date and billing period:** only warnings, because a different date can be
+  intended (e.g. a late invoice). Declining asks for the value again instead of aborting. The limits are
+  fixed constants in `InteractiveDialog`, not settings: invoice date other than today; billing period ending
+  after the invoice date; billing period starting more than 50 days before the invoice date (invoices are
+  normally created at the start of the following month, so this catches a wrongly chosen month).
 - **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
   (exit code 1); input errors are reported without a stack trace.
 
@@ -352,6 +357,7 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - Uses of deprecated APIs are reported with file and line (`showDeprecation` of the compiler plugin), as
   warnings and not as errors, so that a library update does not break the build at once.
 - Library logging is switched off (`slf4j-nop`, `XRLog`, java.util.logging at `SEVERE`); the tool reports
-  problems itself.
+  problems itself. `App` does this at start, so the tests get the same with
+  `src/test/resources/logging.properties` (set by Surefire and Failsafe).
 - `*IT` tests (Failsafe) run against the finished JAR: help, version, the start script of the current
   system, a complete run to a valid e-invoice, and that every `Class-Path` entry exists in `lib/`. The start script test also covers the filtered JAR name.

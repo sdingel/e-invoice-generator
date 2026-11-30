@@ -205,14 +205,18 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
   changed) and is checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with
   `~/` or `~\` (home directory); a missing, empty or unreadable file is reported and asked for again.
+- An implausible invoice date or billing period is warned about with the question whether to continue
+  (default: no, which asks for the value again): an invoice date other than today, a billing period that
+  ends after the invoice date (the service is not complete yet) and a billing period that starts more than
+  50 days before the invoice date (probably the wrong month).
 - If there is already an invoice for the same customer and month, the dialog warns and asks whether to
   continue (default: no).
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
 
-Exit code: 0 invoice created, 1 error, 2 aborted. An unexpected error (a bug) is reported with its type,
-message and stack trace.
+Exit code: 0 invoice created (or help or version shown), 1 error, 2 aborted. An unexpected error (a bug)
+is reported with its type, message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
 document properties of PDF viewers) and XMP CreatorTool with the project URL. Title, author and subject
@@ -435,6 +439,7 @@ own invoices, copy it into the configuration directory, adjust it and set `templ
   IBAN, BIC, invoice and customer data, references) comes from the data; only display-only details are
   fixed in the template. Then the PDF and the XML cannot disagree.
 - Relative image paths in your own template are relative to the template's directory.
+- The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template shows the references below the invoice date and starts with "hiermit erlaube ich
 mir, …". The example in [`examples/templates/`](examples/templates/) puts the contract into the intro
@@ -512,3 +517,8 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 - The tool recognizes earlier invoices by their file names: same customer and month → warning in the
   dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
   of the template, older files are no longer recognized.
+
+**Retention:** The stored PDF is the e-invoice; the embedded XML is part of it. Keep the file unchanged in
+its original form for the statutory retention period, e.g. do not edit it, re-save it from a PDF viewer or
+"print" it to a new PDF, as that can remove the XML. Retention is the user's responsibility. This is a
+technical note, not legal or tax advice.

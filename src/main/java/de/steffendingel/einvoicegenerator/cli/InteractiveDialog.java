@@ -23,6 +23,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,10 +39,15 @@ import java.util.regex.Pattern;
  */
 public final class InteractiveDialog {
 
-    /** Exit codes of {@link #run()}. */
-    public static final int CREATED = 0;
-    public static final int FAILED = 1;
-    public static final int ABORTED = 2;
+    /** How the dialog ended; {@code App} maps it to the exit code. */
+    public enum Outcome {
+        /** The invoice was created. */
+        CREATED,
+        /** An error; the messages have been shown. */
+        FAILED,
+        /** Aborted by the user; no invoice was created. */
+        ABORTED
+    }
 
     private static final String LINE = "─".repeat(52);
     /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
@@ -49,6 +55,11 @@ public final class InteractiveDialog {
     /** Example values for the input hints, shown in the configured formats. */
     private static final LocalDate EXAMPLE_DATE = LocalDate.of(2026, 11, 9);
     private static final LocalDate EXAMPLE_MONTH = LocalDate.of(2026, 10, 1);
+    /**
+     * A billing period that starts more than this many days before the invoice date is probably the wrong month:
+     * invoices are normally created at the start of the following month.
+     */
+    private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
 
@@ -102,24 +113,24 @@ public final class InteractiveDialog {
         }
     }
 
-    /** Runs the dialog; returns {@link #CREATED}, {@link #FAILED} or {@link #ABORTED}. */
-    public int run() {
+    /** Runs the dialog. */
+    public Outcome run() {
         try {
             return dialog();
         } catch (DialogAbortedException e) {
             console.println();
             console.println("Aborted, no invoice was created.");
-            return ABORTED;
+            return Outcome.ABORTED;
         } catch (IOException e) {
             console.println("✘ Error: " + e.getMessage());
-            return FAILED;
+            return Outcome.FAILED;
         }
     }
 
-    private int dialog() throws IOException {
+    private Outcome dialog() throws IOException {
         Customer customer = askCustomer();
-        LocalDate invoiceDate = askDate("Invoice date", today);
-        BillingPeriod period = askPeriod(BillingPeriod.previousMonthOf(invoiceDate));
+        LocalDate invoiceDate = askInvoiceDate();
+        BillingPeriod period = askPeriod(invoiceDate);
 
         Optional<String> existing = service.findExisting(customer, period);
         if (existing.isPresent()) {
@@ -163,6 +174,18 @@ public final class InteractiveDialog {
         }
     }
 
+    /** Asks for the invoice date; a date other than today has to be confirmed, otherwise it is asked again. */
+    private LocalDate askInvoiceDate() {
+        while (true) {
+            LocalDate invoiceDate = askDate("Invoice date", today);
+            if (invoiceDate.equals(today)
+                    || confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
+                    + format.date(today) + ").")) {
+                return invoiceDate;
+            }
+        }
+    }
+
     private LocalDate askDate(String label, LocalDate defaultValue) {
         while (true) {
             String answer = console.readLine(label + " [" + format.date(defaultValue) + "]: ").trim();
@@ -177,7 +200,37 @@ public final class InteractiveDialog {
         }
     }
 
-    private BillingPeriod askPeriod(BillingPeriod defaultValue) {
+    /**
+     * Asks for the billing period (default: the month before the invoice date); an implausible period has to be
+     * confirmed, otherwise it is asked again.
+     */
+    private BillingPeriod askPeriod(LocalDate invoiceDate) {
+        while (true) {
+            BillingPeriod period = askMonth(BillingPeriod.previousMonthOf(invoiceDate));
+            Optional<String> warning = periodWarning(period, invoiceDate);
+            if (warning.isEmpty() || confirmWarning(warning.get())) {
+                return period;
+            }
+        }
+    }
+
+    /**
+     * A warning if the period ends after the invoice date (the service is not complete yet) or starts more than
+     * {@value #MAX_DAYS_SINCE_PERIOD_START} days before it (probably the wrong month).
+     */
+    private Optional<String> periodWarning(BillingPeriod period, LocalDate invoiceDate) {
+        if (period.to().isAfter(invoiceDate)) {
+            return Optional.of("The billing period " + format.month(period.from()) + " ends after the invoice date "
+                    + format.date(invoiceDate) + ", so the service is not complete yet.");
+        }
+        if (ChronoUnit.DAYS.between(period.from(), invoiceDate) > MAX_DAYS_SINCE_PERIOD_START) {
+            return Optional.of("The billing period " + format.month(period.from()) + " starts more than "
+                    + MAX_DAYS_SINCE_PERIOD_START + " days before the invoice date " + format.date(invoiceDate) + ".");
+        }
+        return Optional.empty();
+    }
+
+    private BillingPeriod askMonth(BillingPeriod defaultValue) {
         String defaultMonth = format.month(defaultValue.from());
         while (true) {
             String answer = console.readLine("Billing period [" + defaultMonth + "]: ").trim();
@@ -315,6 +368,12 @@ public final class InteractiveDialog {
         return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
+    /** Shows the warning and asks whether to continue; the default is no. */
+    private boolean confirmWarning(String warning) {
+        console.println("⚠ " + warning);
+        return askYesNo("Continue anyway?", false);
+    }
+
     private boolean askYesNo(String question, boolean defaultValue) {
         while (true) {
             String answer = console.readLine(question + (defaultValue ? " [Y/n]: " : " [y/N]: ")).trim().toLowerCase(Locale.ROOT);
@@ -367,25 +426,25 @@ public final class InteractiveDialog {
         return String.format(Locale.ROOT, "= %13s", format.money(value));
     }
 
-    private int generate(Invoice invoice, Timesheet timesheet) {
+    private Outcome generate(Invoice invoice, Timesheet timesheet) {
         try {
             String stored = service.generate(invoice, List.of(timesheet),
                     step -> console.println("✔ " + step.number() + " " + STEP_TEXTS.get(step)));
             console.println();
             console.println("Invoice created: " + stored);
-            return CREATED;
+            return Outcome.CREATED;
         } catch (InvoiceGenerationException e) {
             console.println("✘ Error in step " + e.getMessage());
             e.problems().forEach(problem -> console.println("  - " + problem));
             console.println(e.step() == Step.INCREMENT_NUMBER
                     ? "The invoice was stored, but the invoice counter was not incremented (see above)."
                     : "No invoice was stored; the invoice number is still free.");
-            return FAILED;
+            return Outcome.FAILED;
         }
     }
 
-    private int abort() {
+    private Outcome abort() {
         console.println("Aborted, no invoice was created.");
-        return ABORTED;
+        return Outcome.ABORTED;
     }
 }

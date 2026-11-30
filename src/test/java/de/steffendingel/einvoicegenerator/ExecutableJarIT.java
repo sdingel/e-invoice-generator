@@ -132,8 +132,9 @@ class ExecutableJarIT {
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
 
-        // References of the example customer: contract, order number (asked), buyer reference, supplier number
-        Result result = run(java(), "\n02.11.2026\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
+        // Invoice date other than today (confirmed); references of the example customer: contract, order number
+        // (asked), buyer reference, supplier number
+        Result result = run(java(), "\n02.11.2026\ny\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
 
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output())

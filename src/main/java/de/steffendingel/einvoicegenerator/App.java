@@ -40,6 +40,13 @@ public final class App {
 
     static final String DEFAULT_CONFIG_DIRECTORY = "rechnungen/config";
 
+    /** Exit code: invoice created, help or version shown. */
+    static final int EXIT_SUCCESS = 0;
+    /** Exit code: error (configuration, start, generation or a bug). */
+    static final int EXIT_ERROR = 1;
+    /** Exit code: aborted by the user. */
+    static final int EXIT_ABORTED = 2;
+
     private static final String USAGE = """
             Usage: e-invoice-generator [--config <directory>] [--help] [--version]
 
@@ -66,7 +73,7 @@ public final class App {
             exitCode = run(args, console, home, Path.of("").toAbsolutePath(), LocalDate.now(), System.err);
         } catch (IOException e) {
             System.err.println("Cannot open the terminal: " + e.getMessage());
-            exitCode = InteractiveDialog.FAILED;
+            exitCode = EXIT_ERROR;
         }
         System.exit(exitCode);
     }
@@ -75,7 +82,7 @@ public final class App {
      * Runs the application; separated from {@link #main} for tests. Unexpected exceptions (bugs) are
      * reported with their type, message and stack trace.
      *
-     * @return exit code: 0 invoice created, 1 error, 2 aborted by the user
+     * @return {@link #EXIT_SUCCESS}, {@link #EXIT_ERROR} or {@link #EXIT_ABORTED}
      */
     static int run(String[] args, Console console, Path home, Path workingDirectory, LocalDate today, PrintStream err) {
         try {
@@ -83,7 +90,7 @@ public final class App {
         } catch (RuntimeException e) {
             err.println("Unexpected error: " + e);
             e.printStackTrace(err);
-            return InteractiveDialog.FAILED;
+            return EXIT_ERROR;
         }
     }
 
@@ -95,15 +102,15 @@ public final class App {
         } catch (IllegalArgumentException e) {
             err.println(e.getMessage());
             err.print(USAGE);
-            return InteractiveDialog.FAILED;
+            return EXIT_ERROR;
         }
         if (options.command() == Command.HELP) {
             console.println(AppInfo.nameAndVersion() + "\n\n" + USAGE);
-            return InteractiveDialog.CREATED;
+            return EXIT_SUCCESS;
         }
         if (options.command() == Command.VERSION) {
             console.println(AppInfo.nameAndVersion() + "\n" + AppInfo.URL);
-            return InteractiveDialog.CREATED;
+            return EXIT_SUCCESS;
         }
         Path configDirectory = options.configDirectory();
 
@@ -121,13 +128,22 @@ public final class App {
             service = createService(settings);
         } catch (ConfigException e) {
             err.println("Configuration: " + e.getMessage());
-            return InteractiveDialog.FAILED;
+            return EXIT_ERROR;
         } catch (IOException | IllegalArgumentException e) {
             err.println("Cannot start: " + e.getMessage());
-            return InteractiveDialog.FAILED;
+            return EXIT_ERROR;
         }
-        return new InteractiveDialog(service, customers, console, today, workingDirectory, home,
-                settings.invoiceFormat(), settings.timesheetLabel()).run();
+        return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
+                settings.invoiceFormat(), settings.timesheetLabel()).run());
+    }
+
+    /** The exit code for how the dialog ended. */
+    static int exitCode(InteractiveDialog.Outcome outcome) {
+        return switch (outcome) {
+            case CREATED -> EXIT_SUCCESS;
+            case FAILED -> EXIT_ERROR;
+            case ABORTED -> EXIT_ABORTED;
+        };
     }
 
     /** Creates the implementations of all steps; fails early, e.g. on a missing font or counter file. */
