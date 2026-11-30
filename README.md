@@ -517,3 +517,8 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 - The tool recognizes earlier invoices by their file names: same customer and month → warning in the
   dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
   of the template, older files are no longer recognized.
+
+**Retention:** The stored PDF is the e-invoice; the embedded XML is part of it. Keep the file unchanged in
+its original form for the statutory retention period, e.g. do not edit it, re-save it from a PDF viewer or
+"print" it to a new PDF, as that can remove the XML. Retention is the user's responsibility. This is a
+technical note, not legal or tax advice.
