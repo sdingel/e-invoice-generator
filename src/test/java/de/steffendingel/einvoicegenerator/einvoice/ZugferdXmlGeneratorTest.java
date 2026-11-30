@@ -64,7 +64,7 @@ class ZugferdXmlGeneratorTest {
         @Test
         void takesThePaymentNoteFromTheInvoice() throws Exception {
             Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
-                    new PaymentNote("Payable by {dueDate}."), Settings.DEFAULT_VAT_RATE).calculate(TestData.request("37.5"), "302");
+                    new PaymentNote("Payable by {dueDate}."), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
 
@@ -150,7 +150,7 @@ class ZugferdXmlGeneratorTest {
         @Test
         void useTheConfiguredVatRate() throws Exception {
             Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
-                    new BigDecimal("7.5")).calculate(TestData.request("37.5"), "302");
+                    new BigDecimal("7.5"), Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
 
@@ -158,6 +158,31 @@ class ZugferdXmlGeneratorTest {
             assertThat(new BigDecimal(own.text("ApplicableTradeTax/RateApplicablePercent"))).isEqualByComparingTo("7.5");
             assertThat(own.text("SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount")).isEqualTo("267.19");
             assertThat(own.text("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")).isEqualTo("3829.69");
+        }
+
+        @Test
+        void areInEuroByDefault() throws Exception {
+            assertThat(xml.text("InvoiceCurrencyCode")).isEqualTo("EUR");
+            assertThat(xml.attribute("SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount", "currencyID"))
+                    .isEqualTo("EUR");
+        }
+
+        @Test
+        void areInTheConfiguredCurrency() throws Exception {
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+                    Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
+
+            byte[] generated = new ZugferdXmlGenerator().generateXml(invoice, List.of(TIMESHEET));
+            Xml own = new Xml(generated);
+
+            assertThat(own.text("InvoiceCurrencyCode")).isEqualTo("DKK");
+            assertThat(own.attribute("SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount", "currencyID"))
+                    .isEqualTo("DKK");
+            assertThat(own.count("TaxCurrencyCode")).isZero(); // no separate VAT accounting currency (BT-6)
+            assertThat(own.text("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")).isEqualTo("4239.38");
+            ValidationResult result = new MustangValidator().validate(generated);
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.valid()).isTrue();
         }
 
         @Test

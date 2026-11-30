@@ -138,7 +138,7 @@ public final class App {
         return new InvoiceService(
                 numbers,
                 new InvoiceCalculator(settings.seller(), settings.invoiceFormat(), settings.paymentNote(),
-                        settings.vatRate()),
+                        settings.vatRate(), settings.currency()),
                 new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.invoiceFormat()),
                 new OpenHtmlToPdfConverter(templateDirectory),
                 new PdfBoxTextVerifier(),

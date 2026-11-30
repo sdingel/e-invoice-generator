@@ -84,6 +84,7 @@ class ConfigLoaderTest {
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.currency()).isEqualTo("EUR");
             assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -155,6 +156,7 @@ class ConfigLoaderTest {
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.currency()).isEqualTo("EUR");
             assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
         }
 
@@ -272,6 +274,53 @@ class ConfigLoaderTest {
         })
         void rejectsAnInvalidVatRate(String value, String message) throws IOException {
             Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: " + message);
+        }
+
+        @Test
+        void usesEuroWhenTheCurrencyIsMissingOrEmpty() throws Exception {
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
+            Path empty = write("empty.yaml", SELLER + "outputDir: out\ncurrency:\n");
+            Path blank = write("blank.yaml", SELLER + "outputDir: out\ncurrency: \" \"\n");
+
+            assertThat(loader().loadSettings(missing).currency()).isEqualTo(Settings.DEFAULT_CURRENCY).isEqualTo("EUR");
+            assertThat(loader().loadSettings(empty).currency()).isEqualTo("EUR");
+            assertThat(loader().loadSettings(blank).currency()).isEqualTo("EUR");
+        }
+
+        @ParameterizedTest(name = "currency: {0}")
+        @CsvSource({
+                "EUR,     EUR",
+                "DKK,     DKK",
+                "CHF,     CHF",
+                "USD,     USD",
+                "'\"SEK\"', SEK",   // quoted: also accepted
+        })
+        void readsTheCurrency(String value, String expected) throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncurrency: " + value + "\n");
+
+            assertThat(loader().loadSettings(file).currency()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest(name = "currency: {0}")
+        @CsvSource(delimiter = '|', value = {
+                "dkk  | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": dkk",
+                "Dkk  | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": Dkk",
+                "EURO | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": EURO",
+                "€    | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": €",
+                "ABC  | currency is not a known ISO 4217 code: ABC",
+                "JPY  | currency must have exactly two decimals (minor units), but it has none: JPY",
+                "ISK  | currency must have exactly two decimals (minor units), but it has none: ISK",
+                "KWD  | currency must have exactly two decimals (minor units), but it has 3: KWD",
+                "XAU  | currency must have exactly two decimals (minor units), but none are defined for it"
+                        + " (not a real currency): XAU",
+                "XXX  | currency must have exactly two decimals (minor units), but none are defined for it"
+                        + " (not a real currency): XXX",
+        })
+        void rejectsAnInvalidCurrency(String value, String message) throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncurrency: " + value + "\n");
             assertThatThrownBy(() -> loader().loadSettings(file))
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("settings.yaml: " + message);

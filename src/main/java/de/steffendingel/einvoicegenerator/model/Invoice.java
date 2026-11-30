@@ -17,10 +17,13 @@ import java.util.Objects;
  * @param paymentNote the formatted payment note, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; the template and
  *                    the XML (BT-20) both read it from here
  * @param vatRate     VAT rate in percent, e.g. 19
+ * @param currency    ISO 4217 code of the currency of all amounts, e.g. "EUR"; the template
+ *                    ({@code invoice.currency}) and the XML (BT-5) both read it from here
  */
 public record Invoice(String number, LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
                       Seller seller, Customer customer, References references, String paymentNote, BigDecimal hours, BigDecimal hourlyRate,
-                      BigDecimal netAmount, BigDecimal vatRate, BigDecimal vatAmount, BigDecimal grossAmount) {
+                      BigDecimal netAmount, BigDecimal vatRate, BigDecimal vatAmount, BigDecimal grossAmount,
+                      String currency) {
 
     public Invoice {
         requireText(number, "number");
@@ -40,6 +43,7 @@ public record Invoice(String number, LocalDate invoiceDate, LocalDate dueDate, B
         requireNotNegative(vatRate, "vatRate");
         requireNotNegative(vatAmount, "vatAmount");
         requireNotNegative(grossAmount, "grossAmount");
+        requireText(currency, "currency");
         if (netAmount.add(vatAmount).compareTo(grossAmount) != 0) {
             throw new IllegalArgumentException("grossAmount must equal netAmount + vatAmount");
         }

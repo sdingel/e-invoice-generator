@@ -3,7 +3,10 @@ package de.steffendingel.einvoicegenerator.html;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -279,6 +282,18 @@ class FreemarkerHtmlRendererTest {
             String html = new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS);
 
             assertThat(html).isEqualTo("<p>302 Beispiel GmbH 4.239,38 € -</p>");
+        }
+
+        @Test
+        void providesTheCurrency() throws IOException {
+            Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>Alle Beträge in ${invoice.currency}</p>");
+            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+                    Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
+
+            assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))
+                    .isEqualTo("<p>Alle Beträge in EUR</p>");
+            assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(inDkk, ATTACHMENTS))
+                    .isEqualTo("<p>Alle Beträge in DKK</p>");
         }
 
         @Test
