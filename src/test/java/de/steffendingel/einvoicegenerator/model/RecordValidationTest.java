@@ -227,6 +227,72 @@ class RecordValidationTest {
     }
 
     @Nested
+    class StoredInvoiceTest {
+
+        @Test
+        void acceptsTheExampleInvoice() {
+            StoredInvoice invoice = TestData.storedInvoice();
+
+            assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
+            assertThat(invoice.precedingInvoice()).isNull();
+        }
+
+        @Test
+        void requiresTheCalculationRulesOfTheTool() {
+            // 37.5 × 95.00 = 3562.50; 3562.50 × 19 % = 676.875 → 676.88 (half up)
+            assertThat(stored("37.5", "95.00", "3562.50", "676.88", "4239.38").netAmount()).isEqualByComparingTo("3562.50");
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> stored("37.5", "95.00", "3562.49", "676.87", "4239.36"))
+                    .withMessage("netAmount must be hours × hourlyRate = 3562.50, but is 3562.49");
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> stored("37.5", "95.00", "3562.50", "676.87", "4239.37"))
+                    .withMessage("vatAmount must be netAmount × vatRate / 100 = 676.88, but is 676.87");
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> stored("37.5", "95.00", "3562.50", "676.88", "4239.39"))
+                    .withMessage("grossAmount must be netAmount + vatAmount = 4239.38, but is 4239.39");
+        }
+
+        @Test
+        void roundsHalfUpLikeTheCalculator() {
+            // 0.25 × 10.10 = 2.525 → 2.53
+            assertThat(stored("0.25", "10.10", "2.53", "0.48", "3.01").netAmount()).isEqualByComparingTo("2.53");
+            assertThatIllegalArgumentException().isThrownBy(() -> stored("0.25", "10.10", "2.52", "0.48", "3.00"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"3562.5", "3562.500"})
+        void requiresAmountsWithExactlyTwoDecimals(String net) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> stored("37.5", "95.00", net, "676.88", "4239.38"))
+                    .withMessage("netAmount must have exactly two decimals: " + net);
+        }
+
+        @Test
+        void defaultsToNoReferences() {
+            StoredInvoice i = TestData.storedInvoice();
+            StoredInvoice withoutReferences = new StoredInvoice(i.typeCode(), i.number(), i.invoiceDate(), i.period(),
+                    i.hours(), i.hourlyRate(), i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(),
+                    null, i.buyerName(), i.buyerAddress(), new PrecedingInvoice("301", LocalDate.of(2026, 10, 1)));
+
+            assertThat(withoutReferences.references()).isEqualTo(References.NONE);
+            assertThat(withoutReferences.precedingInvoice().number()).isEqualTo("301");
+        }
+
+        @Test
+        void aPrecedingInvoiceHasNumberAndDate() {
+            assertThatIllegalArgumentException().isThrownBy(() -> new PrecedingInvoice(" ", LocalDate.of(2026, 10, 1)));
+            assertThatNullPointerException().isThrownBy(() -> new PrecedingInvoice("301", null));
+        }
+
+        private StoredInvoice stored(String hours, String hourlyRate, String net, String vat, String gross) {
+            StoredInvoice i = TestData.storedInvoice();
+            return new StoredInvoice(i.typeCode(), i.number(), i.invoiceDate(), i.period(), new BigDecimal(hours),
+                    new BigDecimal(hourlyRate), new BigDecimal("19"), i.currency(), new BigDecimal(net),
+                    new BigDecimal(vat), new BigDecimal(gross), i.references(), i.buyerName(), i.buyerAddress(), null);
+        }
+    }
+
+    @Nested
     class TimesheetTest {
 
         @Test

@@ -9,6 +9,7 @@ import de.steffendingel.einvoicegenerator.config.ConfigLoader;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
+import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
@@ -166,7 +167,8 @@ public final class App {
                 new ZugferdXmlGenerator(),
                 new ZugferdXmlEmbedder(),
                 new MustangValidator(),
-                new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate()));
+                new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate()),
+                new ZugferdInvoiceReader());
     }
 
     /** Parses the command line; {@code --help} and {@code --version} end the parsing. */
