@@ -51,6 +51,8 @@ class InteractiveDialogTest {
     Path homeDir;
 
     private final List<Invoice> generated = new ArrayList<>();
+    private final List<Invoice> dryRuns = new ArrayList<>();
+    private boolean dryRun;
     private final List<Timesheet> attachedTimesheets = new ArrayList<>();
     private long nextNumber = 304;
     private Optional<String> existing = Optional.empty();
@@ -87,6 +89,12 @@ class InteractiveDialogTest {
                 generated.add(invoice);
                 return "/invoices/Rechnung " + invoice.number() + ".pdf";
             }
+
+            @Override
+            public String storeDryRun(Invoice invoice, byte[] eInvoice) {
+                dryRuns.add(invoice);
+                return "/invoices/Rechnung " + invoice.number() + "-dry-run.pdf";
+            }
         };
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
                 Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
@@ -115,7 +123,7 @@ class InteractiveDialogTest {
         Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), null, null,
                 new BigDecimal("110"), 14, "Softwareentwicklung", null, null);
         return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
-                TODAY, workDir, homeDir, format, timesheetLabel).run();
+                TODAY, workDir, homeDir, format, timesheetLabel, dryRun).run();
     }
 
     @Test
@@ -160,8 +168,58 @@ class InteractiveDialogTest {
                 .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.")
                 .contains("✔ ⑥ PDF/A-3b checked")
                 .contains("✔ ⑪ Invoice number incremented")
-                .contains("Invoice created: /invoices/Rechnung 304.pdf");
+                .contains("Invoice created: /invoices/Rechnung 304.pdf")
+                .doesNotContainIgnoringCase("dry run");
         assertThat(console.allAnswersUsed()).isTrue();
+    }
+
+    @Nested
+    class DryRun {
+
+        @BeforeEach
+        void enableDryRun() {
+            dryRun = true;
+        }
+
+        @Test
+        void createsADryRunWithoutUsingUpTheNumber() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(generated).isEmpty();
+            assertThat(dryRuns).singleElement().extracting(Invoice::number).isEqualTo("304");
+            assertThat(nextNumber).isEqualTo(304);
+            assertThat(console.transcript())
+                    .startsWith("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
+                            + " changed.")
+                    .contains("Invoice no. 304 to Beispiel GmbH")
+                    .contains("Create the invoice (dry run)? [Y/n]: ")
+                    .contains("✔ ⑩ Invoice stored")
+                    .contains("– ⑪ Invoice number not incremented (dry run)")
+                    .doesNotContain("✔ ⑪")
+                    .contains("Dry run created: /invoices/Rechnung 304-dry-run.pdf")
+                    .contains("The invoice counter was not changed; the next invoice gets number 304 again.")
+                    .doesNotContain("Invoice created");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void doesNotWarnAboutAnExistingInvoice() {
+            existing = Optional.of("/invoices/old.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("There is already an invoice");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void storesNothingIfACheckFails() {
+            eInvoiceResult = ValidationResult.invalid("invalid e-invoice", List.of("BR-CO-15"));
+
+            assertThat(run(new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", ""))).isEqualTo(Outcome.FAILED);
+            assertThat(dryRuns).isEmpty();
+        }
     }
 
     @Test

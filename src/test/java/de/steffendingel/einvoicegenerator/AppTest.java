@@ -53,16 +53,29 @@ class AppTest {
         return errors.toString(StandardCharsets.UTF_8);
     }
 
-    @Test
-    void createsAValidEInvoiceFromTheExampleConfiguration() throws Exception {
+    private void createTimesheet() throws IOException {
         OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
         Files.write(workDir.resolve("nachweis.pdf"), converter.convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
-        // Invoice date other than today (confirmed); references of the example customer: contract, order number
-        // (asked), buyer reference, supplier number
-        ScriptedConsole console = new ScriptedConsole("", "02.11.2026", "y", "", "37,5", "nachweis.pdf",
-                "", "4500012345", "", "", "");
+    }
+
+    /**
+     * Invoice date other than today (confirmed); references of the example customer: contract, order number
+     * (asked), buyer reference, supplier number.
+     */
+    private static ScriptedConsole answers() {
+        return new ScriptedConsole("", "02.11.2026", "y", "", "37,5", "nachweis.pdf", "", "4500012345", "", "", "");
+    }
+
+    private String counter() throws IOException {
+        return Files.readString(configDir.resolve("invoice-counter")).trim();
+    }
+
+    @Test
+    void createsAValidEInvoiceFromTheExampleConfiguration() throws Exception {
+        createTimesheet();
+        ScriptedConsole console = answers();
 
         int exitCode = run(console);
 
@@ -70,11 +83,35 @@ class AppTest {
         Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
         assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
-        assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("303");
+        assertThat(counter()).isEqualTo("303");
         assertThat(console.transcript())
                 .contains("Order number: 4500012345")
                 .contains("Order number             4500012345")
                 .contains("Invoice created: " + invoice);
+    }
+
+    @Test
+    void dryRunCreatesTheNextInvoiceWithoutChangingTheCounter() throws Exception {
+        createTimesheet();
+        ScriptedConsole dryRunConsole = answers();
+
+        int exitCode = run(dryRunConsole, "--dry-run");
+
+        assertThat(exitCode).as(dryRunConsole.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
+        Path dryRun = home.resolve(
+                "rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf");
+        assertThat(new MustangValidator().validate(Files.readAllBytes(dryRun)).valid()).isTrue();
+        assertThat(counter()).isEqualTo("302");
+        assertThat(dryRunConsole.transcript()).contains("Dry run created: " + dryRun);
+
+        // The real invoice afterwards gets the same number and is not blocked by the dry run
+        ScriptedConsole console = answers();
+        assertThat(run(console)).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
+        assertThat(console.allAnswersUsed()).isTrue();
+        assertThat(home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf"))
+                .exists();
+        assertThat(dryRun).exists();
+        assertThat(counter()).isEqualTo("303");
     }
 
     @Nested
@@ -202,11 +239,15 @@ class AppTest {
         Path homeDir = Path.of("/home/test").toAbsolutePath();
 
         assertThat(App.parse(new String[0], homeDir))
-                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("rechnungen/config")));
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("rechnungen/config"), false));
         assertThat(App.parse(new String[] {"--config", "~/cfg"}, homeDir))
-                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg")));
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg"), false));
         assertThat(App.parse(new String[] {"--config", "~\\cfg"}, homeDir))
-                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg")));
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg"), false));
+        assertThat(App.parse(new String[] {"--dry-run", "--config", "~/cfg"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg"), true));
+        assertThat(App.parse(new String[] {"--config", "~/cfg", "--dry-run"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg"), true));
         assertThat(App.parse(new String[] {"-h"}, homeDir).command()).isEqualTo(App.Command.HELP);
         assertThat(App.parse(new String[] {"--version"}, homeDir).command()).isEqualTo(App.Command.VERSION);
         assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"--config"}, homeDir));

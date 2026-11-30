@@ -33,14 +33,14 @@ import java.util.logging.Logger;
 /**
  * Entry point: reads the configuration, creates the implementations of the steps and starts the dialog.
  *
- * <p>Usage: {@code e-invoice-generator [--config <directory>] [--help] [--version]}; the default
- * configuration directory is {@code ~/rechnungen/config}.
+ * <p>Usage: {@code e-invoice-generator [--config <directory>] [--dry-run] [--help] [--version]}; the
+ * default configuration directory is {@code ~/rechnungen/config}.
  */
 public final class App {
 
     static final String DEFAULT_CONFIG_DIRECTORY = "rechnungen/config";
 
-    /** Exit code: invoice created, help or version shown. */
+    /** Exit code: invoice (or dry run) created, help or version shown. */
     static final int EXIT_SUCCESS = 0;
     /** Exit code: error (configuration, start, generation or a bug). */
     static final int EXIT_ERROR = 1;
@@ -48,10 +48,12 @@ public final class App {
     static final int EXIT_ABORTED = 2;
 
     private static final String USAGE = """
-            Usage: e-invoice-generator [--config <directory>] [--help] [--version]
+            Usage: e-invoice-generator [--config <directory>] [--dry-run] [--help] [--version]
 
               --config <directory>  configuration directory with settings.yaml, customers.yaml and
                                     invoice-counter (default: ~/rechnungen/config)
+              --dry-run             create the next invoice for testing (e.g. a template): stored with
+                                    the suffix -dry-run, the invoice counter is not changed
               --help                show this help
               --version             show the version
             """;
@@ -60,7 +62,7 @@ public final class App {
     enum Command { RUN, HELP, VERSION }
 
     /** Parsed command line. */
-    record Options(Command command, Path configDirectory) {}
+    record Options(Command command, Path configDirectory, boolean dryRun) {}
 
     private App() {
     }
@@ -134,7 +136,7 @@ public final class App {
             return EXIT_ERROR;
         }
         return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
-                settings.invoiceFormat(), settings.timesheetLabel()).run());
+                settings.invoiceFormat(), settings.timesheetLabel(), options.dryRun()).run());
     }
 
     /** The exit code for how the dialog ended. */
@@ -170,13 +172,14 @@ public final class App {
     /** Parses the command line; {@code --help} and {@code --version} end the parsing. */
     static Options parse(String[] args, Path home) {
         Path directory = home.resolve(DEFAULT_CONFIG_DIRECTORY);
+        boolean dryRun = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--help", "-h" -> {
-                    return new Options(Command.HELP, null);
+                    return new Options(Command.HELP, null, false);
                 }
                 case "--version" -> {
-                    return new Options(Command.VERSION, null);
+                    return new Options(Command.VERSION, null, false);
                 }
                 case "--config" -> {
                     if (i + 1 >= args.length) {
@@ -185,10 +188,11 @@ public final class App {
                     // "~" is expanded here because not every shell does it (e.g. cmd.exe)
                     directory = HomePaths.resolve(args[++i], home, Path.of(""));
                 }
+                case "--dry-run" -> dryRun = true;
                 default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
             }
         }
-        return new Options(Command.RUN, directory.toAbsolutePath().normalize());
+        return new Options(Command.RUN, directory.toAbsolutePath().normalize(), dryRun);
     }
 
     /**
