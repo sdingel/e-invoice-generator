@@ -23,6 +23,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,6 +50,11 @@ public final class InteractiveDialog {
     /** Example values for the input hints, shown in the configured formats. */
     private static final LocalDate EXAMPLE_DATE = LocalDate.of(2026, 11, 9);
     private static final LocalDate EXAMPLE_MONTH = LocalDate.of(2026, 10, 1);
+    /**
+     * A billing period that starts more than this many days before the invoice date is probably the wrong month:
+     * invoices are normally created at the start of the following month.
+     */
+    private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
 
@@ -118,8 +124,8 @@ public final class InteractiveDialog {
 
     private int dialog() throws IOException {
         Customer customer = askCustomer();
-        LocalDate invoiceDate = askDate("Invoice date", today);
-        BillingPeriod period = askPeriod(BillingPeriod.previousMonthOf(invoiceDate));
+        LocalDate invoiceDate = askInvoiceDate();
+        BillingPeriod period = askPeriod(invoiceDate);
 
         Optional<String> existing = service.findExisting(customer, period);
         if (existing.isPresent()) {
@@ -163,6 +169,18 @@ public final class InteractiveDialog {
         }
     }
 
+    /** Asks for the invoice date; a date other than today has to be confirmed, otherwise it is asked again. */
+    private LocalDate askInvoiceDate() {
+        while (true) {
+            LocalDate invoiceDate = askDate("Invoice date", today);
+            if (invoiceDate.equals(today)
+                    || confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
+                    + format.date(today) + ").")) {
+                return invoiceDate;
+            }
+        }
+    }
+
     private LocalDate askDate(String label, LocalDate defaultValue) {
         while (true) {
             String answer = console.readLine(label + " [" + format.date(defaultValue) + "]: ").trim();
@@ -177,7 +195,37 @@ public final class InteractiveDialog {
         }
     }
 
-    private BillingPeriod askPeriod(BillingPeriod defaultValue) {
+    /**
+     * Asks for the billing period (default: the month before the invoice date); an implausible period has to be
+     * confirmed, otherwise it is asked again.
+     */
+    private BillingPeriod askPeriod(LocalDate invoiceDate) {
+        while (true) {
+            BillingPeriod period = askMonth(BillingPeriod.previousMonthOf(invoiceDate));
+            Optional<String> warning = periodWarning(period, invoiceDate);
+            if (warning.isEmpty() || confirmWarning(warning.get())) {
+                return period;
+            }
+        }
+    }
+
+    /**
+     * A warning if the period ends after the invoice date (the service is not complete yet) or starts more than
+     * {@value #MAX_DAYS_SINCE_PERIOD_START} days before it (probably the wrong month).
+     */
+    private Optional<String> periodWarning(BillingPeriod period, LocalDate invoiceDate) {
+        if (period.to().isAfter(invoiceDate)) {
+            return Optional.of("The billing period " + format.month(period.from()) + " ends after the invoice date "
+                    + format.date(invoiceDate) + ", so the service is not complete yet.");
+        }
+        if (ChronoUnit.DAYS.between(period.from(), invoiceDate) > MAX_DAYS_SINCE_PERIOD_START) {
+            return Optional.of("The billing period " + format.month(period.from()) + " starts more than "
+                    + MAX_DAYS_SINCE_PERIOD_START + " days before the invoice date " + format.date(invoiceDate) + ".");
+        }
+        return Optional.empty();
+    }
+
+    private BillingPeriod askMonth(BillingPeriod defaultValue) {
         String defaultMonth = format.month(defaultValue.from());
         while (true) {
             String answer = console.readLine("Billing period [" + defaultMonth + "]: ").trim();
@@ -313,6 +361,12 @@ public final class InteractiveDialog {
             return Objects.requireNonNullElse(fileSystemException.getReason(), e.getClass().getSimpleName());
         }
         return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
+    }
+
+    /** Shows the warning and asks whether to continue; the default is no. */
+    private boolean confirmWarning(String warning) {
+        console.println("⚠ " + warning);
+        return askYesNo("Continue anyway?", false);
     }
 
     private boolean askYesNo(String question, boolean defaultValue) {

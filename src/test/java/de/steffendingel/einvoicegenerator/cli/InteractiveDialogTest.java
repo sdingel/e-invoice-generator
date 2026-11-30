@@ -120,7 +120,7 @@ class InteractiveDialogTest {
     @Test
     void labelsTheTimesheetAsConfigured() {
         timesheetLabel = new TimesheetLabel("Stundenzettel {period}");
-        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "37,5", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "37,5", "nachweis.pdf", "");
 
         int exitCode = run(console);
 
@@ -166,7 +166,7 @@ class InteractiveDialogTest {
     @Test
     void readsAndShowsEverythingInTheConfiguredFormats() {
         format = new InvoiceFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
-        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "2026-11", "37,5", "37.25", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "y", "2026-11", "y", "37,5", "37.25", "nachweis.pdf", "");
 
         assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
         assertThat(generated).singleElement().satisfies(invoice -> {
@@ -199,7 +199,7 @@ class InteractiveDialogTest {
 
     @Test
     void acceptsOwnValues() {
-        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "11/2026", "12,25", "nachweis.pdf", "y");
+        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "y", "11/2026", "y", "12,25", "nachweis.pdf", "y");
 
         assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
         assertThat(generated).singleElement().satisfies(invoice -> {
@@ -217,7 +217,7 @@ class InteractiveDialogTest {
     void asksAgainAfterInvalidInput() {
         ScriptedConsole console = new ScriptedConsole(
                 "7", "2",                      // no customer 7
-                "31.02.2026", "1.12.2026",     // no 31 February
+                "31.02.2026", "1.12.2026", "y", // no 31 February; not today
                 "13/2026", "",                 // no month 13
                 "abc", "0", "8",               // hours must be a positive number
                 "fehlt.pdf", "nachweis.pdf",   // file does not exist
@@ -301,6 +301,74 @@ class InteractiveDialogTest {
 
     @Nested
     class Warnings {
+
+        @Test
+        void invoiceDateOtherThanTodayIsAskedAgainWhenDeclined() {
+            ScriptedConsole console = new ScriptedConsole("", "14.11.2026", "", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript())
+                    .contains("Invoice date [13.11.2026]: 14.11.2026\n"
+                            + "⚠ The invoice date 14.11.2026 is not today (13.11.2026).\n"
+                            + "Continue anyway? [y/N]: \n"
+                            + "Invoice date [13.11.2026]: \n"
+                            + "Billing period [10/2026]: ");
+            assertThat(generated).singleElement().extracting(Invoice::invoiceDate).isEqualTo(TODAY);
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void invoiceDateOtherThanTodayCanBeConfirmed() {
+            ScriptedConsole console = new ScriptedConsole("", "12.11.2026", "y", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(generated).singleElement().extracting(Invoice::invoiceDate).isEqualTo(LocalDate.of(2026, 11, 12));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void periodEndingAfterTheInvoiceDateIsAskedAgainWhenDeclined() {
+            ScriptedConsole console = new ScriptedConsole("", "", "11/2026", "n", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: 11/2026\n"
+                            + "⚠ The billing period 11/2026 ends after the invoice date 13.11.2026, "
+                            + "so the service is not complete yet.\n"
+                            + "Continue anyway? [y/N]: n\n"
+                            + "Billing period [10/2026]: \n"
+                            + "Hours: ");
+            assertThat(generated).singleElement().extracting(Invoice::period)
+                    .isEqualTo(BillingPeriod.previousMonthOf(TODAY));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void periodStartingLongBeforeTheInvoiceDateCanBeConfirmed() {
+            ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript()).contains(
+                    "⚠ The billing period 09/2026 starts more than 50 days before the invoice date 13.11.2026.");
+            assertThat(generated).singleElement().extracting(invoice -> invoice.period().from())
+                    .isEqualTo(LocalDate.of(2026, 9, 1));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        /** October 2026 with a confirmed invoice date: starts 50 days before 20 November, ends on 31 October. */
+        @ParameterizedTest(name = "invoice date {0}: warning {1}")
+        @CsvSource({"31.10.2026, false", "20.11.2026, false", "30.10.2026, true", "21.11.2026, true"})
+        void periodWarningLimits(String invoiceDate, boolean warning) {
+            ScriptedConsole console = warning
+                    ? new ScriptedConsole("", invoiceDate, "y", "10/2026", "y", "1", "nachweis.pdf", "")
+                    : new ScriptedConsole("", invoiceDate, "y", "10/2026", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(InteractiveDialog.CREATED);
+            assertThat(console.transcript().contains("⚠ The billing period")).isEqualTo(warning);
+            assertThat(generated).singleElement().extracting(invoice -> invoice.period().from())
+                    .isEqualTo(LocalDate.of(2026, 10, 1));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
 
         @Test
         void existingInvoiceForTheMonthAbortsByDefault() {

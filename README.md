@@ -205,6 +205,10 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
   changed) and is checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with
   `~/` or `~\` (home directory); a missing, empty or unreadable file is reported and asked for again.
+- An implausible invoice date or billing period is warned about with the question whether to continue
+  (default: no, which asks for the value again): an invoice date other than today, a billing period that
+  ends after the invoice date (the service is not complete yet) and a billing period that starts more than
+  50 days before the invoice date (probably the wrong month).
 - If there is already an invoice for the same customer and month, the dialog warns and asks whether to
   continue (default: no).
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
