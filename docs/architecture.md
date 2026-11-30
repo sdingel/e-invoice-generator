@@ -232,6 +232,13 @@ from Mustang, which `requireUpperBoundDeps` allows.
   the XML with and without phone is valid without warnings.
 - **Totals:** Mustang calculates the totals itself; ⑦ compares them with the `Invoice`, so PDF and XML
   cannot disagree.
+- **Expected XML:** `ExpectedXmlTest` compares the XML of the example invoice without references (with a
+  timesheet of fixed example bytes) as text with `src/test/resources/einvoice/expected-invoice.xml`, so
+  that a change by our code or by a Mustang update shows up as a concrete diff. The XML contains no
+  timestamps, only the dates of the invoice; timestamps exist only in the PDF metadata, which the test does
+  not compare. A real timesheet PDF would change the Base64 content on every run, hence the fixed bytes.
+  Line endings are compared as LF (`.gitattributes` keeps the file at LF). `-DupdateExpectedXml=true`
+  rewrites the file instead of failing.
 - **Validation:** warnings count as errors; notices (e.g. XRechnung rules such as buyer reference or
   electronic address) are ignored, they do not apply to ZUGFeRD EN 16931.
 - **Metadata:** producer and creator name the tool and version, the creator and the XMP creator tool also
@@ -294,6 +301,8 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - `ZugferdXmlEmbedder` overrides the protected `writeDocumentInformation()` and uses the protected fields
   `doc` and `creatorTool` (see Metadata under Mustang). Changes there show up as compile errors or in
   `EInvoiceChainTest`; check whether the unreplaced placeholder in the producer is still there.
+- A change of the XML output fails `ExpectedXmlTest`; review the difference and rewrite the expected file
+  (see Expected XML under Mustang).
 
 ## Storage and numbering
 
