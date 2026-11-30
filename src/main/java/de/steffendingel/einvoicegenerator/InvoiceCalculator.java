@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator;
 
+import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -14,30 +15,33 @@ import java.util.Objects;
 /**
  * Step ①: calculates an invoice from the request and the invoice number.
  *
- * <p>There is exactly one line item (hours × hourly rate) and always 19 % VAT (standard rate, category S).
- * Monetary amounts are rounded commercially (half up) to two decimal places. The payment note is formatted
+ * <p>There is exactly one line item (hours × hourly rate) and one VAT rate for all invoices (standard rate,
+ * category S), configured as {@code vatRate} in {@code settings.yaml} (default 19 %, see
+ * {@link Settings#vatRate()}). Monetary amounts are rounded commercially (half up) to two decimal places. The payment note is formatted
  * here, so that the template and the XML use the same text.
  */
 public final class InvoiceCalculator {
-
-    /** Standard German VAT rate in percent. */
-    public static final BigDecimal VAT_RATE = new BigDecimal("19");
 
     private static final int AMOUNT_SCALE = 2;
 
     private final Seller seller;
     private final InvoiceFormat format;
     private final PaymentNote paymentNote;
+    private final BigDecimal vatRate;
 
-    /** With the default formats and payment note. */
+    /** With the default formats, payment note and VAT rate. */
     public InvoiceCalculator(Seller seller) {
-        this(seller, InvoiceFormat.defaults(), new PaymentNote(null));
+        this(seller, InvoiceFormat.defaults(), new PaymentNote(null), Settings.DEFAULT_VAT_RATE);
     }
 
-    public InvoiceCalculator(Seller seller, InvoiceFormat format, PaymentNote paymentNote) {
+    /**
+     * @param vatRate VAT rate in percent, e.g. 19 (validated by {@link Settings})
+     */
+    public InvoiceCalculator(Seller seller, InvoiceFormat format, PaymentNote paymentNote, BigDecimal vatRate) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
+        this.vatRate = Objects.requireNonNull(vatRate, "vatRate must not be null");
     }
 
     public Invoice calculate(InvoiceRequest request, String number) {
@@ -45,14 +49,14 @@ public final class InvoiceCalculator {
         BigDecimal hourlyRate = request.customer().hourlyRate();
 
         BigDecimal net = round(request.hours().multiply(hourlyRate));
-        BigDecimal vat = round(net.multiply(VAT_RATE).movePointLeft(2));
+        BigDecimal vat = round(net.multiply(vatRate).movePointLeft(2));
         BigDecimal gross = net.add(vat);
         int paymentTermDays = request.customer().paymentTermDays();
         LocalDate dueDate = request.invoiceDate().plusDays(paymentTermDays);
 
         return new Invoice(number, request.invoiceDate(), dueDate, request.period(), seller, request.customer(),
                 request.references(), paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format),
-                request.hours(), hourlyRate, net, VAT_RATE, vat, gross);
+                request.hours(), hourlyRate, net, vatRate, vat, gross);
     }
 
     private static BigDecimal round(BigDecimal amount) {

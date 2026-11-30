@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.einvoice;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
@@ -15,6 +16,7 @@ import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.model.ValidationResult;
 
 import java.util.Base64;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -62,7 +64,7 @@ class ZugferdXmlGeneratorTest {
         @Test
         void takesThePaymentNoteFromTheInvoice() throws Exception {
             Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
-                    new PaymentNote("Payable by {dueDate}.")).calculate(TestData.request("37.5"), "302");
+                    new PaymentNote("Payable by {dueDate}."), Settings.DEFAULT_VAT_RATE).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
 
@@ -143,6 +145,19 @@ class ZugferdXmlGeneratorTest {
         void useStandardVatRate() throws Exception {
             assertThat(xml.text("ApplicableTradeTax/CategoryCode")).isEqualTo("S");
             assertThat(xml.text("ApplicableTradeTax/RateApplicablePercent")).startsWith("19");
+        }
+
+        @Test
+        void useTheConfiguredVatRate() throws Exception {
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+                    new BigDecimal("7.5")).calculate(TestData.request("37.5"), "302");
+
+            Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
+
+            assertThat(own.text("ApplicableTradeTax/CategoryCode")).isEqualTo("S");
+            assertThat(new BigDecimal(own.text("ApplicableTradeTax/RateApplicablePercent"))).isEqualByComparingTo("7.5");
+            assertThat(own.text("SpecifiedTradeSettlementHeaderMonetarySummation/TaxTotalAmount")).isEqualTo("267.19");
+            assertThat(own.text("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")).isEqualTo("3829.69");
         }
 
         @Test
