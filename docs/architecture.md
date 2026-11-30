@@ -239,6 +239,16 @@ from Mustang, which `requireUpperBoundDeps` allows.
   the XML with and without phone is valid without warnings.
 - **Totals:** Mustang calculates the totals itself; ⑦ compares them with the `Invoice`, so PDF and XML
   cannot disagree.
+- **Expected XML:** two tests compare the XML as text with files in `src/test/resources/expected-xml/`,
+  so that a change by our code or by a Mustang update shows up as a concrete diff:
+  `invoice-without-references.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦, timesheet of fixed example bytes)
+  and `einvoice-chain.xml` (`EInvoiceChainTest`, XML extracted from the finished e-invoice, all references).
+  The complete files are compared as one string, with line endings normalized to LF on both sides, so
+  the result does not depend on how Git checks them out; IDEs show the difference as a diff. Every run writes the actual XML to `target/actual-xml/`; an intended change is accepted by
+  copying it over the expected file. The XML contains no timestamps, only the dates of the invoice;
+  timestamps exist only in the PDF metadata, which is not compared. A timesheet PDF, however, contains its
+  creation date and a random document ID and is embedded as Base64, so the chain test uses a checked-in
+  example timesheet (`src/test/resources/timesheet/`) instead of creating one.
 - **Validation:** warnings count as errors; notices (e.g. XRechnung rules such as buyer reference or
   electronic address) are ignored, they do not apply to ZUGFeRD EN 16931.
 - **Metadata:** producer and creator name the tool and version, the creator and the XMP creator tool also
@@ -301,6 +311,8 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - `ZugferdXmlEmbedder` overrides the protected `writeDocumentInformation()` and uses the protected fields
   `doc` and `creatorTool` (see Metadata under Mustang). Changes there show up as compile errors or in
   `EInvoiceChainTest`; check whether the unreplaced placeholder in the producer is still there.
+- A change of the XML output fails the expected XML tests; review the difference and accept it if it is
+  intended (see Expected XML under Mustang).
 
 ## Storage and numbering
 

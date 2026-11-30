@@ -233,6 +233,11 @@ mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.App
 
 Tests named `*IT` run against the finished JAR after packaging (`mvn verify`, not `mvn test`).
 
+Two tests compare the generated XML with checked-in files in `src/test/resources/expected-xml/`, so every
+change to the XML shows up as a diff. Every run writes the actual XML to `target/actual-xml/` under the same
+file name. If a change is intended, copy the actual file over the expected one (the failure message names
+the command), review it with `git diff` and commit it.
+
 ## Configuration
 
 The configuration directory (default `~/rechnungen/config`, another one with `--config`) contains three

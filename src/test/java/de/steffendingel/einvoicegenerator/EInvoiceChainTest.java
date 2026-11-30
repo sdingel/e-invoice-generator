@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.einvoice.ExpectedXml;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
@@ -19,6 +20,7 @@ import de.steffendingel.einvoicegenerator.pdf.VeraPdfValidator;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -50,9 +52,9 @@ class EInvoiceChainTest {
     static void runTheChain() throws IOException {
         invoice = TestData.invoice();
         OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
-        timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
-                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
-                        + "<body style=\"font-family: Carlito\"><h1>Stundennachweis 10/2026</h1><p>37,5 Stunden</p></body></html>"));
+        // a checked-in example: a newly created PDF would change the XML on every run (see timesheet/README.md)
+        timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026",
+                resource("/timesheet/stundennachweis-2026-10.pdf"));
 
         String xhtml = new FreemarkerHtmlRenderer().renderHtml(invoice, List.of(timesheet.label()));             // ②
         byte[] invoicePdf = converter.convert(xhtml);                                                             // ③
@@ -80,12 +82,27 @@ class EInvoiceChainTest {
         assertThat(new VeraPdfValidator().validate(eInvoice).valid()).isTrue();
     }
 
+    private static byte[] resource(String name) throws IOException {
+        try (InputStream in = EInvoiceChainTest.class.getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IOException("test resource not found: " + name);
+            }
+            return in.readAllBytes();
+        }
+    }
+
     @Nested
     class Embedding {
 
         @Test
         void embedsTheXmlUnchanged() throws IOException {
             assertThat(new ZUGFeRDImporter(new ByteArrayInputStream(eInvoice)).getRawXML()).isEqualTo(xml);
+        }
+
+        @Test
+        void embeddedXmlMatchesTheExpectedFile() throws IOException {
+            ExpectedXml.assertMatches(new ZUGFeRDImporter(new ByteArrayInputStream(eInvoice)).getRawXML(),
+                    "einvoice-chain.xml");
         }
 
         @Test
