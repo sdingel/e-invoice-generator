@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.config.Settings;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Address;
@@ -27,6 +28,9 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.InputSource;
 
 class FreemarkerHtmlRendererTest {
@@ -234,6 +238,73 @@ class FreemarkerHtmlRendererTest {
         }
     }
 
+    /** Both templates have a part for cancellations; {@code null} is the built-in template. */
+    @Nested
+    class Cancellation {
+
+        private static String render(String template, Invoice invoice) throws IOException {
+            return new FreemarkerHtmlRenderer(template == null ? null : Path.of(template), null)
+                    .renderHtml(invoice, List.of());
+        }
+
+        @ParameterizedTest(name = "template {0}")
+        @NullSource
+        @ValueSource(strings = "examples/templates/invoice.ftlh")
+        void isTitledStornorechnungAndCancelsTheOriginalCompletely(String template) throws IOException {
+            String html = render(template, TestData.cancellation());
+
+            assertThat(html)
+                    .contains("<title>Stornorechnung Nr. 310</title>")
+                    .contains("<meta name=\"subject\" content=\"Stornorechnung Nr. 310\"/>")
+                    .contains("<p class=\"title\">Stornorechnung Nr. 310</p>")
+                    .contains("Rechnungsdatum: 01.12.2026")
+                    .contains("hiermit storniere ich meine Rechnung Nr. 302 vom 02.11.2026 vollständig.")
+                    .doesNotContain("erlaube ich mir")
+                    .doesNotContain("Grund der Stornierung")
+                    .contains("Wird mit der korrigierten Rechnung verrechnet.")
+                    .doesNotContain("Vielen Dank für Ihren Auftrag!")
+                    .doesNotContain("Anlagen")
+                    .doesNotContain("Gutschrift");
+        }
+
+        @ParameterizedTest(name = "template {0}")
+        @NullSource
+        @ValueSource(strings = "examples/templates/invoice.ftlh")
+        void showsQuantityAndAmountsWithAMinusSignButNotTheRate(String template) throws IOException {
+            String html = render(template, TestData.cancellation());
+
+            assertThat(html)
+                    .contains("Gesamtpreis")
+                    .contains("Rechnungsbetrag")
+                    .contains(">-37,50<")
+                    .contains(">95,00 €<")
+                    .contains(">-3.562,50 €<")
+                    .contains(">-676,88 €<")
+                    .contains(">-4.239,38 €<")
+                    .doesNotContain("-95,00");
+        }
+
+        @ParameterizedTest(name = "template {0}")
+        @NullSource
+        @ValueSource(strings = "examples/templates/invoice.ftlh")
+        void showsTheReasonIfGiven(String template) throws Exception {
+            String html = render(template, TestData.cancellation("Falscher Stundensatz & Zeitraum"));
+
+            assertThat(html).contains("Grund der Stornierung: Falscher Stundensatz &amp; Zeitraum");
+            assertWellFormedXhtml(html);
+        }
+
+        @Test
+        void anInvoiceIsStillTitledRechnung() throws IOException {
+            String html = render(null, TestData.invoice());
+
+            assertThat(html)
+                    .contains("<title>Rechnung Nr. 302</title>")
+                    .contains("<meta name=\"subject\" content=\"Rechnung Nr. 302\"/>")
+                    .doesNotContain("Storn");
+        }
+    }
+
     @Nested
     class Logo {
 
@@ -287,7 +358,7 @@ class FreemarkerHtmlRendererTest {
         @Test
         void providesTheCurrency() throws IOException {
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>Alle Beträge in ${invoice.currency}</p>");
-            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))

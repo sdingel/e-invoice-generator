@@ -157,7 +157,7 @@ public final class App {
         return new InvoiceService(
                 numbers,
                 new InvoiceCalculator(settings.seller(), settings.invoiceFormat(), settings.paymentNote(),
-                        settings.vatRate(), settings.currency()),
+                        settings.cancellationNote(), settings.vatRate(), settings.currency()),
                 new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.invoiceFormat()),
                 new OpenHtmlToPdfConverter(templateDirectory),
                 new PdfBoxTextVerifier(),
@@ -167,7 +167,8 @@ public final class App {
                 new ZugferdXmlGenerator(),
                 new ZugferdXmlEmbedder(),
                 new MustangValidator(),
-                new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate()),
+                new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate(),
+                        settings.cancellationFileNameTemplate()),
                 new ZugferdInvoiceReader());
     }
 

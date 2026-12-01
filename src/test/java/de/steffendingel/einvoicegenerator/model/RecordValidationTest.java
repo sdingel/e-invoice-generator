@@ -218,11 +218,70 @@ class RecordValidationTest {
                     .withMessageContaining("dueDate");
         }
 
+        @Test
+        void anInvoiceHasNoPrecedingInvoiceAndNoCancellationReason() {
+            Invoice i = TestData.invoice();
+
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(i.type(), i.number(), i.invoiceDate(),
+                            i.dueDate(), i.period(), i.seller(), i.customer(), i.references(), i.paymentNote(), i.hours(),
+                            i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount(), i.currency(),
+                            new PrecedingInvoice("301", i.invoiceDate()), null))
+                    .withMessage("only a cancellation has a precedingInvoice");
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(i.type(), i.number(), i.invoiceDate(),
+                            i.dueDate(), i.period(), i.seller(), i.customer(), i.references(), i.paymentNote(), i.hours(),
+                            i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount(), i.currency(),
+                            null, "Grund"))
+                    .withMessage("only a cancellation has a cancellationReason");
+        }
+
+        @Test
+        void aCancellationHasNegativeHoursAndAmountsButAPositiveRate() {
+            Invoice c = TestData.cancellation();
+
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(),
+                            c.hours().negate(), c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(),
+                            c.grossAmount(), c.currency(), c.precedingInvoice(), null))
+                    .withMessageContaining("hours of a cancellation must be negative");
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
+                            c.hourlyRate(), c.netAmount().negate(), c.vatRate(), c.vatAmount().negate(),
+                            c.grossAmount().negate(), c.currency(), c.precedingInvoice(), null))
+                    .withMessageContaining("netAmount of a cancellation must not be positive");
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
+                            c.hourlyRate().negate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(),
+                            c.currency(), c.precedingInvoice(), null))
+                    .withMessageContaining("hourlyRate must be positive");
+        }
+
+        @Test
+        void aCancellationHasNoDueDateButAPrecedingInvoiceThatIsNotLater() {
+            Invoice c = TestData.cancellation();
+
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            c.invoiceDate(), c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(),
+                            c.hours(), c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(),
+                            c.currency(), c.precedingInvoice(), null))
+                    .withMessage("a cancellation has no dueDate");
+            assertThatNullPointerException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
+                            c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(), c.currency(),
+                            null, null))
+                    .withMessageContaining("precedingInvoice");
+            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
+                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
+                            c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(), c.currency(),
+                            new PrecedingInvoice("302", c.invoiceDate().plusDays(1)), null))
+                    .withMessageContaining("must not be before the date of the cancelled invoice");
+        }
+
         private Invoice invoice(LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
                                 String net, String vat, String gross) {
-            return new Invoice("1", invoiceDate, dueDate, period, TestData.seller(), TestData.customer(),
-                    References.NONE, "Zahlbar sofort.", BigDecimal.ONE, new BigDecimal("100.00"), new BigDecimal(net), new BigDecimal("19"),
-                    new BigDecimal(vat), new BigDecimal(gross), "EUR");
+            return new Invoice(InvoiceType.INVOICE, "1", invoiceDate, dueDate, period, TestData.seller(),
+                    TestData.customer(), References.NONE, "Zahlbar sofort.", BigDecimal.ONE, new BigDecimal("100.00"),
+                    new BigDecimal(net), new BigDecimal("19"), new BigDecimal(vat), new BigDecimal(gross), "EUR", null,
+                    null);
         }
     }
 

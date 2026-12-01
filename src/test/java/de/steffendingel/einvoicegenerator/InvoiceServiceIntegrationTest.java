@@ -1,6 +1,8 @@
 package de.steffendingel.einvoicegenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
@@ -19,11 +21,17 @@ import de.steffendingel.einvoicegenerator.pdf.PdfBoxPageAppender;
 import de.steffendingel.einvoicegenerator.pdf.PdfBoxTextVerifier;
 import de.steffendingel.einvoicegenerator.pdf.VeraPdfValidator;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -33,16 +41,28 @@ class InvoiceServiceIntegrationTest {
     @TempDir
     Path tempDir;
 
-    @Test
-    void createsAValidEInvoiceFileAndIncrementsTheCounter() throws Exception {
-        Path counter = Files.writeString(tempDir.resolve("invoice-counter"), "302\n");
-        Path invoicesDir = tempDir.resolve("invoices");
-        OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
-        InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
-                new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
+    private Path counter;
+    private Path invoicesDir;
+    private OpenHtmlToPdfConverter converter;
+
+    @BeforeEach
+    void createCounter() throws Exception {
+        counter = Files.writeString(tempDir.resolve("invoice-counter"), "302\n");
+        invoicesDir = tempDir.resolve("invoices");
+        converter = new OpenHtmlToPdfConverter(null);
+    }
+
+    private InvoiceService service(FreemarkerHtmlRenderer renderer) throws Exception {
+        return new InvoiceService(new FileInvoiceNumberSource(counter),
+                new InvoiceCalculator(TestData.seller()), renderer, converter,
                 new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
                 new FileInvoiceArchive(invoicesDir, null), new ZugferdInvoiceReader());
+    }
+
+    @Test
+    void createsAValidEInvoiceFileAndIncrementsTheCounter() throws Exception {
+        InvoiceService service = service(new FreemarkerHtmlRenderer());
         Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Stundennachweis 10/2026</p></body></html>"));
@@ -77,5 +97,69 @@ class InvoiceServiceIntegrationTest {
         assertThat(read.buyerName()).isEqualTo(invoice.customer().name());
         assertThat(read.buyerAddress()).isEqualTo(invoice.customer().address());
         assertThat(read.precedingInvoice()).isNull();
+    }
+
+    @Test
+    void cancelsAStoredInvoiceWithAValidEInvoiceThatIsReadBack() throws Exception {
+        InvoiceService service = service(new FreemarkerHtmlRenderer());
+        service.generate(service.prepare(TestData.request("37.5")), List.of(), null);
+
+        Invoice cancellation = service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
+                TestData.CANCELLATION_DATE, "Falscher Stundensatz");
+        List<Step> completed = new ArrayList<>();
+        String stored = service.generate(cancellation, List.of(), completed::add);
+
+        assertThat(completed).doesNotContain(Step.APPEND_TIMESHEETS).contains(Step.INCREMENT_NUMBER);
+        assertThat(Path.of(stored)).isEqualTo(
+                invoicesDir.resolve("2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf"));
+        byte[] eInvoice = Files.readAllBytes(Path.of(stored));
+        assertThat(new MustangValidator().validate(eInvoice).valid()).isTrue();
+        assertThat(Files.readString(counter).trim()).isEqualTo("304");
+        try (PDDocument document = Loader.loadPDF(eInvoice)) {
+            assertThat(document.getDocumentInformation().getTitle()).isEqualTo("Stornorechnung Nr. 303");
+            assertThat(new PDFTextStripper().getText(document))
+                    .contains("hiermit storniere ich meine Rechnung Nr. 302 vom 02.11.2026 vollständig.")
+                    .contains("Grund der Stornierung: Falscher Stundensatz")
+                    .contains("-4.239,38 €")
+                    .doesNotContain("Gutschrift");
+        }
+
+        StoredInvoice read = service.loadInvoice("303");
+
+        assertThat(read.isCancellation()).isTrue();
+        assertThat(read.precedingInvoice()).isEqualTo(cancellation.precedingInvoice());
+        assertThat(read.hours()).isEqualByComparingTo("-37.5");
+        assertThat(read.grossAmount()).isEqualTo(cancellation.grossAmount());
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> service.prepareCancellation(read, TestData.customer(), TestData.CANCELLATION_DATE,
+                        null))
+                .withMessage("invoice 303 is itself a cancellation of invoice 302 and cannot be cancelled");
+    }
+
+    @Test
+    void anOwnTemplateWithoutAPartForCancellationsFailsTheTextCheck() throws Exception {
+        String builtIn;
+        try (InputStream in = FreemarkerHtmlRenderer.class.getResourceAsStream("/templates/invoice.ftlh")) {
+            builtIn = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        // a template from before cancellations: always "Rechnung", no reference to the cancelled invoice
+        String withoutCancellationPart = builtIn
+                .replaceAll("(?s)<#--.*?-->", "")
+                .replace("invoice.cancellation?then(\"Stornorechnung\", \"Rechnung\")", "\"Rechnung\"")
+                .replaceAll("(?s)<#if invoice.cancellation>.*?<#else>(.*?)</#if>", "$1");
+        assertThat(withoutCancellationPart).doesNotContain("cancellation").doesNotContain("precedingInvoice");
+        Path template = Files.writeString(tempDir.resolve("old.ftlh"), withoutCancellationPart);
+        InvoiceService service = service(new FreemarkerHtmlRenderer(template, null));
+        service.generate(service.prepare(TestData.request("37.5")), List.of(), null);
+        Invoice cancellation = service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
+                TestData.CANCELLATION_DATE, null);
+
+        assertThatThrownBy(() -> service.generate(cancellation, List.of(), null))
+                .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
+                    assertThat(e.step()).isEqualTo(Step.CHECK_TEXT);
+                    assertThat(e.problems()).anySatisfy(problem -> assertThat(problem).contains("\"302\""))
+                            .anySatisfy(problem -> assertThat(problem).contains("part for cancellations"));
+                });
+        assertThat(Files.readString(counter).trim()).isEqualTo("303");
     }
 }

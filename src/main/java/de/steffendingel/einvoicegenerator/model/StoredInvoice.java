@@ -12,11 +12,16 @@ import java.util.Objects;
  * says about the invoice itself; due date, payment note, item text, seller and the contact data of the
  * buyer are not included (they come from the current configuration where needed).
  *
+ * <p>A cancellation (type code 384, see {@link InvoiceType#CANCELLATION}) has negative hours and amounts and
+ * refers to the cancelled invoice ({@code precedingInvoice}); the reader checks that the type code, the sign of
+ * the hours and the preceding invoice fit together.
+ *
  * <p>The amounts follow the calculation rules of the tool (see {@code InvoiceCalculator}): net = hours ×
  * hourly rate, VAT = net × VAT rate / 100, both rounded half up to two decimals, and gross = net + VAT. All
  * amounts have exactly two decimals.
  *
- * @param typeCode         invoice type code (BT-3), e.g. "380" for a commercial invoice
+ * @param typeCode         invoice type code (BT-3), e.g. "380" for a commercial invoice or "384" for a
+ *                         cancellation
  * @param number           invoice number (BT-1)
  * @param invoiceDate      invoice date (BT-2)
  * @param period           billing period (BT-73, BT-74)
@@ -62,6 +67,11 @@ public record StoredInvoice(String typeCode, String number, LocalDate invoiceDat
         requireEqual(vatAmount, round(netAmount.multiply(vatRate).movePointLeft(2)), "vatAmount",
                 "netAmount × vatRate / 100");
         requireEqual(grossAmount, netAmount.add(vatAmount), "grossAmount", "netAmount + vatAmount");
+    }
+
+    /** Whether this is a cancellation (type code 384). */
+    public boolean isCancellation() {
+        return InvoiceType.CANCELLATION.typeCode().equals(typeCode);
     }
 
     private static BigDecimal round(BigDecimal amount) {

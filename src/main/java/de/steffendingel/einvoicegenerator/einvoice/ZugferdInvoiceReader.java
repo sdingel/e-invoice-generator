@@ -2,6 +2,8 @@ package de.steffendingel.einvoicegenerator.einvoice;
 
 import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
+import de.steffendingel.einvoicegenerator.model.InvoiceType;
+import de.steffendingel.einvoicegenerator.model.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 
@@ -27,6 +29,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -48,15 +51,14 @@ import javax.xml.xpath.XPathFactory;
  * read directly from the XML (format 102, {@code yyyyMMdd}) as {@link LocalDate}, without any time zone;
  * everything else comes from Mustang.
  *
- * <p>Only e-invoices that fit the invoices of this tool are accepted: CII XML with type code 380 and no
- * preceding invoice, exactly one line item in hours, exactly one VAT category S, no rounding or prepaid
- * amount. Mustang's own check of the totals stays on, and {@link StoredInvoice} checks
+ * <p>Only e-invoices that fit the invoices of this tool are accepted: CII XML with type code 380, no preceding
+ * invoice and positive hours (an invoice) or with type code 384, exactly one preceding invoice (BT-25, BT-26) and
+ * negative hours (a cancellation), exactly one line item in hours, exactly one VAT category S, no rounding or
+ * prepaid amount. Mustang's own check of the totals stays on, and {@link StoredInvoice} checks
  * the calculation rules of the tool.
  */
 public final class ZugferdInvoiceReader implements EInvoiceReader {
 
-    /** Commercial invoice; the only type code the tool writes so far. */
-    private static final String COMMERCIAL_INVOICE = "380";
     private static final String UNIT_HOUR = "HUR";
     private static final String STANDARD_RATE = "S";
     private static final String DATE_FORMAT_102 = "102";
@@ -66,7 +68,8 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
     private static final Map<String, String> NAMESPACES = Map.of(
             "rsm", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
             "ram", "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100",
-            "udt", "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100");
+            "udt", "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100",
+            "qdt", "urn:un:unece:uncefact:data:standard:QualifiedDataType:100");
 
     private static final String DOCUMENT = "/rsm:CrossIndustryInvoice/rsm:ExchangedDocument";
     private static final String SETTLEMENT =
@@ -130,19 +133,22 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
             throw new IllegalArgumentException("the XML is not a CII invoice (UN/CEFACT CrossIndustryInvoice)");
         }
         String typeCode = invoice.getDocumentCode();
-        if (!COMMERCIAL_INVOICE.equals(typeCode)) {
-            throw new IllegalArgumentException("type code " + typeCode + " instead of " + COMMERCIAL_INVOICE);
-        }
-        if (invoice.getInvoiceReferencedDocuments() != null && !invoice.getInvoiceReferencedDocuments().isEmpty()) {
-            throw new IllegalArgumentException("it refers to a preceding invoice (BT-25)");
-        }
+        InvoiceType type = InvoiceType.ofTypeCode(typeCode).orElseThrow(() -> new IllegalArgumentException(
+                "type code " + typeCode + " instead of " + InvoiceType.INVOICE.typeCode() + " (invoice) or "
+                        + InvoiceType.CANCELLATION.typeCode() + " (cancellation)"));
+        PrecedingInvoice precedingInvoice = precedingInvoice(invoice, xml, type);
         checkStructure(invoice, xml);
 
         IZUGFeRDExportableItem item = invoice.getZFItems()[0];
         BigDecimal hours = normalized(item.getQuantity());
         BigDecimal hourlyRate = normalized(item.getPrice());
-        if (hours.signum() <= 0) {
-            throw new IllegalArgumentException("the hours must be greater than 0: " + hours.toPlainString());
+        if (type == InvoiceType.INVOICE && hours.signum() <= 0) {
+            throw new IllegalArgumentException("the hours of an invoice must be greater than 0: "
+                    + hours.toPlainString());
+        }
+        if (type == InvoiceType.CANCELLATION && hours.signum() >= 0) {
+            throw new IllegalArgumentException("the hours of a cancellation must be less than 0: "
+                    + hours.toPlainString());
         }
         if (hourlyRate.scale() > 2) {
             throw new IllegalArgumentException("the hourly rate must have at most two decimals: "
@@ -150,10 +156,12 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
         }
         TradeParty buyer = invoice.getRecipient();
         return new StoredInvoice(typeCode, invoice.getNumber(),
-                xml.date(DOCUMENT + "/ram:IssueDateTime", "invoice date (BT-2)"),
+                xml.date(DOCUMENT + "/ram:IssueDateTime/udt:DateTimeString", "invoice date (BT-2)"),
                 new BillingPeriod(
-                        xml.date(SETTLEMENT + "/ram:BillingSpecifiedPeriod/ram:StartDateTime", "period start (BT-73)"),
-                        xml.date(SETTLEMENT + "/ram:BillingSpecifiedPeriod/ram:EndDateTime", "period end (BT-74)")),
+                        xml.date(SETTLEMENT + "/ram:BillingSpecifiedPeriod/ram:StartDateTime/udt:DateTimeString",
+                                "period start (BT-73)"),
+                        xml.date(SETTLEMENT + "/ram:BillingSpecifiedPeriod/ram:EndDateTime/udt:DateTimeString",
+                                "period end (BT-74)")),
                 hours, hourlyRate, normalized(item.getProduct().getVATPercent()), invoice.getCurrency(),
                 invoice.getTaxBasis(), invoice.getVATtotal(), invoice.getGrandTotal(),
                 new References(id(invoice.getContractReferencedDocument()),
@@ -162,7 +170,31 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
                 buyer == null ? null : buyer.getName(),
                 buyer == null ? null : new Address(buyer.getStreet(), buyer.getZIP(), buyer.getLocation(),
                         buyer.getCountry()),
-                null);
+                precedingInvoice);
+    }
+
+    /** Exactly one for a cancellation, none for an invoice. */
+    private static PrecedingInvoice precedingInvoice(CalculatedInvoice invoice, Xml xml, InvoiceType type)
+            throws IOException {
+        List<ReferencedDocument> documents = invoice.getInvoiceReferencedDocuments() == null
+                ? List.of() : invoice.getInvoiceReferencedDocuments();
+        if (type == InvoiceType.INVOICE) {
+            if (!documents.isEmpty()) {
+                throw new IllegalArgumentException("an invoice (type code " + type.typeCode()
+                        + ") must not refer to a preceding invoice (BT-25)");
+            }
+            return null;
+        }
+        if (documents.size() != 1 || xml.count(SETTLEMENT + "/ram:InvoiceReferencedDocument") != 1) {
+            throw new IllegalArgumentException("a cancellation (type code " + type.typeCode()
+                    + ") must refer to exactly one preceding invoice (BT-25), not " + documents.size());
+        }
+        String number = documents.get(0).getIssuerAssignedID();
+        if (number == null || number.isBlank()) {
+            throw new IllegalArgumentException("the number of the preceding invoice (BT-25) is missing");
+        }
+        return new PrecedingInvoice(number, xml.date(SETTLEMENT + "/ram:InvoiceReferencedDocument"
+                + "/ram:FormattedIssueDateTime/qdt:DateTimeString", "date of the preceding invoice (BT-26)"));
     }
 
     /** The structure of the invoices that the tool writes (see {@link ZugferdXmlGenerator}). */
@@ -251,11 +283,11 @@ public final class ZugferdInvoiceReader implements EInvoiceReader {
             }
         }
 
-        /** The date in {@code udt:DateTimeString} below the element at the path, in format 102. */
+        /** The date in the {@code DateTimeString} element at the path, in format 102. */
         LocalDate date(String path, String name) throws IOException {
             Node node;
             try {
-                node = (Node) xpath.evaluate(path + "/udt:DateTimeString", document, XPathConstants.NODE);
+                node = (Node) xpath.evaluate(path, document, XPathConstants.NODE);
             } catch (XPathExpressionException e) {
                 throw new IOException("cannot evaluate " + path + ": " + e.getMessage(), e);
             }

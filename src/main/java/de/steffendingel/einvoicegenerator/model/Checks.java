@@ -50,6 +50,20 @@ final class Checks {
         }
     }
 
+    static void requireNegative(BigDecimal value, String name) {
+        Objects.requireNonNull(value, name + " must not be null");
+        if (value.signum() >= 0) {
+            throw new IllegalArgumentException(name + " must be negative: " + value);
+        }
+    }
+
+    static void requireNotPositive(BigDecimal value, String name) {
+        Objects.requireNonNull(value, name + " must not be null");
+        if (value.signum() > 0) {
+            throw new IllegalArgumentException(name + " must not be positive: " + value);
+        }
+    }
+
     /**
      * Positive with at most two decimals (e.g. quarter hours, whole cents), so that the value in the XML
      * is exactly the one shown in the PDF.

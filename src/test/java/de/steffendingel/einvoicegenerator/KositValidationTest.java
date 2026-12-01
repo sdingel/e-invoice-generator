@@ -15,6 +15,7 @@ import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
+import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
@@ -112,13 +113,32 @@ class KositValidationTest {
 
     @Test
     void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
-        Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null),
+        Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
         byte[] dkkXml = new ZugferdXmlGenerator().generateXml(inDkk, List.of());
         assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");
 
         Result result = kosit.checkInput(InputFactory.read(dkkXml, "invoice.xml"));
 
+        assertThat(problems(result)).isEmpty();
+        assertThat(result.getAcceptRecommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
+    }
+
+    @Test
+    void kositAcceptsACancellationWithNegativeAmounts() throws Exception {
+        byte[] cancellationXml = new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
+                List.of());
+        // KoSIT would also accept the wrong sign (even type code 381 with negative amounts), so it is checked here
+        assertThat(new String(cancellationXml, StandardCharsets.UTF_8))
+                .contains("<ram:TypeCode>384</ram:TypeCode>")
+                .contains("<ram:BilledQuantity unitCode=\"HUR\">-37.5000</ram:BilledQuantity>")
+                .contains("<ram:TaxBasisTotalAmount>-3562.50</ram:TaxBasisTotalAmount>")
+                .contains("<ram:GrandTotalAmount>-4239.38</ram:GrandTotalAmount>")
+                .contains("<ram:DuePayableAmount>-4239.38</ram:DuePayableAmount>");
+
+        Result result = kosit.checkInput(InputFactory.read(cancellationXml, "cancellation.xml"));
+
+        assertThat(scenarios(result)).containsExactly("EN16931 (CII)");
         assertThat(problems(result)).isEmpty();
         assertThat(result.getAcceptRecommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
     }

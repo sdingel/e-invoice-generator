@@ -23,12 +23,17 @@ import java.util.regex.Pattern;
  * <p>Characters that are not allowed in file names on common systems are replaced by "-" in the values
  * of the placeholders; in the fixed text of the template they are an error (no subdirectories).
  *
+ * <p>Cancellations have a template of their own ({@link #CANCELLATION_DEFAULT}) with the same rules, so that
+ * "Rechnung" and "Stornorechnung" are only defaults of the configuration, not fixed in the code.
+ *
  * <p>The file of a dry run has the suffix {@value #DRY_RUN_SUFFIX} before the extension, e.g.
  * "… Rechnung 304 für 2026-10-dry-run.pdf"; such files are not taken for invoices.
  */
 final class FileNameTemplate {
 
     static final String DEFAULT = "{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf";
+    static final String CANCELLATION_DEFAULT =
+            "{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf";
     static final String DRY_RUN_SUFFIX = "-dry-run";
 
     private static final String EXTENSION = ".pdf";
@@ -50,14 +55,21 @@ final class FileNameTemplate {
 
     private final String template;
 
+    /** A template for invoices, {@code null} for {@link #DEFAULT}; see {@link #FileNameTemplate(String, String, String)}. */
+    FileNameTemplate(String template) {
+        this(template, DEFAULT, "file name template");
+    }
+
     /**
-     * @param template template or {@code null} for {@link #DEFAULT}; ".pdf" is appended if missing
+     * @param template     template or {@code null} for the default; ".pdf" is appended if missing
+     * @param defaultValue the default, e.g. {@link #DEFAULT} or {@link #CANCELLATION_DEFAULT}
+     * @param what         what the template is, for error messages, e.g. "file name template"
      * @throws IllegalArgumentException for unknown placeholders, without {@code {number}}, for characters
      *                                  that are not allowed in file names in the fixed text or if it ends in
      *                                  the suffix of a dry run
      */
-    FileNameTemplate(String template) {
-        String value = template == null || template.isBlank() ? DEFAULT : template.trim();
+    FileNameTemplate(String template, String defaultValue, String what) {
+        String value = template == null || template.isBlank() ? defaultValue : template.trim();
         if (!value.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) {
             value = value + EXTENSION;
         }
@@ -69,20 +81,20 @@ final class FileNameTemplate {
             }
         }
         if (!unknown.isEmpty()) {
-            throw new IllegalArgumentException("unknown placeholder(s) in file name template: "
+            throw new IllegalArgumentException("unknown placeholder(s) in " + what + ": "
                     + String.join(", ", unknown) + " (known: " + String.join(", ", new TreeSet<>(VALUES.keySet()).stream()
                     .map(name -> "{" + name + "}").toList()) + ")");
         }
         if (!value.contains("{number}")) {
-            throw new IllegalArgumentException("file name template must contain {number}: " + value);
+            throw new IllegalArgumentException(what + " must contain {number}: " + value);
         }
         if (FORBIDDEN.matcher(PLACEHOLDER.matcher(value).replaceAll("")).find()) {
-            throw new IllegalArgumentException("file name template must not contain / \\ : * ? \" < > | or"
+            throw new IllegalArgumentException(what + " must not contain / \\ : * ? \" < > | or"
                     + " control characters (no subdirectories): " + value);
         }
         if (isDryRun(value)) {
             // Its invoices would be taken for dry runs and escape the duplicate checks
-            throw new IllegalArgumentException("file name template must not end in \"" + DRY_RUN_SUFFIX + EXTENSION
+            throw new IllegalArgumentException(what + " must not end in \"" + DRY_RUN_SUFFIX + EXTENSION
                     + "\", which marks the file of a dry run: " + value);
         }
         this.template = value;
