@@ -27,7 +27,9 @@ and output, so the steps can be implemented, tested and replaced one by one.
 - `checkTimesheet`: runs ⑤ and ⑥ on trial right after the timesheet is entered (the timesheet is
   appended to an empty PDF/A-3b page), so problems show up before the invoice is created. No own
   interface is needed for this.
-- `findExisting`: warning about double billing (same customer and month).
+- `findExisting`: warning about double billing (same customer and month): reads the stored files and sorts
+  out cancelled invoices (see Double billing).
+- `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
 - `prepare`: takes the next number (`peekNext`) and runs ①; the dialog shows the result as summary.
 - `prepareCancellation`: ① for a cancellation (see Cancellations): takes the next number from the same
   counter and calculates the cancellation of a stored invoice; `generate` and `generateDryRun` then create it
@@ -65,14 +67,17 @@ works for earlier invoices. Reading is not one of the steps ①–⑪:
 | Interface (implementation) | Input | Output |
 |---|---|---|
 | `InvoiceArchive.load` (file system) | invoice number | `StoredFile` (location and bytes) |
+| `InvoiceArchive.find` (file system) | customer and billing period, or billing period | locations of the stored files |
+| `InvoiceArchive.read` (file system) | location | `StoredFile` |
 | `EInvoiceReader` (Mustang `ZUGFeRDInvoiceImporter`) | e-invoice | `StoredInvoice` |
 
 `InvoiceService.loadInvoice` runs both and checks that the number in the XML is the requested one, so a file
 that matches only by its name is an error. All errors are `IOException`s whose message names the file.
 
 - **Finding the file:** `load` matches the file names against the file name template with
-  `patternForNumber`, like the duplicate number check of ⑩, and ignores dry runs. No match is an error that
-  says that only files matching the current template are found; more than one match names all of them.
+  `patternForNumber`, like the duplicate number check of ⑩, and ignores dry runs. No match is a
+  `NoSuchInvoiceException` (an `IOException`, so that the dialog can ask again) that says that only files
+  matching the current template are found; more than one match names all of them.
 - **`StoredInvoice`** (`model`) holds only what the XML says about the invoice: type code, number, invoice
   date, billing period, hours, hourly rate, VAT rate, currency, net, VAT and gross amount, the references,
   buyer name and address, and the preceding invoice (`PrecedingInvoice`, BT-25 and BT-26) or `null`. Due
@@ -128,6 +133,50 @@ advice.)
   numbering), so that "Rechnung" and "Stornorechnung" are only defaults of the configuration, not fixed in the
   code.
 
+### Command and dialog
+
+- **Command line:** `e-invoice-generator cancel [<number>]` (issue #76); without a subcommand the invoice
+  dialog starts. `App.parse` parses it by hand (whether to switch to a library such as picocli is left to issue
+  #29): options may come before or after `cancel`, the only further word is the number (digits only), anything
+  else is an error with the usage text. `--config`, `--dry-run`, `--help` and `--version` work as before.
+- **`CancellationDialog`** (`cli`) asks for the number unless it was given, loads and shows the original and
+  stops (exit code 1) if it is not found (given on the command line; entered in the dialog it is asked again,
+  probably a typo, which `NoSuchInvoiceException` tells apart from other errors), if it is itself a cancellation
+  or if it was already cancelled. Then it finds the customer, asks for date and reason, shows a summary and
+  generates after confirmation; declining or Ctrl+C is exit code 2. The invoice dialog and the cancellation
+  dialog share questions and outputs through the package-private `DialogSupport`.
+- **Customer:** the buyer name (BT-44) is compared exactly, after trimming, with the names in
+  `customers.yaml`; exactly one match is used, otherwise the customer is chosen (no default, after showing name
+  and address of the original). An address that differs from the original (compared exactly) has to be
+  confirmed: declined for a matched customer, the dialog aborts; declined for a chosen one, the customer is
+  chosen again. The cancellation always gets the address from `customers.yaml`, as all other customer data.
+- **Date:** today by default; another date has to be confirmed as for invoices; a date before the original is
+  asked again (the calculator would refuse it).
+- **Dry run:** the cancellation is created with `generateDryRun`; an earlier cancellation of the invoice is only
+  a note (like the invoice dry run, which skips the warning about double billing), and unreadable files are only
+  a warning. "Is itself a cancellation" stops in a dry run too.
+
+### Double billing
+
+The archive returns all stored files that match a pattern, not only the first one, with both file name
+templates (`InvoiceArchive.find`), and the service reads each of them with `EInvoiceReader` to get type code,
+number and preceding invoice. A file that cannot be read (also one that disappears or was not created by the
+tool) becomes an `UnreadableFile` with its location and reason instead of an error, because one foreign file in
+the output directory must not block the tool; the dialogs name it in a warning and ask whether to continue,
+because it could be the invoice or cancellation that is looked for. Dry runs are never read.
+
+- **New invoice** (`findExisting`): the files for this customer and month. The cancellation of an invoice has the
+  same customer and period as the invoice (both come from the original), so the same lookup finds it. Only
+  invoices without a cancellation among these files are warned about, with all their file names; a cancelled
+  invoice is a note ("Invoice 302 for 10/2026 was cancelled by 303.").
+- **Already cancelled** (`findCancellation`): the files of the invoice's month, of **all customers** (pattern
+  with only `{period}` fixed, `FileNameTemplate.patternFor(BillingPeriod)`), and a cancellation whose BT-25 is
+  the invoice number. Looking by month only also finds the cancellation if the customer's short name has
+  changed since or another customer was chosen in the dialog. A template without `{period}` matches all files,
+  so all of them are read.
+- Reading every file of a month with Mustang takes a moment per file, but there are only a few invoices per
+  month; an index file would be another source of truth next to the stored invoices.
+
 ## Packages
 
 ```
@@ -146,7 +195,7 @@ de.steffendingel.einvoicegenerator
 │                               # implementations)
 ├── archive/                    # ⑩ and loading stored invoices
 ├── numbering/                  # ① number, ⑪
-└── cli/                        # interactive dialog (JLine)
+└── cli/                        # invoice and cancellation dialogs (JLine)
 ```
 
 - **Every interface lives next to its implementation**, so everything about one topic (e.g. PDF) is in
@@ -422,10 +471,11 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - Stored invoices are never overwritten: written to a temporary file, then moved without replacing
   (`ATOMIC_MOVE` would replace on Linux).
 - File names come from a template, one for invoices (`fileName`) and one for cancellations
-  (`cancellationFileName`). The archive finds earlier invoices by matching file names against the templates:
-  same customer and month → warning (invoices only, for now); same number → error (e.g. after resetting the
-  counter), with both templates, as invoices and cancellations share the numbers. Loading by number also
-  matches both templates. After a change of a template, older files are no longer recognized.
+  (`cancellationFileName`). The archive finds earlier invoices by matching file names against the templates,
+  always with both, as invoices and cancellations share the numbers and periods: same number → error (e.g.
+  after resetting the counter); loading by number; all files of a customer and month or of a month for the
+  checks for double billing and earlier cancellations (see Double billing). After a change of a template, older
+  files are no longer recognized.
 - Dry runs get the suffix `-dry-run` before the extension (keeping its case) and replace an earlier dry
   run of the same name (`REPLACE_EXISTING`). Both checks skip files ending in `-dry-run.pdf` (in any case)
   before matching: the patterns alone would match them, because a placeholder such as `{period}` may have
