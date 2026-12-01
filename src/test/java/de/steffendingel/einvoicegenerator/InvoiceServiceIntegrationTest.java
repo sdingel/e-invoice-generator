@@ -77,7 +77,7 @@ class InvoiceServiceIntegrationTest {
                 invoicesDir.resolve("2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf"));
         assertThat(new MustangValidator().validate(Files.readAllBytes(Path.of(stored))).valid()).isTrue();
         assertThat(Files.readString(counter).trim()).isEqualTo("303");
-        assertThat(service.findExisting(invoice.customer(), invoice.period())).contains(stored);
+        assertThat(service.findExisting(invoice.customer(), invoice.period()).notCancelled()).containsExactly(stored);
 
         // Round trip: the stored invoice is read back from its XML
         StoredInvoice read = service.loadInvoice("302");
@@ -103,6 +103,7 @@ class InvoiceServiceIntegrationTest {
     void cancelsAStoredInvoiceWithAValidEInvoiceThatIsReadBack() throws Exception {
         InvoiceService service = service(new FreemarkerHtmlRenderer());
         service.generate(service.prepare(TestData.request("37.5")), List.of(), null);
+        assertThat(service.findCancellation(service.loadInvoice("302")).cancellation()).isEmpty();
 
         Invoice cancellation = service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
                 TestData.CANCELLATION_DATE, "Falscher Stundensatz");
@@ -134,6 +135,17 @@ class InvoiceServiceIntegrationTest {
                 .isThrownBy(() -> service.prepareCancellation(read, TestData.customer(), TestData.CANCELLATION_DATE,
                         null))
                 .withMessage("invoice 303 is itself a cancellation of invoice 302 and cannot be cancelled");
+
+        // The checks read the stored files back: the invoice is cancelled, a file of another program is reported
+        Files.writeString(invoicesDir.resolve("2026-11-20 Max Mustermann Beispielkunde Rechnung 999 für 2026-10.pdf"),
+                "not a PDF");
+        InvoiceService.ExistingInvoices existing = service.findExisting(TestData.customer(), cancellation.period());
+        assertThat(existing.notCancelled()).isEmpty();
+        assertThat(existing.cancelled()).containsExactly(new InvoiceService.CancelledInvoice("302", "303"));
+        assertThat(existing.unreadable()).singleElement().extracting(InvoiceService.UnreadableFile::location)
+                .asString().endsWith("Rechnung 999 für 2026-10.pdf");
+        InvoiceService.CancellationSearch search = service.findCancellation(service.loadInvoice("302"));
+        assertThat(search.cancellation()).map(InvoiceService.StoredFileContent::location).contains(stored);
     }
 
     @Test

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
-import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
@@ -29,7 +28,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,12 +49,12 @@ class InteractiveDialogTest {
     @TempDir
     Path homeDir;
 
-    private final List<Invoice> generated = new ArrayList<>();
-    private final List<Invoice> dryRuns = new ArrayList<>();
+    private final StubArchive archive = new StubArchive();
+    private final List<Invoice> generated = archive.stored;
+    private final List<Invoice> dryRuns = archive.dryRuns;
     private boolean dryRun;
     private final List<Timesheet> attachedTimesheets = new ArrayList<>();
     private long nextNumber = 304;
-    private Optional<String> existing = Optional.empty();
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private ValidationResult eInvoiceResult = ValidationResult.valid("valid e-invoice");
     private InvoiceFormat format = InvoiceFormat.defaults();
@@ -79,29 +77,6 @@ class InteractiveDialogTest {
                 nextNumber++;
             }
         };
-        InvoiceArchive archive = new InvoiceArchive() {
-            @Override
-            public Optional<String> findExisting(Customer customer, BillingPeriod period) {
-                return existing;
-            }
-
-            @Override
-            public String store(Invoice invoice, byte[] eInvoice) {
-                generated.add(invoice);
-                return "/invoices/Rechnung " + invoice.number() + ".pdf";
-            }
-
-            @Override
-            public String storeDryRun(Invoice invoice, byte[] eInvoice) {
-                dryRuns.add(invoice);
-                return "/invoices/Rechnung " + invoice.number() + "-dry-run.pdf";
-            }
-
-            @Override
-            public StoredFile load(String number) {
-                throw new UnsupportedOperationException();
-            }
-        };
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
@@ -116,9 +91,7 @@ class InteractiveDialogTest {
                     attachedTimesheets.addAll(timesheets);
                     return "<xml/>".getBytes();
                 },
-                (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive, eInvoice -> {
-                    throw new UnsupportedOperationException();
-                });
+                (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive, archive.reader());
     }
 
     /** The first customer has no references, so that no references are asked. */
@@ -213,11 +186,12 @@ class InteractiveDialogTest {
 
         @Test
         void doesNotWarnAboutAnExistingInvoice() {
-            existing = Optional.of("/invoices/old.pdf");
+            archive.put("/invoices/old.pdf", TestData.storedInvoice("302"));
+            archive.putUnreadable("/invoices/kaputt.pdf");
             ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript()).doesNotContain("There is already an invoice");
+            assertThat(console.transcript()).doesNotContain("There is already an invoice").doesNotContain("kaputt");
             assertThat(console.allAnswersUsed()).isTrue();
         }
 
@@ -439,22 +413,88 @@ class InteractiveDialogTest {
 
         @Test
         void existingInvoiceForTheMonthAbortsByDefault() {
-            existing = Optional.of("/invoices/2026-11-02 … Rechnung 302 für 2026-10.pdf");
+            archive.put("/invoices/2026-11-02 … Rechnung 302 für 2026-10.pdf", TestData.storedInvoice("302"));
             ScriptedConsole console = new ScriptedConsole("", "", "", "");
 
             assertThat(run(console)).isEqualTo(Outcome.ABORTED);
             assertThat(console.transcript())
-                    .contains("⚠ There is already an invoice for Beispielkunde for 10/2026:")
-                    .contains("Continue anyway? [y/N]: ")
-                    .contains("Aborted, no invoice was created.");
+                    .contains("Billing period [10/2026]: \n"
+                            + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/2026-11-02 … Rechnung 302 für 2026-10.pdf\n"
+                            + "Continue anyway? [y/N]: \n"
+                            + "Aborted, no invoice was created.");
             assertThat(generated).isEmpty();
         }
 
         @Test
         void existingInvoiceCanBeIgnored() {
-            existing = Optional.of("/invoices/old.pdf");
+            archive.put("/invoices/old.pdf", TestData.storedInvoice("302"));
 
             assertThat(run(new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        }
+
+        @Test
+        void allInvoicesThatAreNotCancelledAreNamed() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.storedInvoice("302"));
+            archive.put("/invoices/Rechnung 303.pdf", TestData.storedInvoice("303"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "n");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript())
+                    .contains("⚠ There are already invoices for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/Rechnung 302.pdf\n"
+                            + "  /invoices/Rechnung 303.pdf\n"
+                            + "Continue anyway? [y/N]: n");
+        }
+
+        @Test
+        void aCancelledInvoiceIsOnlyANote() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.storedInvoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "302"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: \n"
+                            + "ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
+                            + "Hours: 1")
+                    .doesNotContain("⚠");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void onlyTheInvoiceThatIsNotCancelledIsWarnedAbout() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.storedInvoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "302"));
+            archive.put("/invoices/Rechnung 311.pdf", TestData.storedInvoice("311"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript())
+                    .contains("ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
+                            + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/Rechnung 311.pdf\n"
+                            + "Continue anyway? [y/N]: ");
+        }
+
+        @Test
+        void aFileThatCannotBeReadHasToBeConfirmed() {
+            archive.putUnreadable("/invoices/fremd.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("⚠ Cannot read /invoices/fremd.pdf: the PDF contains no e-invoice XML\n"
+                            + "Continue anyway? [y/N]: y");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aFileThatCannotBeReadAbortsByDefault() {
+            archive.putUnreadable("/invoices/fremd.pdf");
+
+            assertThat(run(new ScriptedConsole("", "", "", ""))).isEqualTo(Outcome.ABORTED);
+            assertThat(generated).isEmpty();
         }
 
         @Test

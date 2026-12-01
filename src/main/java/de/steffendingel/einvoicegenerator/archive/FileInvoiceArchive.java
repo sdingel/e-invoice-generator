@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -24,8 +25,7 @@ import java.util.stream.Stream;
  * <p>Files are written to a temporary file first and then renamed, so a crash never leaves a half-written
  * invoice; an existing file is never overwritten, and an invoice number that is already used by another
  * file (recognized by either file name template, as invoices and cancellations share the numbers) is refused.
- * Loading by number also matches both templates. The warning about double billing ({@link #findExisting})
- * matches invoices only.
+ * Loading by number and finding the files of a billing period ({@link #find}) also match both templates.
  *
  * <p>Dry runs are stored with the suffix "-dry-run" before the extension. They replace an earlier dry run
  * with the same name and are ignored when looking for earlier invoices and when loading an invoice.
@@ -78,14 +78,32 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     @Override
-    public Optional<String> findExisting(Customer customer, BillingPeriod period) throws IOException {
+    public List<String> find(Customer customer, BillingPeriod period) throws IOException {
         Objects.requireNonNull(customer, "customer must not be null");
         Objects.requireNonNull(period, "period must not be null");
-        return findFile(fileNameTemplate.patternFor(customer, period));
+        return findBoth(template -> template.patternFor(customer, period));
     }
 
-    private Optional<String> findFile(Pattern pattern) throws IOException {
-        return findFiles(pattern).stream().findFirst().map(Path::toString);
+    @Override
+    public List<String> find(BillingPeriod period) throws IOException {
+        Objects.requireNonNull(period, "period must not be null");
+        return findBoth(template -> template.patternFor(period));
+    }
+
+    @Override
+    public StoredFile read(String location) throws IOException {
+        Objects.requireNonNull(location, "location must not be null");
+        return new StoredFile(location, Files.readAllBytes(Path.of(location)));
+    }
+
+    /** The files of invoices and cancellations (no dry runs) that match the pattern of their template. */
+    private List<String> findBoth(Function<FileNameTemplate, Pattern> pattern) throws IOException {
+        return Stream.concat(findFiles(pattern.apply(fileNameTemplate)).stream(),
+                        findFiles(pattern.apply(cancellationFileNameTemplate)).stream())
+                .distinct()
+                .sorted()
+                .map(Path::toString)
+                .toList();
     }
 
     /** All invoice files (no dry runs) whose names match the pattern, sorted by name. */
@@ -111,7 +129,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         Objects.requireNonNull(number, "number must not be null");
         List<Path> files = findNumber(number);
         if (files.isEmpty()) {
-            throw new IOException("no invoice with number " + number + " found in " + directory + ". Only files"
+            throw new NoSuchInvoiceException("no invoice with number " + number + " found in " + directory + ". Only files"
                     + " whose names match the current file name templates are found: " + fileNameTemplate
                     + " (invoices), " + cancellationFileNameTemplate + " (cancellations)");
         }

@@ -10,6 +10,7 @@ import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.model.ValidationResult;
@@ -20,12 +21,13 @@ import de.steffendingel.einvoicegenerator.pdf.PdfTextVerifier;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,14 +59,30 @@ class InvoiceServiceTest {
         }
     }
 
-    /** Archive in memory: file name → content; dry runs separately. */
-    static final class Archive implements InvoiceArchive {
+    /**
+     * Archive in memory: file name → content; dry runs separately. Finds the files whose names contain the
+     * customer ID; the period is not looked at.
+     */
+    static class Archive implements InvoiceArchive {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         final Map<String, byte[]> dryRuns = new LinkedHashMap<>();
 
         @Override
-        public Optional<String> findExisting(Customer customer, BillingPeriod period) {
-            return files.keySet().stream().filter(name -> name.contains(customer.id())).findFirst();
+        public List<String> find(Customer customer, BillingPeriod period) {
+            return files.keySet().stream().filter(name -> name.contains(customer.id())).toList();
+        }
+
+        @Override
+        public List<String> find(BillingPeriod period) {
+            return List.copyOf(files.keySet());
+        }
+
+        @Override
+        public StoredFile read(String location) throws IOException {
+            if (!files.containsKey(location)) {
+                throw new NoSuchFileException(location);
+            }
+            return new StoredFile(location, files.get(location));
         }
 
         @Override
@@ -298,12 +316,119 @@ class InvoiceServiceTest {
         }
     }
 
-    @Test
-    void findExistingAsksTheArchive() throws Exception {
-        assertThat(service().findExisting(TestData.customer(), TestData.invoice().period())).isEmpty();
-        service().generate(prepared(), List.of(), null);
+    /**
+     * Reading stored files back: the content of each file names the {@link StoredInvoice} that the reader returns
+     * for it; unknown content cannot be read.
+     */
+    @Nested
+    class StoredFiles {
 
-        assertThat(service().findExisting(TestData.customer(), TestData.invoice().period())).contains("302_beispiel.pdf");
+        private final Map<String, StoredInvoice> contents = new LinkedHashMap<>();
+        private final BillingPeriod period = TestData.invoice().period();
+
+        @BeforeEach
+        void readByContent() {
+            reader = eInvoice -> {
+                StoredInvoice invoice = contents.get(new String(eInvoice, StandardCharsets.UTF_8));
+                if (invoice == null) {
+                    throw new IOException("the PDF contains no e-invoice XML");
+                }
+                return invoice;
+            };
+        }
+
+        private void store(String name, StoredInvoice invoice) {
+            contents.put(name, invoice);
+            archive.files.put(name, name.getBytes(StandardCharsets.UTF_8));
+        }
+
+        @Test
+        void findExistingFindsNothingWithoutFiles() throws IOException {
+            assertThat(service().findExisting(TestData.customer(), period))
+                    .isEqualTo(new InvoiceService.ExistingInvoices(List.of(), List.of(), List.of()));
+        }
+
+        @Test
+        void findExistingReportsAnInvoiceThatIsNotCancelled() throws IOException {
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("303_muster.pdf", TestData.storedInvoice("303"));
+
+            assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
+                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of()));
+        }
+
+        @Test
+        void findExistingSortsOutCancelledInvoices() throws IOException {
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("310_beispiel.pdf", TestData.storedCancellation("310", "302"));
+            store("311_beispiel.pdf", TestData.storedInvoice("311"));
+            store("312_beispiel.pdf", TestData.storedInvoice("312"));
+
+            assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
+                    new InvoiceService.ExistingInvoices(List.of("311_beispiel.pdf", "312_beispiel.pdf"),
+                            List.of(new InvoiceService.CancelledInvoice("302", "310")), List.of()));
+        }
+
+        @Test
+        void findExistingIgnoresCancellationsOfOtherInvoices() throws IOException {
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("310_beispiel.pdf", TestData.storedCancellation("310", "299"));
+
+            assertThat(service().findExisting(TestData.customer(), period).notCancelled())
+                    .containsExactly("302_beispiel.pdf");
+        }
+
+        @Test
+        void findExistingReportsFilesThatCannotBeRead() throws IOException {
+            archive.files.put("301_beispiel.pdf", "not an e-invoice".getBytes(StandardCharsets.UTF_8));
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+
+            assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
+                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(),
+                            List.of(new InvoiceService.UnreadableFile("301_beispiel.pdf",
+                                    "the PDF contains no e-invoice XML"))));
+        }
+
+        @Test
+        void findCancellationFindsItAlsoForAnotherCustomer() throws IOException {
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("310_umbenannt.pdf", TestData.storedCancellation("310", "302"));
+
+            InvoiceService.CancellationSearch search = service().findCancellation(TestData.storedInvoice("302"));
+
+            assertThat(search.cancellation()).contains(
+                    new InvoiceService.StoredFileContent("310_umbenannt.pdf", TestData.storedCancellation("310", "302")));
+            assertThat(search.unreadable()).isEmpty();
+        }
+
+        @Test
+        void findCancellationFindsNothingForAnInvoiceThatIsNotCancelled() throws IOException {
+            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("310_beispiel.pdf", TestData.storedCancellation("310", "299"));
+            archive.files.put("311_beispiel.pdf", "broken".getBytes(StandardCharsets.UTF_8));
+
+            InvoiceService.CancellationSearch search = service().findCancellation(TestData.storedInvoice("302"));
+
+            assertThat(search.cancellation()).isEmpty();
+            assertThat(search.unreadable()).containsExactly(
+                    new InvoiceService.UnreadableFile("311_beispiel.pdf", "the PDF contains no e-invoice XML"));
+        }
+
+        @Test
+        void aFileThatDisappearsIsReportedAsUnreadable() throws IOException {
+            InvoiceArchive vanishing = new Archive() {
+                @Override
+                public List<String> find(BillingPeriod period) {
+                    return List.of("weg.pdf");
+                }
+            };
+            InvoiceService service = new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
+                    (invoice, labels) -> "", xhtml -> new byte[0], textVerifier, format, appender, pdfAValidator,
+                    (invoice, timesheets) -> new byte[0], (pdf, xml) -> pdf, eInvoiceValidator, vanishing, reader);
+
+            assertThat(service.findCancellation(TestData.storedInvoice()).unreadable())
+                    .containsExactly(new InvoiceService.UnreadableFile("weg.pdf", "weg.pdf"));
+        }
     }
 
     @Nested
