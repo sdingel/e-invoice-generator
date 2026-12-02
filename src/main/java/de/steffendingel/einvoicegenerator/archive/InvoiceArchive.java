@@ -6,11 +6,11 @@ import de.steffendingel.einvoicegenerator.model.Invoice;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * Step ⑩: stores finished e-invoices, and loads them again by their number.
+ * Step ⑩: stores finished e-invoices, and finds and loads them again by their number or billing period.
  */
 public interface InvoiceArchive {
 
@@ -54,12 +54,29 @@ public interface InvoiceArchive {
     }
 
     /**
-     * Looks for an invoice that was already stored for the same customer and billing period, as a
-     * warning about double billing. Dry runs are not invoices and are ignored.
+     * Finds all stored invoices and cancellations for this customer and billing period, e.g. for the warning
+     * about double billing. The cancellation of an invoice has the same customer and period, so it is found
+     * too. Dry runs are ignored. The files are not read; see {@link #read}.
      *
-     * @return where the existing invoice is stored, or empty
+     * @return where the files are stored, sorted; may contain files that are not what their names say
      */
-    Optional<String> findExisting(Customer customer, BillingPeriod period) throws IOException;
+    List<String> find(Customer customer, BillingPeriod period) throws IOException;
+
+    /**
+     * Finds all stored invoices and cancellations for this billing period, of any customer, e.g. to find the
+     * cancellation of an invoice even if the customer's name has changed since. Dry runs are ignored.
+     *
+     * @return where the files are stored, sorted
+     */
+    List<String> find(BillingPeriod period) throws IOException;
+
+    /**
+     * Reads a file found by {@link #find}.
+     *
+     * @param location where it is stored, as returned by {@link #find}
+     * @throws IOException if it cannot be read
+     */
+    StoredFile read(String location) throws IOException;
 
     /**
      * Stores the e-invoice. Never overwrites an existing file.
@@ -82,7 +99,8 @@ public interface InvoiceArchive {
     /**
      * Loads the stored e-invoice with this number. Dry runs are ignored.
      *
-     * @throws IOException if there is no such invoice, more than one, or it cannot be read
+     * @throws NoSuchInvoiceException if there is no such invoice
+     * @throws IOException            if there is more than one, or it cannot be read
      */
     StoredFile load(String number) throws IOException;
 }

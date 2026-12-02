@@ -86,8 +86,13 @@ public final class TestData {
 
     /** The example invoice as it is read back from its e-invoice. */
     public static StoredInvoice storedInvoice() {
+        return storedInvoice(invoice().number());
+    }
+
+    /** The example invoice as it is read back from its e-invoice, with another number. */
+    public static StoredInvoice storedInvoice(String number) {
         Invoice i = invoice();
-        return new StoredInvoice("380", i.number(), i.invoiceDate(), i.period(), i.hours(), i.hourlyRate(),
+        return new StoredInvoice("380", number, i.invoiceDate(), i.period(), i.hours(), i.hourlyRate(),
                 i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(), i.references(),
                 i.customer().name(), i.customer().address(), null);
     }
@@ -108,10 +113,19 @@ public final class TestData {
 
     /** The example cancellation as it is read back from its e-invoice. */
     public static StoredInvoice storedCancellation() {
+        return storedCancellation(cancellation().number(), cancellation().precedingInvoice().number());
+    }
+
+    /**
+     * The example cancellation as it is read back from its e-invoice, with another number and cancelling the
+     * invoice with number {@code cancelledNumber}.
+     */
+    public static StoredInvoice storedCancellation(String number, String cancelledNumber) {
         Invoice c = cancellation();
-        return new StoredInvoice("384", c.number(), c.invoiceDate(), c.period(), c.hours(), c.hourlyRate(),
+        return new StoredInvoice("384", number, c.invoiceDate(), c.period(), c.hours(), c.hourlyRate(),
                 c.vatRate(), c.currency(), c.netAmount(), c.vatAmount(), c.grossAmount(), c.references(),
-                c.customer().name(), c.customer().address(), c.precedingInvoice());
+                c.customer().name(), c.customer().address(),
+                new PrecedingInvoice(cancelledNumber, c.precedingInvoice().date()));
     }
 
     public static InvoiceRequest request(String hours) {

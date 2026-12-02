@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator;
 
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
+import de.steffendingel.einvoicegenerator.cli.CancellationDialog;
 import de.steffendingel.einvoicegenerator.cli.Console;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog;
 import de.steffendingel.einvoicegenerator.cli.JLineConsole;
@@ -34,14 +35,15 @@ import java.util.logging.Logger;
 /**
  * Entry point: reads the configuration, creates the implementations of the steps and starts the dialog.
  *
- * <p>Usage: {@code e-invoice-generator [--config <directory>] [--dry-run] [--help] [--version]}; the
- * default configuration directory is {@code ~/rechnungen/config}.
+ * <p>Usage: {@code e-invoice-generator [cancel [<number>]] [--config <directory>] [--dry-run] [--help]
+ * [--version]}; without {@code cancel} the invoice dialog starts, with it the cancellation dialog. The default
+ * configuration directory is {@code ~/rechnungen/config}.
  */
 public final class App {
 
     static final String DEFAULT_CONFIG_DIRECTORY = "rechnungen/config";
 
-    /** Exit code: invoice (or dry run) created, help or version shown. */
+    /** Exit code: invoice or cancellation (or dry run) created, help or version shown. */
     static final int EXIT_SUCCESS = 0;
     /** Exit code: error (configuration, start, generation or a bug). */
     static final int EXIT_ERROR = 1;
@@ -49,21 +51,36 @@ public final class App {
     static final int EXIT_ABORTED = 2;
 
     private static final String USAGE = """
-            Usage: e-invoice-generator [--config <directory>] [--dry-run] [--help] [--version]
+            Usage: e-invoice-generator [cancel [<number>]] [--config <directory>] [--dry-run] [--help] [--version]
 
+              cancel [<number>]     cancel the invoice with this number completely (asked if not given);
+                                    create the corrected invoice afterwards without cancel
               --config <directory>  configuration directory with settings.yaml, customers.yaml and
                                     invoice-counter (default: ~/rechnungen/config)
-              --dry-run             create the next invoice for testing (e.g. a template): stored with
-                                    the suffix -dry-run, the invoice counter is not changed
+              --dry-run             create the next invoice or cancellation for testing (e.g. a template):
+                                    stored with the suffix -dry-run, the invoice counter is not changed
               --help                show this help
               --version             show the version
             """;
 
-    /** What the command line asks for. */
-    enum Command { RUN, HELP, VERSION }
+    /** What the command line asks for: the invoice dialog, the cancellation dialog, help or version. */
+    enum Command { RUN, CANCEL, HELP, VERSION }
 
-    /** Parsed command line. */
-    record Options(Command command, Path configDirectory, boolean dryRun) {}
+    /** The subcommand that starts the cancellation dialog. */
+    static final String CANCEL = "cancel";
+
+    /**
+     * Parsed command line.
+     *
+     * @param invoiceNumber the number of the invoice to cancel, or {@code null} (always for other commands than
+     *                      {@link Command#CANCEL})
+     */
+    record Options(Command command, Path configDirectory, boolean dryRun, String invoiceNumber) {
+
+        Options(Command command, Path configDirectory, boolean dryRun) {
+            this(command, configDirectory, dryRun, null);
+        }
+    }
 
     private App() {
     }
@@ -136,6 +153,10 @@ public final class App {
             err.println("Cannot start: " + e.getMessage());
             return EXIT_ERROR;
         }
+        if (options.command() == Command.CANCEL) {
+            return exitCode(new CancellationDialog(service, customers, console, today, settings.invoiceFormat(),
+                    options.invoiceNumber(), options.dryRun()).run());
+        }
         return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
                 settings.invoiceFormat(), settings.timesheetLabel(), options.dryRun()).run());
     }
@@ -172,10 +193,15 @@ public final class App {
                 new ZugferdInvoiceReader());
     }
 
-    /** Parses the command line; {@code --help} and {@code --version} end the parsing. */
+    /**
+     * Parses the command line; {@code --help} and {@code --version} end the parsing. Options may come before or
+     * after {@code cancel}; the only word after {@code cancel} that is not an option is the invoice number.
+     */
     static Options parse(String[] args, Path home) {
         Path directory = home.resolve(DEFAULT_CONFIG_DIRECTORY);
         boolean dryRun = false;
+        boolean cancel = false;
+        String number = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--help", "-h" -> {
@@ -192,10 +218,26 @@ public final class App {
                     directory = HomePaths.resolve(args[++i], home, Path.of(""));
                 }
                 case "--dry-run" -> dryRun = true;
-                default -> throw new IllegalArgumentException("Unknown option: " + args[i]);
+                default -> {
+                    String word = args[i];
+                    if (word.startsWith("-")) {
+                        throw new IllegalArgumentException("Unknown option: " + word);
+                    }
+                    if (!cancel && word.equals(CANCEL)) {
+                        cancel = true;
+                    } else if (cancel && number == null) {
+                        if (!CancellationDialog.isNumber(word)) {
+                            throw new IllegalArgumentException("Not an invoice number: " + word);
+                        }
+                        number = word;
+                    } else {
+                        throw new IllegalArgumentException("Unexpected argument: " + word);
+                    }
+                }
             }
         }
-        return new Options(Command.RUN, directory.toAbsolutePath().normalize(), dryRun);
+        return new Options(cancel ? Command.CANCEL : Command.RUN, directory.toAbsolutePath().normalize(), dryRun,
+                number);
     }
 
     /**

@@ -114,6 +114,73 @@ class AppTest {
         assertThat(counter()).isEqualTo("303");
     }
 
+    @Test
+    void cancelsAnInvoiceAndWarnsOnlyAboutInvoicesThatAreNotCancelled() throws Exception {
+        createTimesheet();
+        assertThat(run(answers())).isEqualTo(App.EXIT_SUCCESS);
+        Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
+
+        // Cancellation date today (13.11.2026), with a reason
+        ScriptedConsole cancel = new ScriptedConsole("", "Falscher Stundensatz", "");
+        int exitCode = run(cancel, "--config", configDir.toString(), "cancel", "302");
+
+        assertThat(exitCode).as(cancel.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
+        Path cancellation = home.resolve(
+                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf");
+        assertThat(new MustangValidator().validate(Files.readAllBytes(cancellation)).valid()).isTrue();
+        assertThat(counter()).isEqualTo("304");
+        assertThat(cancel.transcript())
+                .contains("Invoice no. 302 of 02.11.2026 to Beispiel GmbH")
+                .contains("Customer                 beispiel (Beispiel GmbH)")
+                .contains("Cancels invoice          302 of 02.11.2026")
+                .contains("Total                    =   -4.239,38 €")
+                .contains("Cancellation created: " + cancellation);
+
+        // Cancelling it again stops
+        ScriptedConsole again = new ScriptedConsole();
+        assertThat(run(again, "cancel", "302")).isEqualTo(App.EXIT_ERROR);
+        assertThat(again.transcript()).endsWith("✘ Invoice 302 was already cancelled by 303: " + cancellation);
+
+        // The corrected invoice for the same month: only a note about the cancelled invoice
+        ScriptedConsole corrected = new ScriptedConsole("", "", "", "30", "nachweis.pdf", "", "4500012345", "", "", "");
+        assertThat(run(corrected)).as(corrected.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
+        assertThat(corrected.transcript())
+                .contains("ℹ Invoice 302 for 10/2026 was cancelled by 303.")
+                .doesNotContain("⚠");
+        assertThat(corrected.allAnswersUsed()).isTrue();
+        assertThat(invoice).exists();
+        assertThat(counter()).isEqualTo("305");
+    }
+
+    @Test
+    void cancelOfANumberThatIsNotStoredIsAnError() {
+        ScriptedConsole console = new ScriptedConsole();
+
+        assertThat(run(console, "cancel", "302")).isEqualTo(App.EXIT_ERROR);
+        assertThat(console.transcript()).startsWith("✘ Error: no invoice with number 302 found in ");
+    }
+
+    @Test
+    void cancelDryRunKeepsTheCounter() throws Exception {
+        createTimesheet();
+        assertThat(run(answers())).isEqualTo(App.EXIT_SUCCESS);
+        ScriptedConsole console = new ScriptedConsole("302", "", "", "");
+
+        assertThat(run(console, "cancel", "--dry-run")).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
+        assertThat(home.resolve(
+                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10-dry-run.pdf"))
+                .exists();
+        assertThat(counter()).isEqualTo("303");
+    }
+
+    @Test
+    void abortingTheCancellationReturnsExitCode2() {
+        ScriptedConsole console = new ScriptedConsole();
+
+        assertThat(run(console, "cancel")).isEqualTo(App.EXIT_ABORTED);
+        assertThat(console.transcript()).endsWith("Aborted, no cancellation was created.");
+    }
+
     @Nested
     class Start {
 
@@ -124,7 +191,8 @@ class AppTest {
             assertThat(run(console, "--help")).isEqualTo(App.EXIT_SUCCESS);
             assertThat(console.transcript())
                     .contains("E-Invoice Generator " + AppInfo.VERSION)
-                    .contains("Usage: e-invoice-generator [--config <directory>]")
+                    .contains("Usage: e-invoice-generator [cancel [<number>]] [--config <directory>]")
+                    .contains("cancel [<number>]     cancel the invoice with this number completely")
                     .contains("--version");
         }
 
@@ -136,6 +204,20 @@ class AppTest {
             assertThat(console.transcript())
                     .contains("E-Invoice Generator " + AppInfo.VERSION)
                     .contains("https://github.com/sdingel/e-invoice-generator");
+        }
+
+        @Test
+        void showsHelpAlsoWithCancel() {
+            ScriptedConsole console = new ScriptedConsole();
+
+            assertThat(run(console, "cancel", "302", "--help")).isEqualTo(App.EXIT_SUCCESS);
+            assertThat(console.transcript()).contains("Usage: e-invoice-generator");
+        }
+
+        @Test
+        void rejectsFurtherWordsAfterTheNumber() {
+            assertThat(run(new ScriptedConsole(), "cancel", "302", "303")).isEqualTo(App.EXIT_ERROR);
+            assertThat(errors()).contains("Unexpected argument: 303").contains("Usage:");
         }
 
         @Test
@@ -262,5 +344,32 @@ class AppTest {
         assertThat(App.parse(new String[] {"-h"}, homeDir).command()).isEqualTo(App.Command.HELP);
         assertThat(App.parse(new String[] {"--version"}, homeDir).command()).isEqualTo(App.Command.VERSION);
         assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"--config"}, homeDir));
+    }
+
+    @Test
+    void parsesTheCancelCommand() {
+        Path homeDir = Path.of("/home/test").toAbsolutePath();
+        Path config = homeDir.resolve("rechnungen/config");
+
+        assertThat(App.parse(new String[] {"cancel"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.CANCEL, config, false, null));
+        assertThat(App.parse(new String[] {"cancel", "304"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.CANCEL, config, false, "304"));
+        assertThat(App.parse(new String[] {"--config", "~/cfg", "cancel", "304"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.CANCEL, homeDir.resolve("cfg"), false, "304"));
+        assertThat(App.parse(new String[] {"cancel", "--dry-run", "304", "--config", "~/cfg"}, homeDir))
+                .isEqualTo(new App.Options(App.Command.CANCEL, homeDir.resolve("cfg"), true, "304"));
+        assertThat(App.parse(new String[] {"cancel", "--version"}, homeDir).command()).isEqualTo(App.Command.VERSION);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"cancel", "304", "305"}, homeDir))
+                .withMessage("Unexpected argument: 305");
+        assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"cancel", "R304"}, homeDir))
+                .withMessage("Not an invoice number: R304");
+        assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"304"}, homeDir))
+                .withMessage("Unexpected argument: 304");
+        assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"cancel", "cancel"}, homeDir))
+                .withMessage("Not an invoice number: cancel");
+        assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"stornieren"}, homeDir))
+                .withMessage("Unexpected argument: stornieren");
     }
 }

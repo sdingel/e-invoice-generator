@@ -69,7 +69,8 @@ class ExecutableJarIT {
         Result result = run(java("--help"), "");
 
         assertThat(result.exitCode()).as(result.output()).isZero();
-        assertThat(result.output()).contains("Usage: e-invoice-generator [--config <directory>]").contains("--dry-run");
+        assertThat(result.output()).contains("Usage: e-invoice-generator [cancel [<number>]] [--config <directory>]")
+                .contains("--dry-run");
     }
 
     @Test
@@ -122,8 +123,8 @@ class ExecutableJarIT {
                 .allSatisfy(entry -> assertThat(LIB.resolve(entry)).isRegularFile());
     }
 
-    @Test
-    void createsAValidEInvoice() throws Exception {
+    /** The example configuration with the counter at 302, and a timesheet in the working directory. */
+    private Path createConfiguration() throws IOException {
         Path configDir = Files.createDirectories(home.resolve("rechnungen/config"));
         Files.copy(Path.of("examples/config/settings.yaml"), configDir.resolve("settings.yaml"));
         Files.copy(Path.of("examples/config/customers.yaml"), configDir.resolve("customers.yaml"));
@@ -131,10 +132,22 @@ class ExecutableJarIT {
         Files.write(workDir.resolve("nachweis.pdf"), new OpenHtmlToPdfConverter(null).convert(
                 "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
                         + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
+        return configDir;
+    }
 
-        // Invoice date other than today (confirmed); references of the example customer: contract, order number
-        // (asked), buyer reference, supplier number
-        Result result = run(java(), "\n02.11.2026\ny\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
+    /**
+     * Creates invoice 302 for October 2026: invoice date other than today (confirmed); references of the example
+     * customer: contract, order number (asked), buyer reference, supplier number.
+     */
+    private Result createInvoice() throws IOException, InterruptedException {
+        return run(java(), "\n02.11.2026\ny\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
+    }
+
+    @Test
+    void createsAValidEInvoice() throws Exception {
+        Path configDir = createConfiguration();
+
+        Result result = createInvoice();
 
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output())
@@ -146,5 +159,35 @@ class ExecutableJarIT {
         assertThat(invoice).exists();
         assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
         assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("303");
+    }
+
+    @Test
+    void cancelsAnInvoice() throws Exception {
+        Path configDir = createConfiguration();
+        Result invoice = createInvoice();
+        assertThat(invoice.exitCode()).as(invoice.output()).isZero();
+
+        // Cancellation date today, with a reason, confirmed
+        Result result = run(java("cancel", "302"), "\nFalscher Stundensatz\n\n");
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output())
+                .contains("Invoice no. 302 of 02.11.2026 to Beispiel GmbH")
+                .contains("Cancels invoice          302 of 02.11.2026")
+                .contains("Reason                   Falscher Stundensatz")
+                .contains("✔ ⑩ Cancellation stored")
+                .contains("Cancellation created:");
+        Path cancellation;
+        try (var files = Files.list(home.resolve("rechnungen"))) {
+            cancellation = files.filter(file -> file.getFileName().toString()
+                    .endsWith(" Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf")).findFirst().orElseThrow();
+        }
+        assertThat(new MustangValidator().validate(Files.readAllBytes(cancellation)).valid()).isTrue();
+        assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("304");
+
+        // A second cancellation of the same invoice is refused
+        Result again = run(java("cancel", "302"), "");
+        assertThat(again.exitCode()).as(again.output()).isEqualTo(1);
+        assertThat(again.output()).contains("✘ Invoice 302 was already cancelled by 303");
     }
 }

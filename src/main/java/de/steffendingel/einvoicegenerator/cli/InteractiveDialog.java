@@ -25,8 +25,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -37,26 +35,30 @@ import java.util.regex.Pattern;
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code invoiceFormat} in {@code settings.yaml}).
  *
+ * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
+ * was not cancelled, or a stored file that cannot be read, has to be confirmed; a cancelled invoice is only a
+ * note.
+ *
  * <p>In a dry run the dialog is the same; it says that it is a dry run, does not warn about an existing
  * invoice for the customer and period, and creates the invoice as a dry run.
+ *
+ * <p>{@link CancellationDialog} cancels an invoice; it shares the questions and outputs of {@link DialogSupport}.
  */
 public final class InteractiveDialog {
 
-    /** How the dialog ended; {@code App} maps it to the exit code. */
+    /** How the dialog (or the {@link CancellationDialog}) ended; {@code App} maps it to the exit code. */
     public enum Outcome {
-        /** The invoice (or the dry run) was created. */
+        /** The invoice or cancellation (or the dry run) was created. */
         CREATED,
         /** An error; the messages have been shown. */
         FAILED,
-        /** Aborted by the user; no invoice was created. */
+        /** Aborted by the user; nothing was created. */
         ABORTED
     }
 
-    private static final String LINE = "─".repeat(52);
     /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
     private static final int MAX_HOURS_DECIMALS = 2;
-    /** Example values for the input hints, shown in the configured formats. */
-    private static final LocalDate EXAMPLE_DATE = LocalDate.of(2026, 11, 9);
+    /** Example month for the input hint, shown in the configured format. */
     private static final LocalDate EXAMPLE_MONTH = LocalDate.of(2026, 10, 1);
     /**
      * A billing period that starts more than this many days before the invoice date is probably the wrong month:
@@ -65,19 +67,6 @@ public final class InteractiveDialog {
     private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
-
-    private static final Map<Step, String> STEP_TEXTS = Map.ofEntries(
-            Map.entry(Step.CALCULATE_INVOICE, "Invoice number checked"),
-            Map.entry(Step.FILL_TEMPLATE, "Template filled"),
-            Map.entry(Step.RENDER_PDF, "PDF created"),
-            Map.entry(Step.CHECK_TEXT, "Text in the PDF checked"),
-            Map.entry(Step.APPEND_TIMESHEETS, "Timesheet appended"),
-            Map.entry(Step.CHECK_PDF_A, "PDF/A-3b checked"),
-            Map.entry(Step.CREATE_XML, "XML created"),
-            Map.entry(Step.EMBED_XML, "XML embedded"),
-            Map.entry(Step.VALIDATE_E_INVOICE, "E-invoice validated"),
-            Map.entry(Step.STORE_INVOICE, "Invoice stored"),
-            Map.entry(Step.INCREMENT_NUMBER, "Invoice number incremented"));
 
     private final InvoiceService service;
     private final List<Customer> customers;
@@ -91,6 +80,7 @@ public final class InteractiveDialog {
     private final Pattern hoursInput;
     private final int hoursDecimals;
     private final boolean dryRun;
+    private final DialogSupport support;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
@@ -111,6 +101,7 @@ public final class InteractiveDialog {
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         this.dryRun = dryRun;
+        this.support = new DialogSupport(console, format);
         this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
         this.hoursInput = Pattern.compile("[0-9]+" + (hoursDecimals == 0 ? ""
                 : "(" + Pattern.quote(String.valueOf(format.decimalSeparator())) + "[0-9]{1," + hoursDecimals + "})?"));
@@ -143,14 +134,8 @@ public final class InteractiveDialog {
         BillingPeriod period = askPeriod(invoiceDate);
 
         // A dry run may be repeated after the real invoice, e.g. to test a template change
-        Optional<String> existing = dryRun ? Optional.empty() : service.findExisting(customer, period);
-        if (existing.isPresent()) {
-            console.println("⚠ There is already an invoice for " + customer.shortName() + " for "
-                    + format.month(period.from()) + ":");
-            console.println("  " + existing.get());
-            if (!askYesNo("Continue anyway?", false)) {
-                return abort();
-            }
+        if (!dryRun && !checkDoubleBilling(customer, period)) {
+            return abort();
         }
 
         BigDecimal hours = askHours();
@@ -159,7 +144,7 @@ public final class InteractiveDialog {
         Invoice invoice = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate, references));
 
         printSummary(invoice, timesheet);
-        if (!askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
+        if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
             return abort();
         }
         return generate(invoice, timesheet);
@@ -167,46 +152,38 @@ public final class InteractiveDialog {
 
     private Customer askCustomer() {
         console.println("Customer:");
-        for (int i = 0; i < customers.size(); i++) {
-            Customer customer = customers.get(i);
-            console.println(String.format(Locale.ROOT, "  %d) %-12s %s", i + 1, customer.id(), customer.name()));
+        return support.askCustomer(customers, true);
+    }
+
+    /**
+     * Warns about invoices for this customer and month that were not cancelled and about files that cannot be
+     * read (each could be such an invoice), and asks whether to continue; cancelled invoices are only a note.
+     *
+     * @return whether to continue
+     */
+    private boolean checkDoubleBilling(Customer customer, BillingPeriod period) throws IOException {
+        InvoiceService.ExistingInvoices existing = service.findExisting(customer, period);
+        String month = format.month(period.from());
+        existing.cancelled().forEach(cancelled -> console.println("ℹ Invoice " + cancelled.number() + " for " + month
+                + " was cancelled by " + cancelled.cancellationNumber() + "."));
+        List<String> notCancelled = existing.notCancelled();
+        if (!notCancelled.isEmpty()) {
+            console.println("⚠ There " + (notCancelled.size() == 1 ? "is already an invoice" : "are already invoices")
+                    + " for " + customer.shortName() + " for " + month + ":");
+            notCancelled.forEach(file -> console.println("  " + file));
         }
-        while (true) {
-            String answer = console.readLine("Choice [1]: ").trim();
-            if (answer.isEmpty()) {
-                return customers.get(0);
-            }
-            for (int i = 0; i < customers.size(); i++) {
-                if (answer.equals(String.valueOf(i + 1)) || answer.equalsIgnoreCase(customers.get(i).id())) {
-                    return customers.get(i);
-                }
-            }
-            console.println("  Please enter a number from 1 to " + customers.size() + " or a customer ID.");
-        }
+        support.printUnreadable(existing.unreadable());
+        return notCancelled.isEmpty() && existing.unreadable().isEmpty() || support.askYesNo("Continue anyway?", false);
     }
 
     /** Asks for the invoice date; a date other than today has to be confirmed, otherwise it is asked again. */
     private LocalDate askInvoiceDate() {
         while (true) {
-            LocalDate invoiceDate = askDate("Invoice date", today);
+            LocalDate invoiceDate = support.askDate("Invoice date", today);
             if (invoiceDate.equals(today)
-                    || confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
+                    || support.confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
                     + format.date(today) + ").")) {
                 return invoiceDate;
-            }
-        }
-    }
-
-    private LocalDate askDate(String label, LocalDate defaultValue) {
-        while (true) {
-            String answer = console.readLine(label + " [" + format.date(defaultValue) + "]: ").trim();
-            if (answer.isEmpty()) {
-                return defaultValue;
-            }
-            try {
-                return format.parseDate(answer);
-            } catch (DateTimeParseException e) {
-                console.println("  Please enter a date like " + format.date(EXAMPLE_DATE) + " (9 November 2026).");
             }
         }
     }
@@ -219,7 +196,7 @@ public final class InteractiveDialog {
         while (true) {
             BillingPeriod period = askMonth(BillingPeriod.previousMonthOf(invoiceDate));
             Optional<String> warning = periodWarning(period, invoiceDate);
-            if (warning.isEmpty() || confirmWarning(warning.get())) {
+            if (warning.isEmpty() || support.confirmWarning(warning.get())) {
                 return period;
             }
         }
@@ -379,66 +356,29 @@ public final class InteractiveDialog {
         return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    /** Shows the warning and asks whether to continue; the default is no. */
-    private boolean confirmWarning(String warning) {
-        console.println("⚠ " + warning);
-        return askYesNo("Continue anyway?", false);
-    }
-
-    private boolean askYesNo(String question, boolean defaultValue) {
-        while (true) {
-            String answer = console.readLine(question + (defaultValue ? " [Y/n]: " : " [y/N]: ")).trim().toLowerCase(Locale.ROOT);
-            if (answer.isEmpty()) {
-                return defaultValue;
-            }
-            if (answer.equals("y") || answer.equals("yes")) {
-                return true;
-            }
-            if (answer.equals("n") || answer.equals("no")) {
-                return false;
-            }
-            console.println("  Please enter y or n.");
-        }
-    }
-
     private void printSummary(Invoice invoice, Timesheet timesheet) {
-        console.println(LINE);
+        console.println(DialogSupport.LINE);
         console.println("Invoice no. " + invoice.number() + " to " + invoice.customer().name());
         console.println(row("Invoice date", format.date(invoice.invoiceDate())));
         console.println(row("Billing period", format.date(invoice.period().from()) + " – "
                 + format.date(invoice.period().to())));
         console.println(row(format.hours(invoice.hours()) + " h × " + format.money(invoice.hourlyRate()),
-                amount(invoice.netAmount())));
-        console.println(row("plus " + format.vatRate(invoice.vatRate()) + " VAT", amount(invoice.vatAmount())));
-        console.println(row("Total", amount(invoice.grossAmount())));
+                support.amount(invoice.netAmount())));
+        console.println(row("plus " + format.vatRate(invoice.vatRate()) + " VAT", support.amount(invoice.vatAmount())));
+        console.println(row("Total", support.amount(invoice.grossAmount())));
         console.println(row("Due date", format.date(invoice.dueDate())));
         console.println(row("Payment note", invoice.paymentNote()));
-        References references = invoice.references();
-        printIfPresent("Contract", references.contract());
-        printIfPresent("Order number", references.orderNumber());
-        printIfPresent("Buyer reference", references.buyerReference());
-        printIfPresent("Supplier number", references.supplierNumber());
+        support.printReferences(invoice.references());
         console.println(row("Attachment", timesheet.label() + " (" + timesheet.fileName() + ")"));
-        console.println(LINE);
-    }
-
-    private void printIfPresent(String label, String value) {
-        if (value != null) {
-            console.println(row(label, value));
-        }
+        console.println(DialogSupport.LINE);
     }
 
     private static String row(String label, String value) {
-        return String.format(Locale.ROOT, "%-24s %s", label, value);
-    }
-
-    /** "=   676,88 €", right-aligned so that the amounts line up. */
-    private String amount(BigDecimal value) {
-        return String.format(Locale.ROOT, "= %13s", format.money(value));
+        return DialogSupport.row(label, value);
     }
 
     private Outcome generate(Invoice invoice, Timesheet timesheet) {
-        InvoiceService.ProgressListener progress = step -> console.println("✔ " + step.number() + " " + STEP_TEXTS.get(step));
+        InvoiceService.ProgressListener progress = support.progress("Invoice");
         try {
             if (dryRun) {
                 String stored = service.generateDryRun(invoice, List.of(timesheet), progress);
@@ -454,11 +394,7 @@ public final class InteractiveDialog {
             console.println("Invoice created: " + stored);
             return Outcome.CREATED;
         } catch (InvoiceGenerationException e) {
-            console.println("✘ Error in step " + e.getMessage());
-            e.problems().forEach(problem -> console.println("  - " + problem));
-            console.println(e.step() == Step.INCREMENT_NUMBER
-                    ? "The invoice was stored, but the invoice counter was not incremented (see above)."
-                    : "No invoice was stored; the invoice number is still free.");
+            support.printFailure(e, "invoice");
             return Outcome.FAILED;
         }
     }

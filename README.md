@@ -120,7 +120,8 @@ flowchart TD
 | ⑪ Increment invoice number | `InvoiceNumberSource` | – | used number → counter file |
 
 `InvoiceService` runs the steps in this order and aborts at the first failed check. A
-[dry run](#dry-run) runs the same steps, but stores the file as a dry run in ⑩ and skips ⑪.
+[dry run](#dry-run) runs the same steps, but stores the file as a dry run in ⑩ and skips ⑪. A
+[cancellation](#cancelling-an-invoice) runs the same steps without ⑤.
 
 Notes:
 
@@ -153,6 +154,7 @@ e-invoice-generator.cmd                   # Windows
 java -jar lib/e-invoice-generator-<version>.jar   # without the scripts
 e-invoice-generator --config ~/my-config  # other configuration directory
 e-invoice-generator --dry-run             # test run, see Dry run below
+e-invoice-generator cancel 304            # cancel invoice 304, see Cancelling an invoice below
 e-invoice-generator --version             # show the version
 ```
 
@@ -211,14 +213,18 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   (default: no, which asks for the value again): an invoice date other than today, a billing period that
   ends after the invoice date (the service is not complete yet) and a billing period that starts more than
   50 days before the invoice date (probably the wrong month).
-- If there is already an invoice for the same customer and month, the dialog warns and asks whether to
-  continue (default: no).
+- If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
+  names all such files and asks whether to continue (default: no). An invoice that was
+  [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
+  For this check the tool reads every stored invoice and cancellation for the customer and month (see
+  [Storage and file names](#storage-and-file-names)); a file that cannot be read (e.g. one that was not
+  created by the tool) is named in a warning, followed by the same question, as it could be such an invoice.
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
 
-Exit code: 0 invoice created (or dry run created, help or version shown), 1 error, 2 aborted. An
-unexpected error (a bug) is reported with its type, message and stack trace.
+Exit code: 0 invoice or cancellation created (or dry run created, help or version shown), 1 error, 2
+aborted. An unexpected error (a bug) is reported with its type, message and stack trace.
 
 Each invoice names the tool with its version in the PDF metadata: Producer, and Creator (shown in the
 document properties of PDF viewers) and XMP CreatorTool with the project URL. Title, author and subject
@@ -240,6 +246,86 @@ into the document information and the XMP metadata; a value the template does no
 - There is no warning about an existing invoice for the customer and month, and no check whether the
   invoice number is already used. In a real run, dry run files are ignored by both checks.
 - Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
+- `--dry-run` also works with [`cancel`](#cancelling-an-invoice): the cancellation is stored as a dry run,
+  and an earlier cancellation of the same invoice is only a note.
+
+### Cancelling an invoice
+
+A wrong invoice is not changed or deleted: it is cancelled completely with a cancellation ("Stornorechnung"),
+and the correct invoice is created anew. The procedure:
+
+1. Cancel the wrong invoice: `e-invoice-generator cancel 302` (or `e-invoice-generator cancel`, which asks for
+   the number).
+2. Create the correct invoice with the normal dialog (`e-invoice-generator` without `cancel`), for the same
+   month. It gets a new number; the cancelled invoice is not warned about as double billing.
+3. Send both to the customer, the cancellation and the correct invoice.
+
+There are no partial corrections: the cancellation always repeats the whole invoice with negative amounts, so
+that invoice and cancellation add up to 0. It is a hybrid e-invoice like an invoice (type code 384, "corrected
+invoice", with a reference to the cancelled invoice); it gets the next number from the same counter, has no
+due date and no timesheet. (Own technical assessment, no legal or tax advice; ask your tax advisor how to handle
+corrections in your case.)
+
+```
+$ e-invoice-generator cancel 302
+────────────────────────────────────────────────────
+Invoice no. 302 of 14.11.2026 to Beispiel GmbH
+Billing period           01.10.2026 – 31.10.2026
+37,50 h × 95,00 €        =    3.562,50 €
+plus 19 % VAT            =      676,88 €
+Total                    =    4.239,38 €
+────────────────────────────────────────────────────
+Customer                 beispiel (Beispiel GmbH)
+Cancellation date [01.12.2026]:
+Reason (optional, - leaves it out): Falscher Stundensatz
+────────────────────────────────────────────────────
+Cancellation no. 303 to Beispiel GmbH
+Cancels invoice          302 of 14.11.2026
+Cancellation date        01.12.2026
+Billing period           01.10.2026 – 31.10.2026
+-37,50 h × 95,00 €       =   -3.562,50 €
+plus 19 % VAT            =     -676,88 €
+Total                    =   -4.239,38 €
+Payment note             Wird mit der korrigierten Rechnung verrechnet.
+Reason                   Falscher Stundensatz
+Contract                 Vertrag vom 15.01.2026
+Order number             4500012345
+Buyer reference          ABC-123
+Supplier number          70001234
+────────────────────────────────────────────────────
+Create the cancellation? [Y/n]:
+✔ ① Invoice number checked
+…
+✔ ⑩ Cancellation stored
+✔ ⑪ Invoice number incremented
+
+Cancellation created: /home/max/rechnungen/2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf
+Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and send both to the customer.
+```
+
+- The invoice is found by its number in the output directory (only files whose names match the current
+  [file name templates](#storage-and-file-names); dry runs are ignored), and its data is read from the XML
+  embedded in it: billing period, hours, hourly rate, VAT rate, currency and references come from the invoice,
+  even if the configuration has changed since. Seller, customer address and line item text come from the
+  current configuration.
+- A number given on the command line that is not found is an error; a number entered in the dialog is asked
+  for again.
+- The dialog stops with an error if the invoice is itself a cancellation, or if it was already cancelled (a
+  stored cancellation refers to it). To find such a cancellation, all stored files of the invoice's month are
+  read, of all customers; a file that cannot be read is named in a warning with the question whether to
+  continue (default: no).
+- The customer is found in `customers.yaml` by the buyer name on the invoice (exact match, apart from leading
+  and trailing spaces). If no customer or more than one has this name, the dialog shows name and address from
+  the invoice and asks for the customer. If the address in `customers.yaml` differs from the invoice, the
+  dialog warns and asks whether to continue (default: no); the cancellation gets the address from
+  `customers.yaml`.
+- The cancellation date is today by default; another date has to be confirmed, and a date before the date of
+  the invoice is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
+  cancellation and in the XML.
+- In the configuration, `cancellationNote` (see [Payment note](#payment-note)) is the note on the cancellation
+  in place of the payment note, and `cancellationFileName` (see [Storage and file names](#storage-and-file-names))
+  its file name. An own [template](#invoice-template) needs a part for cancellations, like the built-in one
+  (`<#if invoice.cancellation>`); otherwise the text check ④ fails with a hint.
 
 ## Build
 
@@ -266,8 +352,8 @@ The configuration directory (default `~/rechnungen/config`, another one with `--
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
-  [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#invoice-formats), [payment note](#payment-note) and
-  timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#invoice-formats), [payment note](#payment-note)
+  (and the note of a cancellation) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
@@ -400,6 +486,12 @@ Abzug.".
 - It cannot be left out: without a text, the XML library would write its own English text, and an empty
   text gives a warning in the validation.
 
+A [cancellation](#cancelling-an-invoice) has no due date; in place of the payment note it has
+`cancellationNote`, on the cancellation and in the XML. Default:
+`cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."`. Placeholders: `{invoiceDate}` (the date
+of the cancellation), `{precedingInvoiceNumber}` and `{precedingInvoiceDate}` (number and date of the cancelled
+invoice); dates in the format `date`. The same rules as for the payment note apply.
+
 ### References
 
 Some receiving systems, mostly of larger companies, assign incoming invoices by a reference, e.g. the order
@@ -527,6 +619,11 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
 | `{customerShortName}` | `shortName` of the customer, otherwise its name |
 | `{customerName}`, `{customerId}` | customer name and ID |
 
+[Cancellations](#cancelling-an-invoice) have a template of their own (`cancellationFileName:`), with the same
+placeholders and rules. Default: `{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für
+{period}.pdf`, e.g. `2026-12-01 Max Mustermann Beispielkunde Stornorechnung 310 für 2026-10.pdf`. `{invoiceDate}`
+is the date of the cancellation, `{period}` the billing period of the cancelled invoice.
+
 - Unknown placeholders are an error at start-up, and so are characters that are not allowed in file
   names (`/ \ : * ? " < > |`) in the fixed text of the template: there are no subdirectories. In the
   values of the placeholders such characters are replaced by `-`. Non-ASCII characters (e.g. "ü") need a UTF-8 locale.
@@ -535,9 +632,12 @@ The file name comes from a template (`fileName:` in `settings.yaml`). Default:
   If a customer's system has problems with them, set an own template with ASCII characters only, e.g.
   `fileName: "{invoiceDate}_Rechnung_{number}_{period}.pdf"`; names with umlauts in the placeholders
   are then better left out (e.g. use a `shortName` without umlauts).
-- The tool recognizes earlier invoices by their file names: same customer and month → warning in the
-  dialog; same invoice number → error (e.g. after the counter file was reset by mistake). After a change
-  of the template, older files are no longer recognized. Dry run files (ending in `-dry-run.pdf`, in any
+- The tool recognizes earlier invoices and cancellations by their file names, with both templates: same
+  invoice number → error (e.g. after the counter file was reset by mistake). For the warning about double
+  billing it reads all files for the same customer and month and warns about invoices that were not
+  cancelled; to find an earlier cancellation of an invoice it reads all files of the invoice's month. With a
+  template without `{period}`, all files are read. After a change of a template, older files are no longer
+  recognized. Dry run files (ending in `-dry-run.pdf`, in any
   case) are ignored, and a file name template must not end in `-dry-run.pdf`, so that no invoice is taken
   for a dry run.
 
