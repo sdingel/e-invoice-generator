@@ -76,8 +76,9 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 .setRecipient(buyer(invoice.customer()))
                 .addItem(new Item(product, invoice.hourlyRate(), invoice.hours()));
         if (invoice.isCancellation()) {
-            transaction.setInvoiceReferencedDocumentID(invoice.precedingInvoice().number()) // BT-25
-                    .setInvoiceReferencedIssueDate(Zugferd.date(invoice.precedingInvoice().date())); // BT-26
+            // BT-25 and BT-26; replaces setInvoiceReferencedDocumentID/-IssueDate, deprecated for removal
+            transaction.addInvoiceReferencedDocument(new ReferencedDocument(invoice.precedingInvoice().number(),
+                    Zugferd.date(invoice.precedingInvoice().date())));
             if (invoice.cancellationReason() != null) {
                 transaction.addNote(invoice.cancellationReason()); // BT-22
             }
