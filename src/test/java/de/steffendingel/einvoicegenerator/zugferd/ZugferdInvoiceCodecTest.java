@@ -18,6 +18,7 @@ import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
 import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodecTest;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,6 +84,7 @@ class ZugferdInvoiceCodecTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodecTest#writableInvoices")
+        @SuppressWarnings("unused") // the first parameter only names the test case
         void readsBackTheModelThatWasWritten(String description, Invoice model) throws Exception {
             Invoice invoice = PdfTestSupport.withUsableAttachments(model);
 
@@ -105,6 +107,7 @@ class ZugferdInvoiceCodecTest {
         /** If this fails because the warnings are gone, the CEN rules are fixed: allow several attachments. */
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodecTest#invoicesWithSeveralAttachments")
+        @SuppressWarnings("unused") // the first parameter only names the test case
         void severalAttachmentsGiveExactlyTheTwoFalseWarnings(String description, Invoice model) throws Exception {
             Invoice invoice = PdfTestSupport.withUsableAttachments(model);
 
@@ -219,7 +222,7 @@ class ZugferdInvoiceCodecTest {
         }
 
         @Test
-        void theEmbeddedXmlMustBeCii() throws IOException {
+        void theEmbeddedXmlMustBeCii() {
             standIn.readFormat = InvoiceFormat.ZUGFERD;
 
             assertThatThrownBy(() -> codec().readInvoice(eInvoice))
@@ -307,8 +310,10 @@ class ZugferdInvoiceCodecTest {
 
         @Test
         void anOwnTemplateCanUseTheImagesInItsDirectory() throws Exception {
-            String builtIn = new String(ZugferdInvoiceCodec.class.getResourceAsStream("/templates/invoice.ftlh")
-                    .readAllBytes(), StandardCharsets.UTF_8);
+            String builtIn;
+            try (InputStream in = ZugferdInvoiceCodec.class.getResourceAsStream("/templates/invoice.ftlh")) {
+                builtIn = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), builtIn.replace(
                     "Vielen Dank für Ihren Auftrag!",
                     "Vielen Dank für Ihren Auftrag!<img src=\"signature.png\" style=\"height: 1cm\"/>"));

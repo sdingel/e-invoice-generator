@@ -68,6 +68,7 @@ public class XmlInvoiceCodecTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invoices")
+    @SuppressWarnings("unused") // the first parameter only names the test case
     void readsBackTheWrittenInvoice(String description, Invoice invoice) throws Exception {
         byte[] xml = CODEC.writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.CII));
 

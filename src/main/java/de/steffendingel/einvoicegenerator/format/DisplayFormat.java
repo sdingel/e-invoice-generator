@@ -43,7 +43,6 @@ public final class DisplayFormat {
     public static final String DEFAULT_GROUPING_SEPARATOR = ".";
 
     /** Values formatted when the format is created, so that unsuitable patterns fail at start-up. */
-    private static final LocalDate SAMPLE_DATE = LocalDate.of(2026, 11, 9);
     private static final BigDecimal SAMPLE_MONEY = new BigDecimal("1234.56");
     private static final BigDecimal SAMPLE_HOURS = new BigDecimal("1234");
     private static final BigDecimal SAMPLE_VAT_RATE = new BigDecimal("19");

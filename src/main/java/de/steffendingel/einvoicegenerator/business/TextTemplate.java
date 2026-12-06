@@ -31,14 +31,13 @@ public final class TextTemplate {
     public TextTemplate(String what, String template, String defaultValue, Set<String> placeholders) {
         Objects.requireNonNull(what, "what must not be null");
         this.placeholders = Set.copyOf(placeholders);
-        if (template == null) {
-            template = Objects.requireNonNull(defaultValue, "defaultValue must not be null");
-        }
-        if (template.isBlank()) {
+        String text = template != null ? template
+                : Objects.requireNonNull(defaultValue, "defaultValue must not be null");
+        if (text.isBlank()) {
             throw new IllegalArgumentException(what + " must not be blank (leave the key out for the default \""
                     + defaultValue + "\")");
         }
-        this.template = template.trim();
+        this.template = text.trim();
         Matcher matcher = PLACEHOLDER.matcher(this.template);
         StringBuilder rest = new StringBuilder();
         while (matcher.find()) {

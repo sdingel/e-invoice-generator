@@ -132,7 +132,7 @@ final class CiiReader {
                 + "/udt:DateTimeString", "delivery date (BT-72)"), period.to(), "delivery date (BT-72)",
                 "end of the billing period (BT-74)");
         LineItem item = readItem(x);
-        Totals totals = readTotals(x, item);
+        Totals totals = readTotals(x);
         String currency = x.required(SETTLEMENT + "/ram:InvoiceCurrencyCode", "currency (BT-5)");
         x.requireValue(SUMMATION + "/ram:TaxTotalAmount/@currencyID", "currency of the VAT amount (BT-110)",
                 currency);
@@ -213,7 +213,7 @@ final class CiiReader {
     }
 
     /** The totals, and the amounts that the writer derives from them. */
-    private static Totals readTotals(Xml x, LineItem item) throws InvoiceValidationException {
+    private static Totals readTotals(Xml x) throws InvoiceValidationException {
         Totals totals = build("totals", () -> new Totals(
                 x.decimal(SUMMATION + "/ram:TaxBasisTotalAmount", "net amount (BT-109)"),
                 x.decimal(SUMMATION + "/ram:TaxTotalAmount", "VAT amount (BT-110)"),

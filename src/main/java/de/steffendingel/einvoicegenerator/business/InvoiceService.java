@@ -183,7 +183,7 @@ public final class InvoiceService {
     private record StoredFiles(List<StoredFileContent> read, List<UnreadableFile> unreadable) {}
 
     /** Reads every file; a file that cannot be read is reported, not an error. */
-    private StoredFiles readAll(List<String> locations) throws IOException {
+    private StoredFiles readAll(List<String> locations) {
         List<StoredFileContent> read = new ArrayList<>();
         List<UnreadableFile> unreadable = new ArrayList<>();
         for (String location : locations) {

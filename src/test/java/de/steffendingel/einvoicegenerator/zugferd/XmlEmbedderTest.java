@@ -139,7 +139,7 @@ class XmlEmbedderTest {
         }
 
         @Test
-        void findingsOfTheDelegateArePassedOn() throws IOException {
+        void findingsOfTheDelegateArePassedOn() {
             InvoiceCodec failing = new InvoiceCodec() {
                 @Override
                 public byte[] writeInvoice(InvoiceWithFormat invoiceWithFormat) throws InvoiceValidationException {
