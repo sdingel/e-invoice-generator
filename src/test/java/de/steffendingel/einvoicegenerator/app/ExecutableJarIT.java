@@ -57,6 +57,9 @@ class ExecutableJarIT {
     private List<String> java(String... args) {
         List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                // The output is read as UTF-8. Since Java 19, the JVM and JLine write redirected output in the
+                // native encoding (e.g. windows-1252); the start script switches the console to UTF-8 instead.
+                "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-Duser.home=" + home, "-jar", JAR.toAbsolutePath().toString()));
         command.addAll(List.of(args));
         return command;
