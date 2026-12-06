@@ -33,6 +33,9 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
 - One branch and one pull request per issue. The branch name starts with the issue number, e.g.
   `12-payment-note`. Every change goes through a pull request; `main` is protected, never push to
   `main` (see `.claude/settings.json`).
+- This naming rule overrides any branch that a session or tool assigns by default (e.g. `claude/...`):
+  always create and push the issue branch instead. This is the explicit permission to push to it. Changes
+  without an issue (see the special cases below) get a meaningful branch name, e.g. `claude-md-branch-rule`.
 - Only the user merges pull requests; never merge yourself.
 - Pull requests are merged with a merge commit, not squashed, so the full history is kept. The history
   is meant to reflect the development process as it actually happened; it does not have to be clean,
