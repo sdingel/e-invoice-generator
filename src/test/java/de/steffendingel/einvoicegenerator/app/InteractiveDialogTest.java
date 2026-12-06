@@ -18,12 +18,20 @@ import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -324,17 +332,53 @@ class InteractiveDialogTest {
     @Test
     void unreadableTimesheetIsReportedAndAskedAgain() throws IOException {
         Path file = Files.writeString(workDir.resolve("gesperrt.pdf"), "%PDF-1.7");
+        Runnable restore = makeUnreadable(file);
         try {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
-        } catch (UnsupportedOperationException e) {
-            Assumptions.abort("no POSIX file permissions on this system");
-        }
-        Assumptions.assumeFalse(Files.isReadable(file), "the file is still readable (e.g. running as root)");
-        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "gesperrt.pdf", "nachweis.pdf", "");
+            Assumptions.assumeFalse(Files.isReadable(file), "the file is still readable (e.g. running as root)");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "gesperrt.pdf", "nachweis.pdf", "");
 
-        assertThat(run(console)).isEqualTo(Outcome.CREATED);
-        assertThat(console.transcript()).contains("Cannot read file: " + file + " (access denied)");
-        assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Cannot read file: " + file + " (access denied)");
+            assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+        } finally {
+            restore.run();
+        }
+    }
+
+    /**
+     * Takes the read permission away from the owner of the file: with POSIX permissions on Linux and macOS, with
+     * an ACL entry on Windows. Returns what gives it back, so that {@code @TempDir} can delete the file.
+     */
+    private static Runnable makeUnreadable(Path file) throws IOException {
+        PosixFileAttributeView posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
+        if (posix != null) {
+            Set<PosixFilePermission> permissions = posix.readAttributes().permissions();
+            posix.setPermissions(Set.of());
+            return () -> unchecked(() -> posix.setPermissions(permissions));
+        }
+        AclFileAttributeView acl = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        if (acl == null) {
+            Assumptions.abort("neither POSIX file permissions nor ACLs on this system");
+        }
+        List<AclEntry> entries = acl.getAcl();
+        AclEntry denyRead = AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(acl.getOwner())
+                .setPermissions(AclEntryPermission.READ_DATA).build();
+        List<AclEntry> denied = new ArrayList<>(entries);
+        denied.add(0, denyRead); // DENY entries only take effect before the ALLOW entries
+        acl.setAcl(denied);
+        return () -> unchecked(() -> acl.setAcl(entries));
+    }
+
+    private interface IoAction {
+        void run() throws IOException;
+    }
+
+    private static void unchecked(IoAction action) {
+        try {
+            action.run();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Nested

@@ -16,8 +16,6 @@ import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -59,6 +57,9 @@ class ExecutableJarIT {
     private List<String> java(String... args) {
         List<String> command = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                // The output is read as UTF-8. Since Java 19, the JVM and JLine write redirected output in the
+                // native encoding (e.g. windows-1252); the start script switches the console to UTF-8 instead.
+                "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-Duser.home=" + home, "-jar", JAR.toAbsolutePath().toString()));
         command.addAll(List.of(args));
         return command;
@@ -82,20 +83,13 @@ class ExecutableJarIT {
     }
 
     @Test
-    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "bash on Windows (Git Bash, WSL) cannot take Windows paths")
     void startScriptRunsTheJar() throws Exception {
-        assertThat(SCRIPT).exists();
+        // Each system tests its own script: bash on Windows (Git Bash, WSL) cannot take Windows paths
+        List<String> command = OS.current() == OS.WINDOWS
+                ? List.of("cmd", "/c", WINDOWS_SCRIPT.toAbsolutePath().toString(), "--help")
+                : List.of("bash", SCRIPT.toAbsolutePath().toString(), "--help");
 
-        Result result = run(List.of("bash", SCRIPT.toAbsolutePath().toString(), "--help"), "");
-
-        assertThat(result.exitCode()).as(result.output()).isZero();
-        assertThat(result.output()).contains("Usage: e-invoice-generator");
-    }
-
-    @Test
-    @EnabledOnOs(OS.WINDOWS)
-    void windowsStartScriptRunsTheJar() throws Exception {
-        Result result = run(List.of("cmd", "/c", WINDOWS_SCRIPT.toAbsolutePath().toString(), "--help"), "");
+        Result result = run(command, "");
 
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output()).contains("Usage: e-invoice-generator");
