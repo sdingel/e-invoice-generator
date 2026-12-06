@@ -358,7 +358,7 @@ class InteractiveDialogTest {
         }
         AclFileAttributeView acl = Files.getFileAttributeView(file, AclFileAttributeView.class);
         if (acl == null) {
-            Assumptions.abort("neither POSIX file permissions nor ACLs on this system");
+            return Assumptions.abort("neither POSIX file permissions nor ACLs on this system");
         }
         List<AclEntry> entries = acl.getAcl();
         AclEntry denyRead = AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(acl.getOwner())
