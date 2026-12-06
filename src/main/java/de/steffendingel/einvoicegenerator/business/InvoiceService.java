@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -123,21 +124,27 @@ public final class InvoiceService {
     }
 
     /**
-     * Checks for double billing: reads all stored files for this customer and period (both file name templates,
-     * no dry runs) and sorts out the invoices that were cancelled.
+     * Checks for double billing: reads all stored files of the billing period (both file name templates, no dry
+     * runs), keeps those whose buyer has the customer number of the customer and sorts out the invoices that were
+     * cancelled. The customer number identifies the customer, so an invoice is found even if the customer's name has
+     * changed since.
      *
-     * @return the invoices that are not cancelled, those that are, and the files that could not be read
+     * @return the invoices of the customer that are not cancelled, those that are, and all files of the period that
+     *         could not be read (each of them could be an invoice of the customer)
      * @throws IOException if the stored files cannot be listed
      */
     public ExistingInvoices findExisting(Customer customer, BillingPeriod period) throws IOException {
         Objects.requireNonNull(customer, "customer must not be null");
         Objects.requireNonNull(period, "period must not be null");
-        StoredFiles files = readAll(archive.find(customer, period));
-        List<StoredFileContent> cancellations = files.read().stream().filter(file -> file.invoice().isCancellation())
+        StoredFiles files = readAll(archive.find(period));
+        List<StoredFileContent> ofCustomer = files.read().stream()
+                .filter(file -> customer.isBuyerOf(file.invoice()))
+                .toList();
+        List<StoredFileContent> cancellations = ofCustomer.stream().filter(file -> file.invoice().isCancellation())
                 .toList();
         List<String> notCancelled = new ArrayList<>();
         List<CancelledInvoice> cancelled = new ArrayList<>();
-        for (StoredFileContent file : files.read()) {
+        for (StoredFileContent file : ofCustomer) {
             if (file.invoice().isCancellation()) {
                 continue;
             }
@@ -229,6 +236,14 @@ public final class InvoiceService {
                     + invoice.invoiceNumber() + ", not " + number);
         }
         return invoice;
+    }
+
+    /**
+     * The seller from the current configuration, with bank details; a cancellation gets it (without bank details)
+     * instead of the seller of the original.
+     */
+    public Seller seller() {
+        return factory.seller();
     }
 
     /** Takes the next invoice number (without using it up) and builds the invoice. */

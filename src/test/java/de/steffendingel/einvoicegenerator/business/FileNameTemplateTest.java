@@ -109,14 +109,14 @@ class FileNameTemplateTest {
     }
 
     @Test
-    void patternFindsOtherInvoicesOfTheSameCustomerAndPeriod() {
+    void patternFindsOtherInvoicesOfThePeriodOfAnyCustomer() {
         FileNameTemplate template = new FileNameTemplate(null);
-        var pattern = template.patternFor(TestData.customer(), TestData.invoice().period());
+        var pattern = template.patternFor(TestData.invoice().period());
 
         assertThat(pattern.matcher("2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf").matches()).isTrue();
         assertThat(pattern.matcher("2026-12-01 Max Mustermann Beispielkunde Rechnung 310 für 2026-10.pdf").matches()).isTrue();
+        assertThat(pattern.matcher("2026-11-02 Max Mustermann Anderer Kunde Rechnung 302 für 2026-10.pdf").matches()).isTrue();
         assertThat(pattern.matcher("2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-09.pdf").matches()).isFalse();
-        assertThat(pattern.matcher("2026-11-02 Max Mustermann Anderer Kunde Rechnung 302 für 2026-10.pdf").matches()).isFalse();
     }
 
     @Test

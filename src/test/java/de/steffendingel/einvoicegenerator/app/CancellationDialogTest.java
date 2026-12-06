@@ -7,6 +7,7 @@ import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.Customer;
@@ -72,11 +73,11 @@ class CancellationDialogTest {
     }
 
     /** The example invoice as read back, with another buyer. */
-    private static Invoice withBuyer(String name, Address address) {
+    private static Invoice withBuyer(String name, String customerNumber, Address address) {
         Invoice invoice = TestData.invoice();
         Buyer buyer = invoice.buyer();
         return InvoiceBuilder.copyOf(invoice)
-                .buyer(new Buyer(name, address, buyer.customerNumber(), buyer.email(), buyer.contact())).build();
+                .buyer(new Buyer(name, address, customerNumber, buyer.email(), buyer.contact())).build();
     }
 
     @Test
@@ -253,88 +254,101 @@ class CancellationDialogTest {
     class CustomerOfTheOriginal {
 
         @Test
-        void isFoundByTheTrimmedName() {
-            archive.put(ORIGINAL, withBuyer(" Muster AG ", TestData.customer().address()));
+        void isFoundByTheTrimmedCustomerNumber() {
+            archive.put(ORIGINAL, withBuyer("Muster AG", " 10027 ", TestData.customer().address()));
+            // the contact and e-mail of the example buyer differ from those of muster
+            ScriptedConsole console = new ScriptedConsole("y", "", "", "");
 
-            assertThat(run("302", new ScriptedConsole("", "", ""))).isEqualTo(Outcome.CREATED);
+            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Customer                 muster (Muster AG)\n");
             assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
                     .isEqualTo("muster");
         }
 
         @Test
-        void isChosenIfNoCustomerHasTheName() {
-            archive.put(ORIGINAL, withBuyer("Alte Firma GmbH", TestData.customer().address()));
-            ScriptedConsole console = new ScriptedConsole("", "3", "muster", "", "", "");
+        void isNotFoundByTheName() {
+            archive.put(ORIGINAL, withBuyer("Beispiel GmbH", "K-0815", TestData.customer().address()));
+            ScriptedConsole console = new ScriptedConsole();
 
-            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript())
-                    .contains("ℹ No customer in customers.yaml has the name of the buyer of invoice 302:\n"
-                            + "  Alte Firma GmbH\n"
-                            + "  Beispielweg 2, 54321 Beispielstadt, DE\n"
-                            + "Customer:\n"
-                            + "  1) beispiel     Beispiel GmbH\n"
-                            + "  2) muster       Muster AG\n"
-                            + "Choice: \n"
-                            + "  Please enter a number from 1 to 2 or a customer ID.\n"
-                            + "Choice: 3\n"
-                            + "  Please enter a number from 1 to 2 or a customer ID.\n"
-                            + "Choice: muster\n"
-                            + "Cancellation date");
-            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
-                    .isEqualTo("muster");
-            assertThat(console.allAnswersUsed()).isTrue();
+            assertThat(run("302", console)).isEqualTo(Outcome.FAILED);
+            assertThat(console.transcript()).endsWith("✘ No customer in customers.yaml has the customer number K-0815"
+                    + " of the buyer of invoice 302 (Beispiel GmbH). Was the customer number changed? It identifies the"
+                    + " customer and must not be changed once it was used on an invoice.");
+            assertThat(archive.stored).isEmpty();
         }
 
         @Test
-        void isChosenIfMoreThanOneCustomerHasTheName() {
-            Customer second = new Customer("beispiel-zwei", "Beispiel GmbH", null, TestData.customer().address(),
-                    "K-4712", null, null, new BigDecimal("100"), 14, "Beratung", null);
-            customers = List.of(TestData.customer(), second);
-            ScriptedConsole console = new ScriptedConsole("2", "", "", "");
+        void withoutDifferencesIsNotAskedAbout() {
+            ScriptedConsole console = new ScriptedConsole("", "", "");
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript())
-                    .contains("ℹ More than one customer in customers.yaml has the name of the buyer of invoice 302:");
-            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
-                    .isEqualTo("beispiel-zwei");
+            assertThat(console.transcript()).doesNotContain("differs").doesNotContain("Continue anyway?");
         }
 
         @Test
-        void withAnotherAddressAbortsByDefault() {
-            archive.put(ORIGINAL, withBuyer("Beispiel GmbH", OTHER_ADDRESS));
+        void withDifferencesAbortsByDefault() {
+            Invoice original = InvoiceBuilder.copyOf(withBuyer("Beispiel AG", "K-4711", OTHER_ADDRESS))
+                    .seller(otherSeller()).build();
+            archive.put(ORIGINAL, original);
             ScriptedConsole console = new ScriptedConsole("");
 
             assertThat(run("302", console)).isEqualTo(Outcome.ABORTED);
             assertThat(console.transcript())
                     .endsWith("Customer                 beispiel (Beispiel GmbH)\n"
-                            + "⚠ The address of beispiel in customers.yaml differs from invoice 302; the cancellation"
-                            + " gets the address from customers.yaml.\n"
-                            + "  Invoice 302            Neue Straße 5, 54321 Beispielstadt, DE\n"
-                            + "  customers.yaml         Beispielweg 2, 54321 Beispielstadt, DE\n"
+                            + "⚠ The configuration differs from invoice 302; the cancellation gets buyer and seller"
+                            + " from the configuration:\n"
+                            + "  Buyer name:\n"
+                            + "    Invoice 302          Beispiel AG\n"
+                            + "    Configuration        Beispiel GmbH\n"
+                            + "  Buyer address:\n"
+                            + "    Invoice 302          Neue Straße 5, 54321 Beispielstadt, DE\n"
+                            + "    Configuration        Beispielweg 2, 54321 Beispielstadt, DE\n"
+                            + "  Seller name:\n"
+                            + "    Invoice 302          Max Mustermann IT\n"
+                            + "    Configuration        Max Mustermann\n"
+                            + "  Seller VAT ID:\n"
+                            + "    Invoice 302          DE999999999\n"
+                            + "    Configuration        DE123456789\n"
                             + "Continue anyway? [y/N]: \n"
                             + "Aborted, no cancellation was created.");
+            assertThat(archive.stored).isEmpty();
         }
 
         @Test
-        void withAnotherAddressCanBeConfirmedAndGetsTheConfiguredAddress() {
-            archive.put(ORIGINAL, withBuyer("Beispiel GmbH", OTHER_ADDRESS));
+        void showsAMissingContactOrEMailAsNone() {
+            Invoice original = TestData.invoice();
+            Buyer buyer = original.buyer();
+            archive.put(ORIGINAL, InvoiceBuilder.copyOf(original).buyer(new Buyer(buyer.name(), buyer.address(),
+                    buyer.customerNumber(), null, "Hans Muster")).build());
+            ScriptedConsole console = new ScriptedConsole("n");
+
+            assertThat(run("302", console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript()).contains("  Buyer contact:\n"
+                    + "    Invoice 302          Hans Muster\n"
+                    + "    Configuration        Erika Musterfrau\n"
+                    + "  Buyer e-mail:\n"
+                    + "    Invoice 302          (none)\n"
+                    + "    Configuration        buchhaltung@example.com\n");
+        }
+
+        @Test
+        void withConfirmedDifferencesGetsBuyerAndSellerFromTheConfiguration() {
+            archive.put(ORIGINAL, InvoiceBuilder.copyOf(withBuyer("Beispiel AG", "K-4711", OTHER_ADDRESS))
+                    .seller(otherSeller()).build());
 
             assertThat(run("302", new ScriptedConsole("y", "", "", ""))).isEqualTo(Outcome.CREATED);
-            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().buyer().address())
-                    .isEqualTo(TestData.customer().address());
+            assertThat(archive.stored).singleElement().satisfies(prepared -> {
+                assertThat(prepared.invoice().buyer().name()).isEqualTo("Beispiel GmbH");
+                assertThat(prepared.invoice().buyer().address()).isEqualTo(TestData.customer().address());
+                assertThat(prepared.invoice().seller()).isEqualTo(TestData.seller().withoutBankDetails());
+            });
         }
 
-        @Test
-        void chosenWithAnotherAddressIsChosenAgainWhenDeclined() {
-            customers = List.of(TestData.customer(), muster(OTHER_ADDRESS));
-            archive.put(ORIGINAL, withBuyer("Alte Firma GmbH", TestData.customer().address()));
-            ScriptedConsole console = new ScriptedConsole("2", "n", "1", "", "", "");
-
-            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript()).contains("⚠ The address of muster in customers.yaml differs");
-            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
-                    .isEqualTo("beispiel");
-            assertThat(console.allAnswersUsed()).isTrue();
+        /** The example seller with another name and VAT ID, as on an older invoice. */
+        private Seller otherSeller() {
+            Seller seller = TestData.seller();
+            return new Seller("Max Mustermann IT", seller.address(), "DE999999999", seller.taxNumber(), seller.iban(),
+                    seller.bic(), seller.email(), seller.phone());
         }
     }
 

@@ -5,6 +5,7 @@ import static de.steffendingel.einvoicegenerator.api.Checks.requirePositiveWithT
 import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
 import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Invoice;
 
 import java.math.BigDecimal;
 import java.util.Objects;
@@ -54,5 +55,13 @@ public record Customer(String id, String name, String shortName, Address address
         }
         requireText(itemName, "itemName");
         references = references == null ? ConfiguredReferences.NONE : references;
+    }
+
+    /**
+     * Whether the buyer of the invoice is this customer: the customer number identifies the customer, also after a
+     * change of the name or address.
+     */
+    public boolean isBuyerOf(Invoice invoice) {
+        return customerNumber.equals(invoice.buyer().customerNumber().trim());
     }
 }

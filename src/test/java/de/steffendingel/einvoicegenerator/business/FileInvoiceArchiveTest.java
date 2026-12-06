@@ -163,7 +163,6 @@ class FileInvoiceArchiveTest {
         void doesNotBlockTheRealInvoice() throws IOException {
             archive().storeDryRun(TestData.prepared(), "dry run".getBytes());
 
-            assertThat(archive().find(TestData.customer(), TestData.invoice().period())).isEmpty();
             assertThat(archive().find(TestData.invoice().period())).isEmpty();
             String stored = archive().store(TestData.prepared(), CONTENT);
 
@@ -176,7 +175,7 @@ class FileInvoiceArchiveTest {
             FileInvoiceArchive archive = new FileInvoiceArchive(invoicesDir, "{number} {customerId} {period}.PDF");
             archive.storeDryRun(TestData.prepared(), CONTENT);
 
-            assertThat(archive.find(TestData.customer(), TestData.invoice().period())).isEmpty();
+            assertThat(archive.find(TestData.invoice().period())).isEmpty();
             assertThat(archive.store(TestData.prepared(), CONTENT)).endsWith("302 beispiel 2026-10.PDF");
         }
     }
@@ -195,27 +194,22 @@ class FileInvoiceArchiveTest {
 
         @Test
         void findsNothingWithoutDirectoryOrInvoices() throws IOException {
-            assertThat(archive().find(TestData.customer(), TestData.invoice().period())).isEmpty();
             assertThat(archive().find(TestData.invoice().period())).isEmpty();
             Files.createDirectories(invoicesDir);
-            assertThat(archive().find(TestData.customer(), TestData.invoice().period())).isEmpty();
             assertThat(archive().find(TestData.invoice().period())).isEmpty();
         }
 
         @Test
-        void findsAnInvoiceForTheSameCustomerAndPeriod() throws IOException {
+        void findsAnInvoiceOfThePeriod() throws IOException {
             String stored = archive().store(TestData.prepared(), CONTENT);
 
-            assertThat(archive().find(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10))))
-                    .containsExactly(stored);
+            assertThat(archive().find(BillingPeriod.of(YearMonth.of(2026, 10)))).containsExactly(stored);
         }
 
         @Test
-        void ignoresOtherPeriodsAndCustomers() throws IOException {
+        void ignoresOtherPeriods() throws IOException {
             archive().store(TestData.prepared(), CONTENT);
 
-            assertThat(archive().find(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 9)))).isEmpty();
-            assertThat(archive().find(otherCustomer, BillingPeriod.of(YearMonth.of(2026, 10)))).isEmpty();
             assertThat(archive().find(BillingPeriod.of(YearMonth.of(2026, 9)))).isEmpty();
         }
 
@@ -228,7 +222,7 @@ class FileInvoiceArchiveTest {
             archive().storeDryRun(invoiceFor(TestData.customer(), "312", YearMonth.of(2026, 10)), CONTENT);
 
             // "2026-11-02 … Rechnung 302", "2026-12-01 … Rechnung 311", "2026-12-01 … Stornorechnung 310"
-            assertThat(archive().find(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10))))
+            assertThat(archive().find(BillingPeriod.of(YearMonth.of(2026, 10))))
                     .containsExactly(first, correction, cancellation);
         }
 
@@ -398,7 +392,6 @@ class FileInvoiceArchiveTest {
         void areFoundWithTheInvoicesOfTheSamePeriod() throws IOException {
             String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
 
-            assertThat(archive().find(TestData.customer(), TestData.invoice().period())).containsExactly(cancellation);
             assertThat(archive().find(TestData.invoice().period())).containsExactly(cancellation);
         }
 
@@ -407,7 +400,7 @@ class FileInvoiceArchiveTest {
             FileInvoiceArchive same = new FileInvoiceArchive(invoicesDir, "{number} {period}", "{number} {period}");
             String stored = same.store(TestData.preparedCancellation(), CONTENT);
 
-            assertThat(same.find(TestData.customer(), TestData.invoice().period())).containsExactly(stored);
+            assertThat(same.find(TestData.invoice().period())).containsExactly(stored);
         }
 
         @Test

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
@@ -84,19 +86,11 @@ class InvoiceServiceTest {
         }
     }
 
-    /**
-     * Archive in memory: file name → content; dry runs separately. Finds the files whose names contain the
-     * customer ID; the period is not looked at.
-     */
+    /** Archive in memory: file name → content; dry runs separately. Finding by period returns all files. */
     static class Archive implements InvoiceArchive {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         final Map<String, byte[]> dryRuns = new LinkedHashMap<>();
         IOException storeFailure;
-
-        @Override
-        public List<String> find(Customer customer, BillingPeriod period) {
-            return files.keySet().stream().filter(name -> name.contains(customer.id())).toList();
-        }
 
         @Override
         public List<String> find(BillingPeriod period) {
@@ -275,13 +269,38 @@ class InvoiceServiceTest {
                     .isEqualTo(new InvoiceService.ExistingInvoices(List.of(), List.of(), List.of()));
         }
 
+        /** The example invoice with this number for a buyer with this name and customer number. */
+        private Invoice invoiceFor(String number, String name, String customerNumber) {
+            Invoice invoice = TestData.invoice(number);
+            Buyer buyer = invoice.buyer();
+            return InvoiceBuilder.copyOf(invoice).buyer(new Buyer(name, buyer.address(), customerNumber,
+                    buyer.email(), buyer.contact())).build();
+        }
+
         @Test
         void findExistingReportsAnInvoiceThatIsNotCancelled() throws IOException {
             store("302_beispiel.pdf", TestData.invoice("302"));
-            store("303_muster.pdf", TestData.invoice("303"));
+            store("303_muster.pdf", invoiceFor("303", "Muster AG", "10027"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of()));
+        }
+
+        @Test
+        void findExistingFindsTheCustomerByTheCustomerNumberOnly() throws IOException {
+            store("302_renamed.pdf", invoiceFor("302", "Alter Name GmbH", " K-4711 "));
+            store("303_same-name.pdf", invoiceFor("303", TestData.customer().name(), "K-0815"));
+
+            assertThat(service().findExisting(TestData.customer(), period).notCancelled())
+                    .containsExactly("302_renamed.pdf");
+        }
+
+        @Test
+        void findExistingReportsUnreadableFilesOfAllCustomers() throws IOException {
+            archive.files.put("301_muster.pdf", "not an e-invoice".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(service().findExisting(TestData.customer(), period).unreadable())
+                    .extracting(InvoiceService.UnreadableFile::location).containsExactly("301_muster.pdf");
         }
 
         @Test

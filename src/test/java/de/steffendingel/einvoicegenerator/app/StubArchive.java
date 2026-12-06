@@ -6,7 +6,6 @@ import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
-import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.business.NoSuchInvoiceException;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
@@ -20,7 +19,7 @@ import java.util.Map;
 
 /**
  * Archive in memory for the dialog tests: stored files are given as location → invoice; the content of a file is
- * its location, which {@link #codec()} turns back into the invoice. Finding by customer or period returns all
+ * its location, which {@link #codec()} turns back into the invoice. Finding by period returns all
  * stored files.
  */
 final class StubArchive implements InvoiceArchive {
@@ -41,11 +40,6 @@ final class StubArchive implements InvoiceArchive {
     /** A file that is found but cannot be read, e.g. one that was not created by the tool. */
     void putUnreadable(String location) {
         files.put(location, null);
-    }
-
-    @Override
-    public List<String> find(Customer customer, BillingPeriod period) {
-        return List.copyOf(files.keySet());
     }
 
     @Override

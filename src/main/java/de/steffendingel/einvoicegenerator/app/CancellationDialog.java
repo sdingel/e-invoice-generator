@@ -1,7 +1,9 @@
 package de.steffendingel.einvoicegenerator.app;
 
+import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
@@ -16,17 +18,23 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * The dialog of {@code e-invoice-generator cancel}: cancels a stored invoice completely. Asks for the number of
  * the invoice (unless it was given on the command line), shows the original, finds its customer in the current
- * configuration, asks for the cancellation date and an optional reason, shows a summary and creates the
- * cancellation after confirmation. The texts are English; dates and amounts are shown and read in the formats of
+ * configuration by the customer number of the buyer, asks for the cancellation date and an optional reason, shows a
+ * summary and creates the cancellation after confirmation. The texts are English; dates and amounts are shown and read in the formats of
  * the invoice.
  *
  * <p>Stops with an error if there is no invoice with this number (given on the command line; entered in the
- * dialog, it is asked again), if it is itself a cancellation or if it was already cancelled. Stored files that
- * cannot be read are warned about, as each of them could be the cancellation.
+ * dialog, it is asked again), if it is itself a cancellation, if it was already cancelled or if no customer has the
+ * customer number of its buyer. Stored files that cannot be read are warned about, as each of them could be the
+ * cancellation.
+ *
+ * <p>The cancellation gets buyer and seller from the current configuration, everything else from the original
+ * (decided in #82). If the buyer (name, address, contact, e-mail) or the seller (name, address, VAT ID) in the
+ * configuration differs from the original, the differences are shown and have to be confirmed.
  *
  * <p>In a dry run the cancellation is stored as a dry run and the invoice counter is not changed; an earlier
  * cancellation of the invoice is then only a note.
@@ -105,8 +113,11 @@ public final class CancellationDialog {
             return stop.get();
         }
 
-        Optional<Customer> customer = askCustomer(original);
+        Optional<Customer> customer = findCustomer(original);
         if (customer.isEmpty()) {
+            return Outcome.FAILED;
+        }
+        if (!confirmDifferences(original, customer.get())) {
             return abort();
         }
         LocalDate cancellationDate = askCancellationDate(original);
@@ -170,43 +181,60 @@ public final class CancellationDialog {
     }
 
     /**
-     * The customer whose name is the buyer name of the original; if there is not exactly one, the customer is
-     * chosen. A customer whose address differs from the original has to be confirmed.
-     *
-     * @return the customer, or empty if the address of the only matching customer was not confirmed
+     * The customer with the customer number of the buyer of the original; prints an error if there is none (there is
+     * at most one, as customer numbers are unique in {@code customers.yaml}).
      */
-    private Optional<Customer> askCustomer(Invoice original) {
-        String buyerName = original.buyer().name().trim();
-        List<Customer> matches = customers.stream().filter(customer -> customer.name().trim().equals(buyerName))
-                .toList();
-        if (matches.size() == 1) {
-            Customer customer = matches.get(0);
-            console.println(row("Customer", customer.id() + " (" + customer.name() + ")"));
-            return confirmAddress(customer, original) ? Optional.of(customer) : Optional.empty();
+    private Optional<Customer> findCustomer(Invoice original) {
+        Optional<Customer> customer = customers.stream().filter(c -> c.isBuyerOf(original)).findFirst();
+        if (customer.isEmpty()) {
+            console.println("✘ No customer in customers.yaml has the customer number "
+                    + original.buyer().customerNumber() + " of the buyer of invoice " + original.invoiceNumber() + " ("
+                    + original.buyer().name() + "). Was the customer number changed? It identifies the customer and"
+                    + " must not be changed once it was used on an invoice.");
+            return Optional.empty();
         }
-        console.println((matches.isEmpty() ? "ℹ No customer" : "ℹ More than one customer")
-                + " in customers.yaml has the name of the buyer of invoice " + original.invoiceNumber() + ":");
-        console.println("  " + original.buyer().name());
-        console.println("  " + DialogSupport.address(original.buyer().address()));
-        while (true) {
-            console.println("Customer:");
-            Customer customer = support.askCustomer(customers, false);
-            if (confirmAddress(customer, original)) {
-                return Optional.of(customer);
-            }
-        }
+        console.println(row("Customer", customer.get().id() + " (" + customer.get().name() + ")"));
+        return customer;
     }
 
-    /** Whether the address is the same as on the original, or the difference was confirmed. */
-    private boolean confirmAddress(Customer customer, Invoice original) {
-        if (customer.address().equals(original.buyer().address())) {
+    /** A value of buyer or seller that differs between the original and the current configuration. */
+    private record Difference(String label, String original, String current) {}
+
+    /**
+     * Whether buyer and seller in the configuration are the same as on the original, or the differences were
+     * confirmed.
+     */
+    private boolean confirmDifferences(Invoice original, Customer customer) {
+        Buyer buyer = original.buyer();
+        Seller seller = original.seller();
+        Seller current = service.seller();
+        List<Difference> differences = Stream.of(
+                        new Difference("Buyer name", buyer.name(), customer.name()),
+                        new Difference("Buyer address", DialogSupport.address(buyer.address()),
+                                DialogSupport.address(customer.address())),
+                        new Difference("Buyer contact", buyer.contact(), customer.contact()),
+                        new Difference("Buyer e-mail", buyer.email(), customer.email()),
+                        new Difference("Seller name", seller.name(), current.name()),
+                        new Difference("Seller address", DialogSupport.address(seller.address()),
+                                DialogSupport.address(current.address())),
+                        new Difference("Seller VAT ID", seller.vatId(), current.vatId()))
+                .filter(difference -> !Objects.equals(difference.original(), difference.current()))
+                .toList();
+        if (differences.isEmpty()) {
             return true;
         }
-        console.println("⚠ The address of " + customer.id() + " in customers.yaml differs from invoice "
-                + original.invoiceNumber() + "; the cancellation gets the address from customers.yaml.");
-        console.println(row("  Invoice " + original.invoiceNumber(), DialogSupport.address(original.buyer().address())));
-        console.println(row("  customers.yaml", DialogSupport.address(customer.address())));
+        console.println("⚠ The configuration differs from invoice " + original.invoiceNumber() + "; the cancellation"
+                + " gets buyer and seller from the configuration:");
+        for (Difference difference : differences) {
+            console.println("  " + difference.label() + ":");
+            console.println(row("    Invoice " + original.invoiceNumber(), orNone(difference.original())));
+            console.println(row("    Configuration", orNone(difference.current())));
+        }
         return support.askYesNo("Continue anyway?", false);
+    }
+
+    private static String orNone(String value) {
+        return value == null ? "(none)" : value;
     }
 
     /**

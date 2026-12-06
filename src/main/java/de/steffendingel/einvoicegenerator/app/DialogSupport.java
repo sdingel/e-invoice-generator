@@ -35,18 +35,17 @@ final class DialogSupport {
     }
 
     /**
-     * Lists the customers and asks for one by its number in the list or its ID (in any case).
-     *
-     * @param withDefault whether Enter chooses the first customer
+     * Lists the customers and asks for one by its number in the list or its ID (in any case); Enter chooses the
+     * first customer.
      */
-    Customer askCustomer(List<Customer> customers, boolean withDefault) {
+    Customer askCustomer(List<Customer> customers) {
         for (int i = 0; i < customers.size(); i++) {
             Customer customer = customers.get(i);
             console.println(String.format(Locale.ROOT, "  %d) %-12s %s", i + 1, customer.id(), customer.name()));
         }
         while (true) {
-            String answer = console.readLine(withDefault ? "Choice [1]: " : "Choice: ").trim();
-            if (answer.isEmpty() && withDefault) {
+            String answer = console.readLine("Choice [1]: ").trim();
+            if (answer.isEmpty()) {
                 return customers.get(0);
             }
             for (int i = 0; i < customers.size(); i++) {

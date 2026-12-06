@@ -52,19 +52,11 @@ public interface InvoiceArchive {
     }
 
     /**
-     * Finds all stored invoices and cancellations for this customer and billing period, e.g. for the warning
-     * about double billing. The cancellation of an invoice has the same customer and period, so it is found
-     * too. Dry runs are ignored. The files are not read; see {@link #read}.
+     * Finds all stored invoices and cancellations for this billing period, of any customer, e.g. for the warning
+     * about double billing or to find the cancellation of an invoice. Dry runs are ignored. The files are not read;
+     * see {@link #read}.
      *
      * @return where the files are stored, sorted; may contain files that are not what their names say
-     */
-    List<String> find(Customer customer, BillingPeriod period) throws IOException;
-
-    /**
-     * Finds all stored invoices and cancellations for this billing period, of any customer, e.g. to find the
-     * cancellation of an invoice even if the customer's name has changed since. Dry runs are ignored.
-     *
-     * @return where the files are stored, sorted
      */
     List<String> find(BillingPeriod period) throws IOException;
 

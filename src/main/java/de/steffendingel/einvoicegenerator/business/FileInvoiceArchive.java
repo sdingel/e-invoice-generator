@@ -95,13 +95,6 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     @Override
-    public List<String> find(Customer customer, BillingPeriod period) throws IOException {
-        Objects.requireNonNull(customer, "customer must not be null");
-        Objects.requireNonNull(period, "period must not be null");
-        return findBoth(template -> template.patternFor(customer, period));
-    }
-
-    @Override
     public List<String> find(BillingPeriod period) throws IOException {
         Objects.requireNonNull(period, "period must not be null");
         return findBoth(template -> template.patternFor(period));

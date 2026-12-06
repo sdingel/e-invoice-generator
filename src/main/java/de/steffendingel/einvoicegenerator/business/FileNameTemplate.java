@@ -116,18 +116,6 @@ final class FileNameTemplate {
     }
 
     /**
-     * Matches file names of any invoice for this customer and period (other date and number); may also match
-     * dry run files (see {@link #isDryRun}).
-     */
-    Pattern patternFor(Customer customer, BillingPeriod period) {
-        return pattern(Map.of(
-                "period", MONTH.format(period.from()),
-                "customerShortName", customer.shortName(),
-                "customerName", customer.name(),
-                "customerId", customer.id()));
-    }
-
-    /**
      * Matches file names of any invoice for this period, of any customer (other date and number); without
      * {@code {period}} in the template, of any period. May also match dry run files (see {@link #isDryRun}).
      */

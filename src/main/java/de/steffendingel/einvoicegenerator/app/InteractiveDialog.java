@@ -149,7 +149,7 @@ public final class InteractiveDialog {
 
     private Customer askCustomer() {
         console.println("Customer:");
-        return support.askCustomer(customers, true);
+        return support.askCustomer(customers);
     }
 
     /**
