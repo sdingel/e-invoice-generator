@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
+import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
-import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
@@ -63,7 +63,7 @@ class CancellationDialogTest {
                 nextNumber++;
             }
         };
-        InvoiceFormat format = InvoiceFormat.defaults();
+        DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
                 new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
                 (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
@@ -79,7 +79,7 @@ class CancellationDialogTest {
     }
 
     private Outcome run(String number, ScriptedConsole console) {
-        return new CancellationDialog(service(), customers, console, TODAY, InvoiceFormat.defaults(), number, dryRun)
+        return new CancellationDialog(service(), customers, console, TODAY, DisplayFormat.defaults(), number, dryRun)
                 .run();
     }
 
@@ -99,7 +99,7 @@ class CancellationDialogTest {
         assertThat(archive.stored).singleElement().satisfies(cancellation -> {
             assertThat(cancellation.isCancellation()).isTrue();
             assertThat(cancellation.number()).isEqualTo("310");
-            assertThat(cancellation.precedingInvoice().number()).isEqualTo("302");
+            assertThat(cancellation.precedingInvoice().invoiceNumber()).isEqualTo("302");
             assertThat(cancellation.customer()).isEqualTo(TestData.customer());
             assertThat(cancellation.invoiceDate()).isEqualTo(TODAY);
             assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");

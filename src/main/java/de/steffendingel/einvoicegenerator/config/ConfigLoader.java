@@ -1,22 +1,11 @@
 package de.steffendingel.einvoicegenerator.config;
 
-import com.fasterxml.jackson.core.JacksonException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.type.LogicalType;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Seller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -29,6 +18,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.type.LogicalType;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 /**
  * Reads {@code settings.yaml} and {@code customers.yaml}. The YAML is mapped directly onto the records
@@ -62,11 +63,11 @@ public final class ConfigLoader {
 
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
-                                String cancellationFileName, InvoiceFormatFile invoiceFormat, String paymentNote,
+                                String cancellationFileName, DisplayFormatFile displayFormat, String paymentNote,
                                 String cancellationNote, String timesheetLabel, BigDecimal vatRate,
                                 String currency) {}
 
-    private record InvoiceFormatFile(String date, String shortDate, String month, String money, String hours,
+    private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate, String decimalSeparator, String groupingSeparator) {}
 
     private record CustomersFile(List<Customer> customers) {}
@@ -84,7 +85,7 @@ public final class ConfigLoader {
         if (Files.isRegularFile(outputDir)) {
             throw new ConfigException(file + ": outputDir is a file, not a directory: " + outputDir);
         }
-        InvoiceFormat invoiceFormat = invoiceFormat(raw.invoiceFormat(), file);
+        DisplayFormat displayFormat = displayFormat(raw.displayFormat(), file);
         PaymentNote paymentNote;
         try {
             paymentNote = new PaymentNote(raw.paymentNote());
@@ -108,7 +109,7 @@ public final class ConfigLoader {
         Settings settings;
         try {
             settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), raw.cancellationFileName(),
-                    invoiceFormat, paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency(),
+                    displayFormat, paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency(),
                     baseDir.resolve(COUNTER_FILE_NAME));
         } catch (IllegalArgumentException e) {
             // the message starts with the key, e.g. "vatRate must ..."
@@ -118,26 +119,26 @@ public final class ConfigLoader {
         return settings;
     }
 
-    /** E.g. {@code vatRate: 7.5} with {@code invoiceFormat.vatRate: "0 %"}: report now, not when generating. */
+    /** E.g. {@code vatRate: 7.5} with {@code displayFormat.vatRate: "0 %"}: report now, not when generating. */
     private static void checkVatRateFitsFormat(Settings settings, Path file) throws ConfigException {
         try {
-            settings.invoiceFormat().vatRate(settings.vatRate());
+            settings.displayFormat().vatRate(settings.vatRate());
         } catch (IllegalArgumentException e) {
             throw new ConfigException(file + ": vatRate " + settings.vatRate().toPlainString()
-                    + " cannot be shown with invoiceFormat.vatRate: " + e.getMessage(), e);
+                    + " cannot be shown with displayFormat.vatRate: " + e.getMessage(), e);
         }
     }
 
-    private static InvoiceFormat invoiceFormat(InvoiceFormatFile raw, Path file) throws ConfigException {
+    private static DisplayFormat displayFormat(DisplayFormatFile raw, Path file) throws ConfigException {
         if (raw == null) {
-            return InvoiceFormat.defaults();
+            return DisplayFormat.defaults();
         }
         try {
-            return new InvoiceFormat(raw.date(), raw.shortDate(), raw.month(), raw.money(), raw.hours(),
+            return new DisplayFormat(raw.date(), raw.shortDate(), raw.month(), raw.money(), raw.hours(),
                     raw.vatRate(), raw.decimalSeparator(), raw.groupingSeparator());
         } catch (IllegalArgumentException e) {
             // the message starts with the key, e.g. "money: ..."
-            throw new ConfigException(file + ": invoiceFormat." + e.getMessage(), e);
+            throw new ConfigException(file + ": displayFormat." + e.getMessage(), e);
         }
     }
 

@@ -10,7 +10,7 @@ import java.util.Set;
  * {@code paymentNote} in {@code settings.yaml}, e.g. {@code "Zahlbar bis {dueDate} ohne Abzug."}.
  *
  * <p>Placeholders: {@code {dueDate}} and {@code {invoiceDate}} in format {@code date} of
- * {@link InvoiceFormat}, {@code {paymentTermDays}} (the payment term of the customer in days).
+ * {@link DisplayFormat}, {@code {paymentTermDays}} (the payment term of the customer in days).
  */
 public final class PaymentNote {
 
@@ -28,7 +28,7 @@ public final class PaymentNote {
     }
 
     /** The note for an invoice with these dates. */
-    public String format(LocalDate invoiceDate, LocalDate dueDate, int paymentTermDays, InvoiceFormat format) {
+    public String format(LocalDate invoiceDate, LocalDate dueDate, int paymentTermDays, DisplayFormat format) {
         Objects.requireNonNull(invoiceDate, "invoiceDate must not be null");
         Objects.requireNonNull(dueDate, "dueDate must not be null");
         Objects.requireNonNull(format, "format must not be null");

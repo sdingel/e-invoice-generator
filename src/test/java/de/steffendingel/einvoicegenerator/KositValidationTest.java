@@ -9,6 +9,7 @@ import de.kosit.validationtool.api.InputFactory;
 import de.kosit.validationtool.api.Result;
 import de.kosit.validationtool.impl.DefaultCheck;
 import de.kosit.validationtool.impl.xml.ProcessorProvider;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
@@ -16,12 +17,11 @@ import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.TestData;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.numbering.FileInvoiceNumberSource;
@@ -43,7 +43,6 @@ import net.sf.saxon.s9api.Processor;
 import net.sf.saxon.s9api.SaxonApiException;
 import net.sf.saxon.s9api.XPathCompiler;
 import net.sf.saxon.s9api.XPathSelector;
-
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -74,7 +73,7 @@ class KositValidationTest {
         OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
         InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
                 new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
-                new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
+                new PdfBoxTextVerifier(), DisplayFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
                 new FileInvoiceArchive(tempDir.resolve("invoices"), null), new ZugferdInvoiceReader());
         Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
@@ -113,7 +112,7 @@ class KositValidationTest {
 
     @Test
     void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
-        Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+        Invoice inDkk = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
         byte[] dkkXml = new ZugferdXmlGenerator().generateXml(inDkk, List.of());
         assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");

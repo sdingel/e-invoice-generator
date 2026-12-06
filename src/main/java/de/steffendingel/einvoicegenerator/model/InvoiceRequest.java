@@ -1,7 +1,9 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.requireAnswered;
-import static de.steffendingel.einvoicegenerator.model.Checks.requirePositiveWithTwoDecimals;
+import static de.steffendingel.einvoicegenerator.api.Checks.requirePositiveWithTwoDecimals;
+import static de.steffendingel.einvoicegenerator.model.References.requireAnswered;
+
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

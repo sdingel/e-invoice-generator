@@ -1,12 +1,16 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.optionalText;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireAnswered;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNegative;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNotNegative;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNotPositive;
-import static de.steffendingel.einvoicegenerator.model.Checks.requirePositive;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNegative;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNotNegative;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNotPositive;
+import static de.steffendingel.einvoicegenerator.api.Checks.requirePositive;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.model.References.requireAnswered;
+
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -74,9 +78,9 @@ public record Invoice(InvoiceType type, String number, LocalDate invoiceDate, Lo
                 throw new IllegalArgumentException("a cancellation has no dueDate");
             }
             Objects.requireNonNull(precedingInvoice, "precedingInvoice of a cancellation must not be null");
-            if (invoiceDate.isBefore(precedingInvoice.date())) {
+            if (invoiceDate.isBefore(precedingInvoice.invoiceDate())) {
                 throw new IllegalArgumentException("invoiceDate of a cancellation must not be before the date of"
-                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.date());
+                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.invoiceDate());
             }
             requireNegative(hours, "hours of a cancellation");
             requireNotPositive(netAmount, "netAmount of a cancellation");

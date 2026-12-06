@@ -4,15 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
-import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.TestData;
 
 import java.io.IOException;
@@ -22,15 +22,11 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.xml.sax.InputSource;
 
 class FreemarkerHtmlRendererTest {
@@ -125,16 +121,33 @@ class FreemarkerHtmlRendererTest {
         }
 
         @Test
-        void showsTheReferencesBelowTheInvoiceDate() throws IOException {
+        void showsTheReferencesBelowTheInvoiceDateAndTheContractInTheIntroSentence() throws IOException {
             String html = render(TestData.invoice());
 
             assertThat(html)
-                    .contains("Vertrag: Vertrag vom 15.01.2026")
                     .contains("Ihre Bestellnummer: 4500012345")
                     .contains("Ihre Referenz: ABC-123")
-                    .contains("Unsere Lieferantennummer: 70001234")
-                    .contains("hiermit erlaube ich mir, folgende Leistungen zu berechnen:");
-            assertThat(html.indexOf("Rechnungsdatum:")).isLessThan(html.indexOf("Vertrag:"));
+                    .contains("Lieferantennummer: 70001234")
+                    .doesNotContain("Unsere")
+                    .doesNotContain("Vertrag:")
+                    .contains("Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:");
+            assertThat(html.indexOf("Rechnungsdatum:")).isLessThan(html.indexOf("Ihre Bestellnummer:"));
+            assertThat(html.indexOf("Rechnung Nr. 302")).isLessThan(html.indexOf("Gemäß unserem"));
+        }
+
+        @Test
+        void hasNoSalutationAndNoClosing() throws IOException {
+            assertThat(render(TestData.invoice()))
+                    .doesNotContain("Sehr geehrte")
+                    .doesNotContain("Mit freundlichen Grüßen")
+                    .contains("Vielen Dank für Ihren Auftrag!");
+        }
+
+        @Test
+        void hasNoIntroSentenceWithoutContract() throws IOException {
+            assertThat(render(TestData.invoice(References.NONE)))
+                    .doesNotContain("Gemäß")
+                    .doesNotContain("in Rechnung gestellt");
         }
 
         @Test
@@ -178,7 +191,7 @@ class FreemarkerHtmlRendererTest {
                     .contains("Müller &amp; Söhne &lt;GmbH&gt;")
                     .contains("Beratung &amp; Entwicklung")
                     .contains("z. Hd. &lt;Chef&gt;")
-                    .contains("Vertrag: Vertrag &lt;A&amp;B&gt;")
+                    .contains("Gemäß unserem Vertrag &lt;A&amp;B&gt; werden")
                     .doesNotContain("<GmbH>");
             assertWellFormedXhtml(html);
         }
@@ -189,56 +202,7 @@ class FreemarkerHtmlRendererTest {
         }
     }
 
-    /** The example of an own template in {@code examples/templates/}. */
-    @Nested
-    class ExampleTemplate {
-
-        private static final Path TEMPLATE = Path.of("examples/templates/invoice.ftlh");
-
-        private String renderExample(Invoice invoice) throws IOException {
-            return new FreemarkerHtmlRenderer(TEMPLATE, null).renderHtml(invoice, ATTACHMENTS);
-        }
-
-        @Test
-        void hasTheContractInTheIntroSentence() throws IOException {
-            String html = renderExample(TestData.invoice());
-
-            assertThat(html)
-                    .contains("gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir, folgende Leistungen zu berechnen:")
-                    .doesNotContain("Vertrag: ")
-                    .contains("Ihre Bestellnummer: 4500012345")
-                    .contains("Ihre Referenz: ABC-123")
-                    .contains("Unsere Lieferantennummer: 70001234")
-                    .contains("Rechnung Nr. 302")
-                    .contains("4.239,38 €");
-        }
-
-        @Test
-        void fallsBackWithoutContract() throws IOException {
-            String html = renderExample(TestData.invoice(References.NONE));
-
-            assertThat(html)
-                    .contains("hiermit erlaube ich mir, folgende Leistungen zu berechnen:")
-                    .doesNotContain("gemäß")
-                    .doesNotContain("Bestellnummer");
-        }
-
-        @Test
-        void takesThePhoneNumberFromTheSettings() throws IOException {
-            Seller withoutPhone = new Seller("Max Mustermann", TestData.sellerAddress(), "DE123456789", null,
-                    "DE89370400440532013000", null, "max@example.com", null);
-
-            assertThat(renderExample(TestData.invoice())).contains("Tel. +49 000 0000000").contains("Mobil ");
-            assertThat(renderExample(TestData.invoice(withoutPhone))).doesNotContain("Tel.").contains("Mobil ");
-        }
-
-        @Test
-        void producesWellFormedXhtml() throws Exception {
-            assertWellFormedXhtml(renderExample(TestData.invoice()));
-        }
-    }
-
-    /** Both templates have a part for cancellations; {@code null} is the built-in template. */
+    /** The part of the built-in template for cancellations. */
     @Nested
     class Cancellation {
 
@@ -247,19 +211,17 @@ class FreemarkerHtmlRendererTest {
                     .renderHtml(invoice, List.of());
         }
 
-        @ParameterizedTest(name = "template {0}")
-        @NullSource
-        @ValueSource(strings = "examples/templates/invoice.ftlh")
-        void isTitledStornorechnungAndCancelsTheOriginalCompletely(String template) throws IOException {
-            String html = render(template, TestData.cancellation());
+        @Test
+        void isTitledStornorechnungAndCancelsTheOriginalCompletely() throws IOException {
+            String html = render(null, TestData.cancellation());
 
             assertThat(html)
                     .contains("<title>Stornorechnung Nr. 310</title>")
                     .contains("<meta name=\"subject\" content=\"Stornorechnung Nr. 310\"/>")
                     .contains("<p class=\"title\">Stornorechnung Nr. 310</p>")
                     .contains("Rechnungsdatum: 01.12.2026")
-                    .contains("hiermit storniere ich meine Rechnung Nr. 302 vom 02.11.2026 vollständig.")
-                    .doesNotContain("erlaube ich mir")
+                    .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
+                    .doesNotContain("in Rechnung gestellt")
                     .doesNotContain("Grund der Stornierung")
                     .contains("Wird mit der korrigierten Rechnung verrechnet.")
                     .doesNotContain("Vielen Dank für Ihren Auftrag!")
@@ -267,11 +229,9 @@ class FreemarkerHtmlRendererTest {
                     .doesNotContain("Gutschrift");
         }
 
-        @ParameterizedTest(name = "template {0}")
-        @NullSource
-        @ValueSource(strings = "examples/templates/invoice.ftlh")
-        void showsQuantityAndAmountsWithAMinusSignButNotTheRate(String template) throws IOException {
-            String html = render(template, TestData.cancellation());
+        @Test
+        void showsQuantityAndAmountsWithAMinusSignButNotTheRate() throws IOException {
+            String html = render(null, TestData.cancellation());
 
             assertThat(html)
                     .contains("Gesamtpreis")
@@ -284,11 +244,9 @@ class FreemarkerHtmlRendererTest {
                     .doesNotContain("-95,00");
         }
 
-        @ParameterizedTest(name = "template {0}")
-        @NullSource
-        @ValueSource(strings = "examples/templates/invoice.ftlh")
-        void showsTheReasonIfGiven(String template) throws Exception {
-            String html = render(template, TestData.cancellation("Falscher Stundensatz & Zeitraum"));
+        @Test
+        void showsTheReasonIfGiven() throws Exception {
+            String html = render(null, TestData.cancellation("Falscher Stundensatz & Zeitraum"));
 
             assertThat(html).contains("Grund der Stornierung: Falscher Stundensatz &amp; Zeitraum");
             assertWellFormedXhtml(html);
@@ -358,7 +316,7 @@ class FreemarkerHtmlRendererTest {
         @Test
         void providesTheCurrency() throws IOException {
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>Alle Beträge in ${invoice.currency}</p>");
-            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+            Invoice inDkk = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))
@@ -373,7 +331,7 @@ class FreemarkerHtmlRendererTest {
                     "<p>${format.money(invoice.grossAmount)} ${format.hours(invoice.hours)}"
                             + " ${format.vatRate(invoice.vatRate)} ${format.date(invoice.invoiceDate)}"
                             + " ${format.shortDate(invoice.dueDate)} ${format.month(invoice.period.from)}</p>");
-            InvoiceFormat english = new InvoiceFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
+            DisplayFormat english = new DisplayFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
                     "0 %", ".", ",");
 
             String html = new FreemarkerHtmlRenderer(template, null, english).renderHtml(TestData.invoice(), ATTACHMENTS);

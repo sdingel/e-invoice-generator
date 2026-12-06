@@ -1,11 +1,15 @@
 package de.steffendingel.einvoicegenerator.einvoice;
 
-import de.steffendingel.einvoicegenerator.model.Address;
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.Seller;
 import de.steffendingel.einvoicegenerator.model.Timesheet;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
 
 import org.mustangproject.BankDetails;
 import org.mustangproject.Contact;
@@ -16,10 +20,6 @@ import org.mustangproject.ReferencedDocument;
 import org.mustangproject.TradeParty;
 import org.mustangproject.ZUGFeRD.TransactionCalculator;
 import org.mustangproject.ZUGFeRD.ZUGFeRD2PullProvider;
-
-import java.io.IOException;
-import java.util.List;
-import java.util.Objects;
 
 /**
  * Step ⑦ with Mustang: maps the invoice to a Mustang invoice and creates the CII XML (ZUGFeRD,
@@ -77,8 +77,8 @@ public final class ZugferdXmlGenerator implements EInvoiceXmlGenerator {
                 .addItem(new Item(product, invoice.hourlyRate(), invoice.hours()));
         if (invoice.isCancellation()) {
             // BT-25 and BT-26; replaces setInvoiceReferencedDocumentID/-IssueDate, deprecated for removal
-            transaction.addInvoiceReferencedDocument(new ReferencedDocument(invoice.precedingInvoice().number(),
-                    Zugferd.date(invoice.precedingInvoice().date())));
+            transaction.addInvoiceReferencedDocument(new ReferencedDocument(invoice.precedingInvoice().invoiceNumber(),
+                    Zugferd.date(invoice.precedingInvoice().invoiceDate())));
             if (invoice.cancellationReason() != null) {
                 transaction.addNote(invoice.cancellationReason()); // BT-22
             }

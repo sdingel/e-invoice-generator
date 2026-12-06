@@ -15,14 +15,16 @@
                  hourlyRate, netAmount, vatRate (in percent, e.g. 19), vatAmount, grossAmount,
                  paymentNote (formatted, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; also in the XML),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
-                 invoice as confirmed in the dialog, each may be missing; also in the XML),
+                 invoice as confirmed in the dialog, each may be missing; also in the XML; the contract
+                 is used in the intro sentence "Gemäß unserem ${references.contract} werden ...", so it
+                 must fit after "unserem", e.g. "Vertrag vom 15.01.2026"),
                  cancellation (true for a cancellation, see below)
 
   Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
   differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
   negative hours and amounts (the hourly rate stays positive); its paymentNote is the cancellation note
   from settings.yaml. Additional variables:
-    invoice      precedingInvoice.number/date (the cancelled invoice),
+    invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
                  cancellationReason (may be missing)
   The text check after rendering expects the number of the cancelled invoice and the negative total.
   Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
@@ -33,7 +35,7 @@
                  (customer.references are only the configured defaults: use invoice.references)
     attachments  list of attachment labels, e.g. "Tätigkeitsnachweis 10/2026"
     logo         file URI of the logo (missing if no logo is configured)
-    format       formatting helpers; the formats come from "invoiceFormat" in settings.yaml:
+    format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
                  money(amount)    e.g. "3.562,50 €" (with the currency symbol)
                  hours(hours)     e.g. "37,50"
                  vatRate(rate)    e.g. "19 %" (with the percent sign)
@@ -175,21 +177,18 @@
   <#assign references = invoice.references>
   <div class="invoice-details">
     <div>Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
-    <#if references.contract??><div>Vertrag: ${references.contract}</div></#if>
     <#if references.orderNumber??><div>Ihre Bestellnummer: ${references.orderNumber}</div></#if>
     <#if references.buyerReference??><div>Ihre Referenz: ${references.buyerReference}</div></#if>
-    <#if references.supplierNumber??><div>Unsere Lieferantennummer: ${references.supplierNumber}</div></#if>
+    <#if references.supplierNumber??><div>Lieferantennummer: ${references.supplierNumber}</div></#if>
   </div>
 
   <p class="title">${documentTitle} Nr. ${invoice.number}</p>
 
-  <p>Sehr geehrte Damen und Herren,</p>
-
   <#if invoice.cancellation>
-  <p>hiermit storniere ich meine Rechnung Nr. ${invoice.precedingInvoice.number} vom ${format.date(invoice.precedingInvoice.date)} vollständig.</p>
+  <p>Die Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} wird hiermit vollständig storniert.</p>
   <#if invoice.cancellationReason??><p>Grund der Stornierung: ${invoice.cancellationReason}</p></#if>
-  <#else>
-  <p>hiermit erlaube ich mir, folgende Leistungen zu berechnen:</p>
+  <#elseif references.contract??>
+  <p>Gemäß unserem ${references.contract} werden folgende Leistungen in Rechnung gestellt:</p>
   </#if>
 
   <table class="items">
@@ -233,8 +232,6 @@
   <p>${invoice.paymentNote}<br/>
   Vielen Dank für Ihren Auftrag!</p>
   </#if>
-
-  <p>Mit freundlichen Grüßen</p>
 
   <#if attachments?has_content>
   <div class="attachments">

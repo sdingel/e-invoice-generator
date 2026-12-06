@@ -1,6 +1,6 @@
 package de.steffendingel.einvoicegenerator.archive;
 
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 

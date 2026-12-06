@@ -3,13 +3,13 @@ package de.steffendingel.einvoicegenerator.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.Seller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -83,7 +83,7 @@ class ConfigLoaderTest {
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
             assertThat(settings.cancellationFileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
-            assertThat(settings.invoiceFormat()).hasToString(InvoiceFormat.defaults().toString());
+            assertThat(settings.displayFormat()).hasToString(DisplayFormat.defaults().toString());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
@@ -158,7 +158,7 @@ class ConfigLoaderTest {
             assertThat(settings.fileNameTemplate()).isNull();
             assertThat(settings.cancellationFileNameTemplate()).isNull();
             assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
-            assertThat(settings.invoiceFormat()).isSameAs(InvoiceFormat.defaults());
+            assertThat(settings.displayFormat()).isSameAs(DisplayFormat.defaults());
             assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
             assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.vatRate()).isEqualByComparingTo("19");
@@ -235,10 +235,10 @@ class ConfigLoaderTest {
         }
 
         @Test
-        void readsThePaymentNoteAndTheInvoiceFormat() throws Exception {
+        void readsThePaymentNoteAndTheDisplayFormat() throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\n"
                     + "paymentNote: \"Payable by {dueDate} ({paymentTermDays} days).\"\n"
-                    + "invoiceFormat:\n"
+                    + "displayFormat:\n"
                     + "  date: yyyy-MM-dd\n"
                     + "  money: \"€ #,##0.00\"\n"
                     + "  decimalSeparator: \".\"\n"
@@ -247,23 +247,23 @@ class ConfigLoaderTest {
             Settings settings = loader().loadSettings(file);
 
             assertThat(settings.paymentNote()).hasToString("Payable by {dueDate} ({paymentTermDays} days).");
-            InvoiceFormat format = settings.invoiceFormat();
+            DisplayFormat format = settings.displayFormat();
             assertThat(format.date(LocalDate.of(2026, 11, 2))).isEqualTo("2026-11-02");
             assertThat(format.money(new BigDecimal("3562.50"))).isEqualTo("€ 3,562.50");
             assertThat(format.shortDate(LocalDate.of(2026, 11, 2))).isEqualTo("02.11.26"); // default
         }
 
         @Test
-        void reportsAnInvalidInvoiceFormat() throws IOException {
-            Path money = write("money.yaml", SELLER + "outputDir: out\ninvoiceFormat:\n  money: \"#,##0 €\"\n");
-            Path typo = write("typo.yaml", SELLER + "outputDir: out\ninvoiceFormat:\n  monney: \"#,##0.00\"\n");
+        void reportsAnInvalidDisplayFormat() throws IOException {
+            Path money = write("money.yaml", SELLER + "outputDir: out\ndisplayFormat:\n  money: \"#,##0 €\"\n");
+            Path typo = write("typo.yaml", SELLER + "outputDir: out\ndisplayFormat:\n  monney: \"#,##0.00\"\n");
 
             assertThatThrownBy(() -> loader().loadSettings(money))
                     .isInstanceOf(ConfigException.class)
-                    .hasMessageContaining("money.yaml: invoiceFormat.money: the pattern must have exactly two decimals");
+                    .hasMessageContaining("money.yaml: displayFormat.money: the pattern must have exactly two decimals");
             assertThatThrownBy(() -> loader().loadSettings(typo))
                     .isInstanceOf(ConfigException.class)
-                    .hasMessageContaining("invoiceFormat.monney: Unrecognized field \"monney\"");
+                    .hasMessageContaining("displayFormat.monney: Unrecognized field \"monney\"");
         }
 
         @Test
@@ -357,16 +357,16 @@ class ConfigLoaderTest {
         @Test
         void rejectsAVatRateThatTheVatRateFormatCannotShow() throws Exception {
             Path tooPrecise = write("precise.yaml", SELLER + "outputDir: out\nvatRate: 7.5\n"
-                    + "invoiceFormat:\n  vatRate: \"0 %\"\n");
+                    + "displayFormat:\n  vatRate: \"0 %\"\n");
             Path fits = write("fits.yaml", SELLER + "outputDir: out\nvatRate: 7\n"
-                    + "invoiceFormat:\n  vatRate: \"0 %\"\n");
+                    + "displayFormat:\n  vatRate: \"0 %\"\n");
 
             assertThatThrownBy(() -> loader().loadSettings(tooPrecise))
                     .isInstanceOf(ConfigException.class)
-                    .hasMessageContaining("precise.yaml: vatRate 7.5 cannot be shown with invoiceFormat.vatRate:"
+                    .hasMessageContaining("precise.yaml: vatRate 7.5 cannot be shown with displayFormat.vatRate:"
                             + " VAT rate 7.5 has more decimals than the pattern \"0 %\" shows");
             Settings settings = loader().loadSettings(fits);
-            assertThat(settings.invoiceFormat().vatRate(settings.vatRate())).isEqualTo("7 %");
+            assertThat(settings.displayFormat().vatRate(settings.vatRate())).isEqualTo("7 %");
         }
 
         @Test

@@ -15,25 +15,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class InvoiceFormatTest {
+class DisplayFormatTest {
 
-    private static final InvoiceFormat GERMAN = InvoiceFormat.defaults();
+    private static final DisplayFormat GERMAN = DisplayFormat.defaults();
     private static final LocalDate DATE = LocalDate.of(2026, 11, 2);
 
-    private static InvoiceFormat english() {
-        return new InvoiceFormat("MM/dd/yyyy", "M/d/yy", "MM/yyyy", "€#,##0.00", "#,##0.0#", "0.# %", ".", ",");
+    private static DisplayFormat english() {
+        return new DisplayFormat("MM/dd/yyyy", "M/d/yy", "MM/yyyy", "€#,##0.00", "#,##0.0#", "0.# %", ".", ",");
     }
 
-    private static InvoiceFormat withNumbers(String money, String hours, String vatRate) {
-        return new InvoiceFormat(null, null, null, money, hours, vatRate, null, null);
+    private static DisplayFormat withNumbers(String money, String hours, String vatRate) {
+        return new DisplayFormat(null, null, null, money, hours, vatRate, null, null);
     }
 
-    private static InvoiceFormat withDates(String date, String shortDate, String month) {
-        return new InvoiceFormat(date, shortDate, month, null, null, null, null, null);
+    private static DisplayFormat withDates(String date, String shortDate, String month) {
+        return new DisplayFormat(date, shortDate, month, null, null, null, null, null);
     }
 
-    private static InvoiceFormat withSeparators(String decimal, String grouping) {
-        return new InvoiceFormat(null, null, null, null, null, null, decimal, grouping);
+    private static DisplayFormat withSeparators(String decimal, String grouping) {
+        return new DisplayFormat(null, null, null, null, null, null, decimal, grouping);
     }
 
     @Nested
@@ -78,7 +78,7 @@ class InvoiceFormatTest {
 
         @Test
         void areTheSameAsAllNull() {
-            assertThat(new InvoiceFormat(null, null, null, null, null, null, null, null))
+            assertThat(new DisplayFormat(null, null, null, null, null, null, null, null))
                     .hasToString(GERMAN.toString());
             assertThat(GERMAN.decimalSeparator()).isEqualTo(',');
             assertThat(GERMAN.hoursDecimals()).isEqualTo(2);
@@ -90,7 +90,7 @@ class InvoiceFormatTest {
 
         @Test
         void usesTheConfiguredPatternsAndSeparators() {
-            InvoiceFormat english = english();
+            DisplayFormat english = english();
 
             assertThat(english.money(new BigDecimal("3562.50"))).isEqualTo("€3,562.50");
             assertThat(english.hours(new BigDecimal("37.5"))).isEqualTo("37.5");
@@ -103,7 +103,7 @@ class InvoiceFormatTest {
 
         @Test
         void withoutGroupingSeparator() {
-            InvoiceFormat format = withSeparators(",", "");
+            DisplayFormat format = withSeparators(",", "");
 
             assertThat(format.money(new BigDecimal("1234567.89"))).isEqualTo("1234567,89 €");
         }
@@ -115,7 +115,7 @@ class InvoiceFormatTest {
 
         @Test
         void withQuotedTextInTheDatePattern() {
-            InvoiceFormat format = withDates("d'.' 'of' M yyyy", null, "'Monat' M/yyyy");
+            DisplayFormat format = withDates("d'.' 'of' M yyyy", null, "'Monat' M/yyyy");
 
             assertThat(format.date(DATE)).isEqualTo("2. of 11 2026");
             assertThat(format.month(DATE)).isEqualTo("Monat 11/2026");
@@ -123,7 +123,7 @@ class InvoiceFormatTest {
 
         @Test
         void withoutSeparatorsBetweenTheDateFields() {
-            InvoiceFormat format = withDates("yyyyMMdd", null, null);
+            DisplayFormat format = withDates("yyyyMMdd", null, null);
 
             assertThat(format.date(DATE)).isEqualTo("20261102");
             assertThat(format.parseDate("20261102")).isEqualTo(DATE);
@@ -135,7 +135,7 @@ class InvoiceFormatTest {
 
         @Test
         void rejectsHoursWithMoreDecimalsThanThePatternShows() {
-            InvoiceFormat format = withNumbers(null, "#,##0.0", null);
+            DisplayFormat format = withNumbers(null, "#,##0.0", null);
 
             assertThat(format.hours(new BigDecimal("37.50"))).isEqualTo("37,5");
             assertThatIllegalArgumentException().isThrownBy(() -> format.hours(new BigDecimal("37.25")))
@@ -145,7 +145,7 @@ class InvoiceFormatTest {
 
         @Test
         void rejectsAVatRateWithMoreDecimalsThanThePatternShows() {
-            InvoiceFormat format = withNumbers(null, null, "0 %");
+            DisplayFormat format = withNumbers(null, null, "0 %");
 
             assertThat(format.vatRate(new BigDecimal("19"))).isEqualTo("19 %");
             assertThatIllegalArgumentException().isThrownBy(() -> format.vatRate(new BigDecimal("7.5")))

@@ -5,7 +5,7 @@ import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
 import de.steffendingel.einvoicegenerator.archive.NoSuchInvoiceException;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
@@ -43,7 +43,7 @@ public final class CancellationDialog {
     private final List<Customer> customers;
     private final Console console;
     private final LocalDate today;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
     private final String number;
     private final boolean dryRun;
     private final DialogSupport support;
@@ -54,7 +54,7 @@ public final class CancellationDialog {
      * @param dryRun whether to create the cancellation as a dry run (see {@link InvoiceService#generateDryRun})
      */
     public CancellationDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                              InvoiceFormat format, String number, boolean dryRun) {
+                              DisplayFormat format, String number, boolean dryRun) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
@@ -98,7 +98,7 @@ public final class CancellationDialog {
         printOriginal(original);
         if (original.isCancellation()) {
             console.println("✘ Invoice " + original.number() + " is itself a cancellation"
-                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().number())
+                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().invoiceNumber())
                     + " and cannot be cancelled.");
             return Outcome.FAILED;
         }
@@ -244,8 +244,8 @@ public final class CancellationDialog {
     private void printSummary(Invoice cancellation) {
         console.println(DialogSupport.LINE);
         console.println("Cancellation no. " + cancellation.number() + " to " + cancellation.customer().name());
-        console.println(row("Cancels invoice", cancellation.precedingInvoice().number() + " of "
-                + format.date(cancellation.precedingInvoice().date())));
+        console.println(row("Cancels invoice", cancellation.precedingInvoice().invoiceNumber() + " of "
+                + format.date(cancellation.precedingInvoice().invoiceDate())));
         console.println(row("Cancellation date", format.date(cancellation.invoiceDate())));
         console.println(row("Billing period", format.date(cancellation.period().from()) + " – "
                 + format.date(cancellation.period().to())));

@@ -154,11 +154,11 @@ public final class App {
             return EXIT_ERROR;
         }
         if (options.command() == Command.CANCEL) {
-            return exitCode(new CancellationDialog(service, customers, console, today, settings.invoiceFormat(),
+            return exitCode(new CancellationDialog(service, customers, console, today, settings.displayFormat(),
                     options.invoiceNumber(), options.dryRun()).run());
         }
         return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
-                settings.invoiceFormat(), settings.timesheetLabel(), options.dryRun()).run());
+                settings.displayFormat(), settings.timesheetLabel(), options.dryRun()).run());
     }
 
     /** The exit code for how the dialog ended. */
@@ -177,12 +177,12 @@ public final class App {
         Path templateDirectory = settings.templateFile().map(Path::getParent).orElse(null);
         return new InvoiceService(
                 numbers,
-                new InvoiceCalculator(settings.seller(), settings.invoiceFormat(), settings.paymentNote(),
+                new InvoiceCalculator(settings.seller(), settings.displayFormat(), settings.paymentNote(),
                         settings.cancellationNote(), settings.vatRate(), settings.currency()),
-                new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.invoiceFormat()),
+                new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.displayFormat()),
                 new OpenHtmlToPdfConverter(templateDirectory),
                 new PdfBoxTextVerifier(),
-                settings.invoiceFormat(),
+                settings.displayFormat(),
                 new PdfBoxPageAppender(),
                 new VeraPdfValidator(),
                 new ZugferdXmlGenerator(),

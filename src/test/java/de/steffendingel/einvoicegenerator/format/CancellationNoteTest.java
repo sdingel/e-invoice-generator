@@ -3,8 +3,6 @@ package de.steffendingel.einvoicegenerator.format;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import de.steffendingel.einvoicegenerator.model.PrecedingInvoice;
-
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
@@ -14,21 +12,22 @@ import org.junit.jupiter.params.provider.ValueSource;
 class CancellationNoteTest {
 
     private static final LocalDate CANCELLATION_DATE = LocalDate.of(2026, 12, 1);
-    private static final PrecedingInvoice ORIGINAL = new PrecedingInvoice("302", LocalDate.of(2026, 11, 2));
+    private static final String ORIGINAL_NUMBER = "302";
+    private static final LocalDate ORIGINAL_DATE = LocalDate.of(2026, 11, 2);
 
     @Test
     void defaultSaysThatItIsSetOffAgainstTheCorrectedInvoice() {
-        assertThat(new CancellationNote(null).format(CANCELLATION_DATE, ORIGINAL, InvoiceFormat.defaults()))
+        assertThat(new CancellationNote(null).format(CANCELLATION_DATE, ORIGINAL_NUMBER, ORIGINAL_DATE, DisplayFormat.defaults()))
                 .isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
     }
 
     @Test
     void replacesAllPlaceholdersInTheDateFormat() {
-        InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         CancellationNote note = new CancellationNote(
                 "Cancelled on {invoiceDate}: invoice {precedingInvoiceNumber} of {precedingInvoiceDate}.");
 
-        assertThat(note.format(CANCELLATION_DATE, ORIGINAL, format))
+        assertThat(note.format(CANCELLATION_DATE, ORIGINAL_NUMBER, ORIGINAL_DATE, format))
                 .isEqualTo("Cancelled on 2026-12-01: invoice 302 of 2026-11-02.");
     }
 

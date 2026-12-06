@@ -1,14 +1,14 @@
 package de.steffendingel.einvoicegenerator;
 
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.archive.NoSuchInvoiceException;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceXmlGenerator;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.html.InvoiceHtmlRenderer;
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
@@ -134,7 +134,7 @@ public final class InvoiceService {
     private final InvoiceHtmlRenderer htmlRenderer;
     private final HtmlToPdfConverter pdfConverter;
     private final PdfTextVerifier textVerifier;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
     private final PdfPageAppender pageAppender;
     private final PdfAValidator pdfAValidator;
     private final EInvoiceXmlGenerator xmlGenerator;
@@ -152,7 +152,7 @@ public final class InvoiceService {
      * @param reader reads stored invoices back (not one of the steps)
      */
     public InvoiceService(InvoiceNumberSource numbers, InvoiceCalculator calculator, InvoiceHtmlRenderer htmlRenderer,
-                          HtmlToPdfConverter pdfConverter, PdfTextVerifier textVerifier, InvoiceFormat format,
+                          HtmlToPdfConverter pdfConverter, PdfTextVerifier textVerifier, DisplayFormat format,
                           PdfPageAppender pageAppender,
                           PdfAValidator pdfAValidator, EInvoiceXmlGenerator xmlGenerator, EInvoiceXmlEmbedder xmlEmbedder,
                           EInvoiceValidator eInvoiceValidator, InvoiceArchive archive,
@@ -236,7 +236,7 @@ public final class InvoiceService {
         return files.stream()
                 .filter(file -> file.invoice().isCancellation())
                 .filter(file -> file.invoice().precedingInvoice() != null
-                        && file.invoice().precedingInvoice().number().equals(invoice.number()))
+                        && file.invoice().precedingInvoice().invoiceNumber().equals(invoice.number()))
                 .findFirst();
     }
 
@@ -403,7 +403,7 @@ public final class InvoiceService {
      */
     private List<String> expectedTexts(Invoice invoice) {
         return invoice.isCancellation()
-                ? List.of(invoice.number(), invoice.precedingInvoice().number(), format.money(invoice.grossAmount()))
+                ? List.of(invoice.number(), invoice.precedingInvoice().invoiceNumber(), format.money(invoice.grossAmount()))
                 : List.of(invoice.number(), format.money(invoice.grossAmount()));
     }
 

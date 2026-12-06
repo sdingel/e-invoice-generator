@@ -1,9 +1,13 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
+
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Totals;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Objects;
 
@@ -16,7 +20,7 @@ import java.util.Objects;
  * refers to the cancelled invoice ({@code precedingInvoice}); the reader checks that the type code, the sign of
  * the hours and the preceding invoice fit together.
  *
- * <p>The amounts follow the calculation rules of the tool (see {@code InvoiceCalculator}): net = hours ×
+ * <p>The amounts follow the calculation rule of the tool ({@link Totals#calculate}): net = hours ×
  * hourly rate, VAT = net × VAT rate / 100, both rounded half up to two decimals, and gross = net + VAT. All
  * amounts have exactly two decimals.
  *
@@ -62,20 +66,15 @@ public record StoredInvoice(String typeCode, String number, LocalDate invoiceDat
         requireText(buyerName, "buyerName");
         Objects.requireNonNull(buyerAddress, "buyerAddress must not be null");
 
-        // The same rules as in InvoiceCalculator
-        requireEqual(netAmount, round(hours.multiply(hourlyRate)), "netAmount", "hours × hourlyRate");
-        requireEqual(vatAmount, round(netAmount.multiply(vatRate).movePointLeft(2)), "vatAmount",
-                "netAmount × vatRate / 100");
+        Totals expected = Totals.calculate(hours, hourlyRate, vatRate);
+        requireEqual(netAmount, expected.netAmount(), "netAmount", "hours × hourlyRate");
+        requireEqual(vatAmount, expected.vatAmount(), "vatAmount", "netAmount × vatRate / 100");
         requireEqual(grossAmount, netAmount.add(vatAmount), "grossAmount", "netAmount + vatAmount");
     }
 
     /** Whether this is a cancellation (type code 384). */
     public boolean isCancellation() {
         return InvoiceType.CANCELLATION.typeCode().equals(typeCode);
-    }
-
-    private static BigDecimal round(BigDecimal amount) {
-        return amount.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
     }
 
     private static void requireTwoDecimals(BigDecimal amount, String name) {

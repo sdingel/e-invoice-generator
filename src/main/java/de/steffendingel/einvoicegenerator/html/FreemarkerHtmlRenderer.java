@@ -1,6 +1,6 @@
 package de.steffendingel.einvoicegenerator.html;
 
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import freemarker.core.TemplateClassResolver;
 import freemarker.template.Configuration;
@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * configured by the user.
  *
  * <p>The template gets the records of the model ({@code invoice}, {@code seller}, {@code customer}),
- * the attachment labels, the optional logo and the configured {@link InvoiceFormat} as {@code format}. HTML
+ * the attachment labels, the optional logo and the configured {@link DisplayFormat} as {@code format}. HTML
  * escaping is active because templates use the {@code .ftlh} extension. The built-in {@code ?new} is disabled,
  * so a template cannot create Java objects.
  *
@@ -46,7 +46,7 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
     private final Configuration configuration;
     private final String templateName;
     private final Path logo;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
 
     /** Uses the built-in template, no logo and the default formats. */
     public FreemarkerHtmlRenderer() throws IOException {
@@ -55,7 +55,7 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
 
     /** Uses the default formats. */
     public FreemarkerHtmlRenderer(Path template, Path logo) throws IOException {
-        this(template, logo, InvoiceFormat.defaults());
+        this(template, logo, DisplayFormat.defaults());
     }
 
     /**
@@ -63,7 +63,7 @@ public final class FreemarkerHtmlRenderer implements InvoiceHtmlRenderer {
      * @param logo     logo file or {@code null} for no logo
      * @param format   the formats for {@code format} in the template
      */
-    public FreemarkerHtmlRenderer(Path template, Path logo, InvoiceFormat format) throws IOException {
+    public FreemarkerHtmlRenderer(Path template, Path logo, DisplayFormat format) throws IOException {
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.configuration = new Configuration(VERSION);
         configuration.setLocale(Locale.ROOT);

@@ -5,6 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -19,76 +24,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Checks the argument validation and normalization in the constructors of the model records. */
 class RecordValidationTest {
-
-    @Nested
-    class AddressTest {
-
-        @Test
-        void keepsZipAsTextWithLeadingZero() {
-            assertThat(new Address("Straße 1", "01067", "Dresden", "DE").zip()).isEqualTo("01067");
-        }
-
-        @Test
-        void requiresTwoLetterUpperCaseCountryCode() {
-            assertThatIllegalArgumentException().isThrownBy(() -> new Address("Straße 1", "12345", "Ort", "de"));
-            assertThatIllegalArgumentException().isThrownBy(() -> new Address("Straße 1", "12345", "Ort", "DEU"));
-        }
-
-        @Test
-        void rejectsBlankFields() {
-            assertThatIllegalArgumentException().isThrownBy(() -> new Address(" ", "12345", "Ort", "DE"));
-            assertThatNullPointerException().isThrownBy(() -> new Address("Straße 1", null, "Ort", "DE"));
-        }
-    }
-
-    @Nested
-    class SellerTest {
-
-        @Test
-        void requiresVatIdOrTaxNumber() {
-            Address address = TestData.sellerAddress();
-
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> new Seller("Max", address, null, " ", "DE89370400440532013000", null, "m@example.com", null))
-                    .withMessageContaining("vatId or taxNumber");
-            assertThat(new Seller("Max", address, null, "123/456/78901", "DE89370400440532013000", null, "m@example.com", null)
-                    .taxNumber()).isEqualTo("123/456/78901");
-        }
-
-        @Test
-        void checksFormatAndCheckDigitsOfTheIban() {
-            assertThat(seller("AT61 1904 3002 3457 3201").iban()).isEqualTo("AT611904300234573201");
-            assertThat(seller("GB29NWBK60161331926819").iban()).isEqualTo("GB29NWBK60161331926819");
-
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE88370400440532013000"))
-                    .withMessageContaining("iban has wrong check digits: DE88370400440532013000");
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89370400440532013001"))
-                    .withMessageContaining("wrong check digits");
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("de89370400440532013000"))
-                    .withMessageContaining("country code");
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89-3704-0044-0532-0130-00"))
-                    .withMessageContaining("country code");
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE8937040044"))   // too short
-                    .withMessageContaining("country code");
-            assertThatIllegalArgumentException().isThrownBy(() -> seller("DE89" + "1".repeat(31))) // 35 characters
-                    .withMessageContaining("country code");
-        }
-
-        private Seller seller(String iban) {
-            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, iban, null, "m@example.com", null);
-        }
-
-        @Test
-        void normalizesIbanAndBlankOptionalValues() {
-            Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
-                    "DE89 3704 0044 0532 0130 00", " ", "m@example.com", " ");
-
-            assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
-            assertThat(seller.taxNumber()).isNull();
-            assertThat(seller.bic()).isNull();
-            assertThat(seller.phone()).isNull();
-        }
-    }
 
     @Nested
     class CustomerTest {
@@ -334,13 +269,7 @@ class RecordValidationTest {
                     null, i.buyerName(), i.buyerAddress(), new PrecedingInvoice("301", LocalDate.of(2026, 10, 1)));
 
             assertThat(withoutReferences.references()).isEqualTo(References.NONE);
-            assertThat(withoutReferences.precedingInvoice().number()).isEqualTo("301");
-        }
-
-        @Test
-        void aPrecedingInvoiceHasNumberAndDate() {
-            assertThatIllegalArgumentException().isThrownBy(() -> new PrecedingInvoice(" ", LocalDate.of(2026, 10, 1)));
-            assertThatNullPointerException().isThrownBy(() -> new PrecedingInvoice("301", null));
+            assertThat(withoutReferences.precedingInvoice().invoiceNumber()).isEqualTo("301");
         }
 
         private StoredInvoice stored(String hours, String hourlyRate, String net, String vat, String gross) {

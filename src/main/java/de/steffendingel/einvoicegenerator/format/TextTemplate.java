@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 /**
  * A text from the configuration with placeholders such as {@code {dueDate}}, e.g. the payment note and the
  * timesheet label. Placeholders take no format; the values are formatted by the caller (with
- * {@link InvoiceFormat}).
+ * {@link DisplayFormat}).
  *
  * <p>Checked when it is created: unknown placeholders and unmatched braces are errors.
  */
@@ -44,7 +44,7 @@ public final class TextTemplate {
         while (matcher.find()) {
             if (!this.placeholders.contains(matcher.group(1))) {
                 throw new IllegalArgumentException("unknown placeholder in " + what + ": " + matcher.group()
-                        + " (known: " + known() + "; placeholders take no format, it comes from invoiceFormat)");
+                        + " (known: " + known() + "; placeholders take no format, it comes from displayFormat)");
             }
             matcher.appendReplacement(rest, "");
         }

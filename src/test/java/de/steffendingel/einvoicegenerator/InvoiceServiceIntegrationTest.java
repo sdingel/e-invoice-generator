@@ -9,7 +9,7 @@ import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
@@ -55,7 +55,7 @@ class InvoiceServiceIntegrationTest {
     private InvoiceService service(FreemarkerHtmlRenderer renderer) throws Exception {
         return new InvoiceService(new FileInvoiceNumberSource(counter),
                 new InvoiceCalculator(TestData.seller()), renderer, converter,
-                new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
+                new PdfBoxTextVerifier(), DisplayFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
                 new FileInvoiceArchive(invoicesDir, null), new ZugferdInvoiceReader());
     }
@@ -119,7 +119,7 @@ class InvoiceServiceIntegrationTest {
         try (PDDocument document = Loader.loadPDF(eInvoice)) {
             assertThat(document.getDocumentInformation().getTitle()).isEqualTo("Stornorechnung Nr. 303");
             assertThat(new PDFTextStripper().getText(document))
-                    .contains("hiermit storniere ich meine Rechnung Nr. 302 vom 02.11.2026 vollständig.")
+                    .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
                     .contains("Grund der Stornierung: Falscher Stundensatz")
                     .contains("-4.239,38 €")
                     .doesNotContain("Gutschrift");
@@ -158,6 +158,7 @@ class InvoiceServiceIntegrationTest {
         String withoutCancellationPart = builtIn
                 .replaceAll("(?s)<#--.*?-->", "")
                 .replace("invoice.cancellation?then(\"Stornorechnung\", \"Rechnung\")", "\"Rechnung\"")
+                .replaceAll("(?s)<#if invoice.cancellation>.*?<#elseif ", "<#if ")
                 .replaceAll("(?s)<#if invoice.cancellation>.*?<#else>(.*?)</#if>", "$1");
         assertThat(withoutCancellationPart).doesNotContain("cancellation").doesNotContain("precedingInvoice");
         Path template = Files.writeString(tempDir.resolve("old.ftlh"), withoutCancellationPart);

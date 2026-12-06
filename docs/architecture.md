@@ -84,7 +84,7 @@ that matches only by its name is an error. All errors are `IOException`s whose m
   date, payment note, item text, seller and the buyer's VAT ID and e-mail are not included; a cancellation
   takes them from the current configuration. Quantity, price and VAT rate are read without trailing zeros
   (the XML has `37.5000`, `95.0000`, `19.00`).
-- **Checks:** the constructor of `StoredInvoice` checks the calculation rules of `InvoiceCalculator` (net =
+- **Checks:** the constructor of `StoredInvoice` checks the calculation rule of `Totals.calculate` (net =
   hours × hourly rate and VAT = net × VAT rate / 100, both rounded half up to two decimals; gross = net + VAT;
   all amounts with exactly two decimals). The reader checks that the XML fits the invoices of the tool: a
   readable PDF with CII XML, type code 380 without preceding invoice and with hours greater than 0, or type
@@ -177,6 +177,136 @@ because it could be the invoice or cancellation that is looked for. Dry runs are
 - Reading every file of a month with Mustang takes a moment per file, but there are only a few invoices per
   month; an index file would be another source of truth next to the stored invoices.
 
+## Invoice model and interface (`api`)
+
+The tool is being rebuilt in three layers (#82): an XML layer (`xml`, model ↔ CII XML), a ZUGFeRD layer
+(`zugferd`, additionally PDF/A-3 with embedded XML) and a business layer (`business`). They exchange the invoice
+model in `api` through one interface. `api` is the contract only and depends on no other package; the layers
+know `api`, not each other. Until the layers exist (#82, sub-issues 2 to 4), the old code above keeps working
+and shares `Address`, `Seller`, `BillingPeriod`, `PrecedingInvoice`, `Checks` and the calculation rule with
+the new model.
+
+### Model
+
+```java
+record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
+               BillingPeriod period, Seller seller, Buyer buyer, References references,
+               LineItem item, String currency, Totals totals, String paymentTerms,
+               PrecedingInvoice precedingInvoice, String cancellationReason,
+               List<Attachment> attachments)
+record LineItem(String name, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate)
+record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal grossAmount)
+record Buyer(String name, Address address, String customerNumber, String email, String contact)
+record Attachment(String fileName, String description, byte[] content)
+```
+
+- **Rule:** the XML is determined by the model alone. Every value in it is a value of the model, including
+  the texts built from the configuration (payment terms BT-20, description of an attachment BT-123), or
+  follows from the model by a fixed rule of the format (codes such as `380` or `HUR`, the seller as contact,
+  the line net amount BT-131 and its sum BT-106, the last day of the billing period as delivery date BT-72, no
+  bank details for a cancellation). The configuration of the layers is layout only
+  (template, logo, number and date formats, producer), so the XML layer needs no configuration and a round
+  trip gives back the complete model.
+- **Texts in the model:** payment terms and attachment descriptions are business content like the item name
+  (BT-153). The business layer builds them once from the configured templates, so PDF and XML cannot differ.
+  The cost: the due date is in the model twice (BT-9 and inside the text), which cannot be checked. The
+  payment terms are required for cancellations too (e.g. "Wird mit der korrigierten Rechnung verrechnet."):
+  useful for the recipient, and the rule is simpler. Texts that are only in the PDF are part of the template,
+  e.g. the sentence about the cancelled invoice: it is built from the preceding invoice (BT-25, BT-26), which
+  the XML holds as structured values, not as a sentence.
+- **No redundant fields while there is one line item:** no line net amount (it equals the net amount of
+  `Totals`), no line period (BG-26; the billing period of the invoice, BG-14, is the period of the service) and
+  no delivery date (BT-72 follows from the billing period; the XML needs it, because an empty delivery element
+  is reported by the validator). With several line items, a line net amount and an optional line period become
+  fields of `LineItem`.
+- **References are not part of `Buyer`:** they are values of the invoice, which the dialog may change for each
+  invoice, and a cancellation takes them from its original, while buyer and seller come from the current
+  configuration. BT-12 is free text, e.g. "Vertrag vom 15.01.2026".
+- **Seller:** the BIC (BT-86) is optional, because an IBAN is enough for SEPA; its format is checked. There is
+  no bank name: EN 16931 has no field for it, so it is display-only in the template.
+- **One record with a type**, not a sealed interface with one record per type: only three fields differ
+  (due date; preceding invoice and reason), Java 17 has no pattern matching in `switch`, and one record is
+  simpler for the template. `InvoiceType` and `Unit` have no codes (380/384, `HUR`); they are details of the
+  CII mapping.
+- **Line item and totals as records of their own,** so that the old `InvoiceCalculator` and `StoredInvoice`
+  can use `Totals.calculate` before a complete `Invoice` can be built. There is exactly one line item; going
+  from one to n items later is a compatible extension, but brings another unit, VAT category, calculation and
+  reading rule, so it waits for a real case. The VAT rate is part of the line item, as in EN 16931 (BT-152),
+  so the line item holds all inputs of the calculation. With the general names `quantity` and `unitPrice`
+  ("amount" means money in EN 16931) the unit is explicit; another unit is a new constant of `Unit`.
+- **Amounts are fields,** not computed: what the invoice says is what the model says, and a later change of
+  the calculation rule cannot change the amounts of old invoices.
+- **Buyer:** name, address and customer number (BT-46) are required, invoice e-mail address (BT-49) and
+  contact (BT-56) optional. No VAT ID: it is required only for VAT categories the tool does not support
+  (only `S`); adding it later as an optional field is compatible. The seller keeps `taxNumber`, so freelancers
+  without a VAT ID can use the tool.
+- **Attachments** (BG-24) instead of timesheets: file name (BT-125-2, mandatory for an embedded attachment),
+  description and content. Always PDF for now, so there is no MIME type; adding one later is compatible. The
+  model does not check the content; an unusable PDF is a validation error when a ZUGFeRD invoice is written.
+  `equals` and `hashCode` compare the content (records compare arrays by reference), and the array is copied
+  in and out.
+- **References** (BT-10, BT-12, BT-13, BT-29) are the values on the invoice; the `<ask>` of the configured
+  values is a concept of the configuration and the dialog and stays in `model.References`.
+
+### Checks and normalization
+
+The canonical constructors check the business rules, so every instance, whether built by the business layer or
+read from a document, is an invoice the tool can have written:
+
+- Required values must not be `null` or blank (`references` is `References.NONE` and `attachments` an empty
+  list when there are none); blank optional texts become `null`.
+- **Invoice:** due date not before the invoice date, quantity greater than 0, no preceding invoice, no
+  cancellation reason. **Cancellation:** no due date, preceding invoice required and not after the
+  cancellation, quantity less than 0, no attachments.
+- Quantity and unit price with at most two decimals (quarter hours, whole cents), unit price greater than 0,
+  VAT rate greater than 0 and less than 100 with at most two decimals, currency a known ISO 4217 code with
+  two decimals: so the value in the XML is exactly the one shown in the PDF. These checks are in the public
+  `Checks`, which the configuration types of the other packages use too (e.g. `Settings` for VAT rate and
+  currency).
+- The totals are exactly those calculated from the line item; the file names of the attachments are unique.
+- **Normalization:** records compare `BigDecimal` with `equals`, which includes the scale (`37.5` ≠ `37.50`).
+  So the constructors normalize: quantity, unit price and amounts get two decimals, the VAT rate loses its
+  trailing zeros (`19`, not `19.00`; `20`, not `2E+1`). A value that would lose decimals is rejected. A round
+  trip therefore gives an equal model.
+
+### Calculation rule
+
+`Totals.calculate(quantity, unitPrice, vatRate)` (or `Totals.calculate(LineItem)`): net = quantity × unit
+price, VAT = net × VAT rate / 100, each rounded half up to two decimals, gross = net + VAT. It exists only
+here: the business layer uses it to build an invoice, the constructor of `Invoice` checks against it, and the
+old `InvoiceCalculator` and `StoredInvoice` use it too. Amounts of cancellations are negative (#45); rounding
+half up is symmetric, so a cancellation has exactly the negated amounts of its original.
+
+### Interface
+
+```java
+public interface InvoiceCodec {
+    byte[] writeInvoice(InvoiceWithFormat invoiceWithFormat) throws InvoiceValidationException;
+    InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException;
+}
+record InvoiceWithFormat(Invoice invoice, InvoiceFormat format) {}
+enum InvoiceFormat { CII, ZUGFERD }
+```
+
+- **`byte[]` instead of streams,** as everywhere else in the tool: invoices are small, PDFBox needs the whole
+  document anyway, the format detection looks into the data, validation works on the finished invoice, and
+  nothing is written before all checks have passed.
+- **`InvoiceFormat`** names the format only; version and profile are details of the layers. A format an
+  implementation does not support (e.g. `ZUGFERD` for the XML layer) is an `IllegalArgumentException`. The
+  number and date formats of the PDF are therefore called `DisplayFormat` (`displayFormat` in
+  `settings.yaml`): they concern only the display, while CII and ZUGFeRD are formats of the invoice.
+- **No file I/O in the interface:** the layers get their configuration and load template, logo and fonts in
+  their constructors, so a missing file is noticed at start-up. The XML layer needs no configuration; the
+  ZUGFeRD layer gets template, logo, `DisplayFormat` and producer.
+- **`InvoiceValidationException`:** input that cannot be processed (an unreadable invoice when reading, an
+  attachment that is not a usable PDF when writing) is a checked exception of its own, not an `IOException`,
+  because no real I/O happens. It has a message only, no list of problems: reading stops at the first
+  violation; writing puts all findings of the validators into the message, one per line, so they need not be
+  fixed one run at a time. The message does not name a file; the caller adds it. Only an unexpected internal
+  `IOException` is an `UncheckedIOException`.
+- **`format` does not depend on `api`:** `CancellationNote.format` takes number and date of the preceding
+  invoice instead of a `PrecedingInvoice`.
+
 ## Packages
 
 ```
@@ -184,11 +314,12 @@ de.steffendingel.einvoicegenerator
 ├── App, AppInfo                # entry point, wiring; name and version from pom.xml
 ├── InvoiceService, Step, ...   # process ①–⑪, knows only the interfaces
 ├── InvoiceCalculator           # ① pure calculation
-├── model/                      # records without logic: Address, Seller, Customer, References,
-│                               # BillingPeriod, InvoiceRequest, Invoice, Timesheet, ValidationResult,
-│                               # StoredInvoice, PrecedingInvoice, InvoiceType
+├── api/                        # invoice model and InvoiceCodec (see below); Address, Seller,
+│                               # BillingPeriod, PrecedingInvoice and Checks are shared with the old code
+├── model/                      # records of the old code: Customer, References, InvoiceRequest, Invoice,
+│                               # Timesheet, ValidationResult, StoredInvoice, InvoiceType
 ├── config/                     # Settings, ConfigLoader (YAML)
-├── format/                     # InvoiceFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
+├── format/                     # DisplayFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
 ├── html/                       # ②
 ├── pdf/                        # ③–⑥
 ├── einvoice/                   # ⑦–⑨ and reading stored invoices (format-neutral interfaces, ZUGFeRD
@@ -200,12 +331,12 @@ de.steffendingel.einvoicegenerator
 
 - **Every interface lives next to its implementation**, so everything about one topic (e.g. PDF) is in
   one package.
-- `Seller` and `Customer` are domain terms and live in `model`, although they are read from the
+- `Seller` (`api`) and `Customer` (`model`) are domain terms, although they are read from the
   configuration; `config` holds only pure configuration.
 - Dependencies:
-  - `model` and `format` depend on no other package.
-  - `config`, `html`, `pdf`, `einvoice`, `archive` and `numbering` depend only on `model` (and `config`
-    and `html` on `format`), not on each other.
+  - `api` and `format` depend on no other package; `model` depends only on `api`.
+  - `config`, `html`, `pdf`, `einvoice`, `archive` and `numbering` depend only on `model` and `api` (and
+    `config` and `html` on `format`), not on each other.
   - `InvoiceService` and `InvoiceCalculator` know `model`, `format` and the interfaces of the step
     packages, not their implementations.
   - `cli` and `App` know everything and connect it.
@@ -229,19 +360,19 @@ Further design decisions:
   so they also hold for values from the dialog.
 - **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
-- **Invoice formats, no locale:** `InvoiceFormat` in `format` holds the number and date formats from
-  `invoiceFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
+- **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
+  `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
   start-up and passed to the calculator (payment note), the template (`format`), the service (expected
   texts of ④) and the dialog, so all of them format the same way. The locale plays no role anywhere:
   the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
   separators), date patterns may contain only the numeric fields `d`, `M` and `y` (parsed by
-  `InvoiceFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
+  `DisplayFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
   fixed locale, and `toLowerCase` and `String.format` use `Locale.ROOT`. The language of the invoice comes
   only from the template and the texts in the configuration.
 - **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `Settings` (greater than 0,
   less than 100, at most two decimals) and passed to `InvoiceCalculator`; everything downstream (XML,
   template, dialog) takes it from `Invoice.vatRate()`. The category is always `S`. `ConfigLoader` formats
-  the rate once with `invoiceFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
+  the rate once with `displayFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
   when an invoice is generated.
 - **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `Settings` (three
   uppercase letters, known to `java.util.Currency`, exactly two decimals) and passed to
@@ -261,7 +392,7 @@ Further design decisions:
 - **Text templates:** `TextTemplate` parses, checks and fills the texts with placeholders
   (`paymentNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
   and format their values. Placeholders never take a pattern: the format always comes from
-  `InvoiceFormat`. They are checked when the configuration is loaded; the file name template
+  `DisplayFormat`. They are checked when the configuration is loaded; the file name template
   (`FileNameTemplate` in `archive`) is separate and stays ISO, so that the archive keeps recognizing earlier
   invoices.
 - **Payment note:** `InvoiceCalculator` formats it into `Invoice.paymentNote`, like the references, so the
@@ -317,7 +448,7 @@ from Mustang, which `requireUpperBoundDeps` allows.
   `incompatible_improvements` 2.3.33.
 - Templates end in `.ftlh`, and standard file extensions are recognized, so FreeMarker escapes `&`, `<`
   and `>`. Without that, the XHTML would be invalid and openhtmltopdf would fail.
-- Amounts and dates are formatted in Java (`InvoiceFormat`, available in the template as `format`, an
+- Amounts and dates are formatted in Java (`DisplayFormat`, available in the template as `format`, an
   instance whose methods are called as `${format.money(...)}`).
 - Fixed locale (`Locale.ROOT`) and `number_format` `c`: a number printed without `format` (e.g.
   `${invoice.hours}`) is `37.5` on every system, never `37,5` because of the system language.

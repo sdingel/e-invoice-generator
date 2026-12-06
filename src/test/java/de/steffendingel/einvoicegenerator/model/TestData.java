@@ -1,6 +1,10 @@
 package de.steffendingel.einvoicegenerator.model;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -113,7 +117,7 @@ public final class TestData {
 
     /** The example cancellation as it is read back from its e-invoice. */
     public static StoredInvoice storedCancellation() {
-        return storedCancellation(cancellation().number(), cancellation().precedingInvoice().number());
+        return storedCancellation(cancellation().number(), cancellation().precedingInvoice().invoiceNumber());
     }
 
     /**
@@ -125,7 +129,7 @@ public final class TestData {
         return new StoredInvoice("384", number, c.invoiceDate(), c.period(), c.hours(), c.hourlyRate(),
                 c.vatRate(), c.currency(), c.netAmount(), c.vatAmount(), c.grossAmount(), c.references(),
                 c.customer().name(), c.customer().address(),
-                new PrecedingInvoice(cancelledNumber, c.precedingInvoice().date()));
+                new PrecedingInvoice(cancelledNumber, c.precedingInvoice().invoiceDate()));
     }
 
     public static InvoiceRequest request(String hours) {

@@ -1,6 +1,6 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
 
 /**
  * References that some receiving systems need to assign an invoice, e.g. to an order. None of them is
@@ -34,6 +34,17 @@ public record References(String contract, String orderNumber, String buyerRefere
     public boolean containsAsk() {
         return ASK.equals(contract) || ASK.equals(orderNumber) || ASK.equals(buyerReference)
                 || ASK.equals(supplierNumber);
+    }
+
+    /** The references used on an invoice: {@link #NONE} for {@code null}, never {@link #ASK}. */
+    static References requireAnswered(References references) {
+        if (references == null) {
+            return NONE;
+        }
+        if (references.containsAsk()) {
+            throw new IllegalArgumentException("references must not contain " + ASK + ": " + references);
+        }
+        return references;
     }
 
     private static String trimmed(String value) {

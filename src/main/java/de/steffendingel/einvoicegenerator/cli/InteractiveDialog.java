@@ -3,10 +3,10 @@ package de.steffendingel.einvoicegenerator.cli;
 import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
  * configured references, shows a summary and generates the invoice after confirmation. The texts are
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
- * ({@code invoiceFormat} in {@code settings.yaml}).
+ * ({@code displayFormat} in {@code settings.yaml}).
  *
  * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
  * was not cancelled, or a stored file that cannot be read, has to be confirmed; a cancelled invoice is only a
@@ -74,7 +74,7 @@ public final class InteractiveDialog {
     private final LocalDate today;
     private final Path workingDirectory;
     private final Path homeDirectory;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
     private final TimesheetLabel timesheetLabel;
     /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
     private final Pattern hoursInput;
@@ -90,7 +90,7 @@ public final class InteractiveDialog {
      * @param dryRun           whether to create the invoice as a dry run (see {@link InvoiceService#generateDryRun})
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                             Path workingDirectory, Path homeDirectory, InvoiceFormat format,
+                             Path workingDirectory, Path homeDirectory, DisplayFormat format,
                              TimesheetLabel timesheetLabel, boolean dryRun) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);

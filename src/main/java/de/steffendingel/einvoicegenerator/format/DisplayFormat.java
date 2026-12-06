@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The number and date formats of the invoice, from {@code invoiceFormat} in {@code settings.yaml}; the
+ * The number and date formats of the invoice, from {@code displayFormat} in {@code settings.yaml}; the
  * defaults give German formats, e.g. "3.562,50 €" and "02.11.2026".
  *
  * <p>Used by the template (step ②, as {@code format}), for the expected texts of the text check (step ④),
@@ -31,7 +31,7 @@ import java.util.Set;
  * <p>No format rounds: a value with more decimals than its pattern shows is an error, otherwise the PDF
  * would show another value than the XML.
  */
-public final class InvoiceFormat {
+public final class DisplayFormat {
 
     public static final String DEFAULT_DATE = "dd.MM.yyyy";
     public static final String DEFAULT_SHORT_DATE = "dd.MM.yy";
@@ -49,7 +49,7 @@ public final class InvoiceFormat {
     private static final BigDecimal SAMPLE_VAT_RATE = new BigDecimal("19");
 
     /** After the sample values, which the constructor needs. */
-    private static final InvoiceFormat DEFAULTS = new InvoiceFormat(null, null, null, null, null, null, null, null);
+    private static final DisplayFormat DEFAULTS = new DisplayFormat(null, null, null, null, null, null, null, null);
 
     private final String datePattern;
     private final String shortDatePattern;
@@ -81,7 +81,7 @@ public final class InvoiceFormat {
      * @throws IllegalArgumentException for an invalid pattern or separator; the message starts with the name of
      *                                  the parameter, e.g. "money: ..."
      */
-    public InvoiceFormat(String date, String shortDate, String month, String money, String hours, String vatRate,
+    public DisplayFormat(String date, String shortDate, String month, String money, String hours, String vatRate,
                          String decimalSeparator, String groupingSeparator) {
         this.datePattern = orDefault(date, DEFAULT_DATE, "date");
         this.shortDatePattern = orDefault(shortDate, DEFAULT_SHORT_DATE, "shortDate");
@@ -126,7 +126,7 @@ public final class InvoiceFormat {
     }
 
     /** The default formats (German). */
-    public static InvoiceFormat defaults() {
+    public static DisplayFormat defaults() {
         return DEFAULTS;
     }
 
@@ -282,7 +282,7 @@ public final class InvoiceFormat {
 
     @Override
     public String toString() {
-        return "InvoiceFormat[date=" + datePattern + ", shortDate=" + shortDatePattern + ", month=" + monthPattern
+        return "DisplayFormat[date=" + datePattern + ", shortDate=" + shortDatePattern + ", month=" + monthPattern
                 + ", money=" + moneyPattern + ", hours=" + hoursPattern + ", vatRate=" + vatRatePattern
                 + ", decimalSeparator=" + decimalSeparator + ", groupingSeparator=" + groupingSeparator + "]";
     }

@@ -16,13 +16,13 @@ class PaymentNoteTest {
 
     @Test
     void defaultIsZahlbarBisWithTheDueDate() {
-        assertThat(new PaymentNote(null).format(INVOICE_DATE, DUE_DATE, 30, InvoiceFormat.defaults()))
+        assertThat(new PaymentNote(null).format(INVOICE_DATE, DUE_DATE, 30, DisplayFormat.defaults()))
                 .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
     }
 
     @Test
     void replacesAllPlaceholdersInTheDateFormat() {
-        InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         PaymentNote note = new PaymentNote("Invoice of {invoiceDate}, payable within {paymentTermDays} days, by {dueDate}.");
 
         assertThat(note.format(INVOICE_DATE, DUE_DATE, 30, format))
