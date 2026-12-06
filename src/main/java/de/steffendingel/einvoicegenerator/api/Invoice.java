@@ -21,11 +21,11 @@ import java.util.Set;
  * <p>The canonical constructor checks the business rules, so that every instance, whether built by the business
  * layer or read from a document, is an invoice this tool can have written:
  * <ul>
- *   <li>An <b>invoice</b> has a due date that is not before the invoice date, a positive quantity and no
- *       preceding invoice or cancellation reason.</li>
+ *   <li>An <b>invoice</b> has a due date that is not before the invoice date, a positive quantity, a seller with
+ *       bank details and no preceding invoice or cancellation reason.</li>
  *   <li>A <b>cancellation</b> repeats its original with the negated quantity, so quantity and amounts are
- *       negative; it has no due date and no attachments, refers to the original ({@code precedingInvoice}), is not
- *       dated before it and may give a reason.</li>
+ *       negative; it has no due date, no attachments and no bank details of the seller (see {@link Seller}),
+ *       refers to the original ({@code precedingInvoice}), is not dated before it and may give a reason.</li>
  *   <li>The totals are exactly those calculated from the line item ({@link Totals#calculate(LineItem)}).</li>
  * </ul>
  *
@@ -35,7 +35,7 @@ import java.util.Set;
  * @param dueDate            due date (BT-9) of an invoice; {@code null} exactly for a cancellation
  * @param period             billing period (BT-73, BT-74); the XML also gives its last day as the actual
  *                           delivery date (BT-72)
- * @param seller             the seller; also the contact of the invoice
+ * @param seller             the seller; also the contact of the invoice; with bank details exactly for an invoice
  * @param buyer              the buyer
  * @param references         references (BT-10, BT-12, BT-13, BT-29); {@link References#NONE} for none
  * @param item               the single line item
@@ -86,6 +86,9 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
             if (item.quantity().signum() <= 0) {
                 throw new IllegalArgumentException("quantity must be positive: " + item.quantity().toPlainString());
             }
+            if (seller.iban() == null) {
+                throw new IllegalArgumentException("the seller of an invoice must have an iban");
+            }
         } else {
             if (dueDate != null) {
                 throw new IllegalArgumentException("a cancellation has no dueDate");
@@ -101,6 +104,9 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
             }
             if (!attachments.isEmpty()) {
                 throw new IllegalArgumentException("a cancellation has no attachments");
+            }
+            if (seller.iban() != null) {
+                throw new IllegalArgumentException("the seller of a cancellation has no bank details");
             }
         }
         requireCalculatedTotals(totals, item);

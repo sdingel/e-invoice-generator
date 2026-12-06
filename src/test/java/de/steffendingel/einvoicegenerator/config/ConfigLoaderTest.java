@@ -462,6 +462,17 @@ class ConfigLoaderTest {
         }
 
         @Test
+        void requiresAnIbanOfTheSeller() throws IOException {
+            // optional in the model only because a cancellation has no bank details
+            Path file = write("settings.yaml", SELLER.replace("  iban: DE89370400440532013000\n", "")
+                    + "outputDir: out\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageEndingWith("settings.yaml: seller.iban is missing");
+        }
+
+        @Test
         void requiresQuotedZipCodes() throws IOException {
             Path file = write("customers.yaml", CUSTOMER.replace("zip: \"54321\"", "zip: 54321"));
 

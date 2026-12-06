@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<#--
+  CII XML (UN/CEFACT Cross Industry Invoice D16B) according to EN 16931, the ZUGFeRD profile EN 16931.
+
+  The XML is determined by the model alone (see docs/architecture.md): every value is a value of the model or
+  follows from it by a fixed rule of the format. ".ftlx" escapes all values for XML.
+
+  Data model:
+    invoice  the invoice (de.steffendingel.einvoicegenerator.api.Invoice)
+    cii      the values as CII writes them: typeCode(type), unitCode(unit), date(localDate), decimal(bigDecimal),
+             base64(attachment) (de.steffendingel.einvoicegenerator.xml.CiiValues)
+
+  The fixed values (e.g. VAT category "S", payment means "58", "application/pdf") are checked by CiiReader, and
+  XmlInvoiceCodec reads every written XML back, so a change here that the reader does not know fails at once.
+-->
+<#assign seller = invoice.seller>
+<#assign buyer = invoice.buyer>
+<#assign references = invoice.references>
+<#assign item = invoice.item>
+<#assign totals = invoice.totals>
+<#macro address address>
+        <ram:PostalTradeAddress>
+          <ram:PostcodeCode>${address.zip}</ram:PostcodeCode>
+          <ram:LineOne>${address.street}</ram:LineOne>
+          <ram:CityName>${address.city}</ram:CityName>
+          <ram:CountryID>${address.country}</ram:CountryID>
+        </ram:PostalTradeAddress>
+</#macro>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
+  <rsm:ExchangedDocumentContext>
+    <ram:GuidelineSpecifiedDocumentContextParameter>
+      <ram:ID>urn:cen.eu:en16931:2017</ram:ID>
+    </ram:GuidelineSpecifiedDocumentContextParameter>
+  </rsm:ExchangedDocumentContext>
+  <rsm:ExchangedDocument>
+    <ram:ID>${invoice.invoiceNumber}</ram:ID>
+    <ram:TypeCode>${cii.typeCode(invoice.type)}</ram:TypeCode>
+    <ram:IssueDateTime>
+      <udt:DateTimeString format="102">${cii.date(invoice.invoiceDate)}</udt:DateTimeString>
+    </ram:IssueDateTime>
+    <#if invoice.cancellationReason??>
+    <ram:IncludedNote>
+      <ram:Content>${invoice.cancellationReason}</ram:Content>
+    </ram:IncludedNote>
+    </#if>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:AssociatedDocumentLineDocument>
+        <ram:LineID>1</ram:LineID>
+      </ram:AssociatedDocumentLineDocument>
+      <ram:SpecifiedTradeProduct>
+        <ram:Name>${item.name}</ram:Name>
+      </ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeAgreement>
+        <ram:NetPriceProductTradePrice>
+          <ram:ChargeAmount>${cii.decimal(item.unitPrice)}</ram:ChargeAmount>
+        </ram:NetPriceProductTradePrice>
+      </ram:SpecifiedLineTradeAgreement>
+      <ram:SpecifiedLineTradeDelivery>
+        <ram:BilledQuantity unitCode="${cii.unitCode(item.unit)}">${cii.decimal(item.quantity)}</ram:BilledQuantity>
+      </ram:SpecifiedLineTradeDelivery>
+      <ram:SpecifiedLineTradeSettlement>
+        <ram:ApplicableTradeTax>
+          <ram:TypeCode>VAT</ram:TypeCode>
+          <ram:CategoryCode>S</ram:CategoryCode>
+          <ram:RateApplicablePercent>${cii.decimal(item.vatRate)}</ram:RateApplicablePercent>
+        </ram:ApplicableTradeTax>
+        <ram:SpecifiedTradeSettlementLineMonetarySummation>
+          <#-- the single line item: the line net amount (BT-131) is the net amount -->
+          <ram:LineTotalAmount>${cii.decimal(totals.netAmount)}</ram:LineTotalAmount>
+        </ram:SpecifiedTradeSettlementLineMonetarySummation>
+      </ram:SpecifiedLineTradeSettlement>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeAgreement>
+      <#if references.buyerReference??>
+      <ram:BuyerReference>${references.buyerReference}</ram:BuyerReference>
+      </#if>
+      <ram:SellerTradeParty>
+        <#if references.supplierNumber??>
+        <ram:ID>${references.supplierNumber}</ram:ID>
+        </#if>
+        <ram:Name>${seller.name}</ram:Name>
+        <#-- for a freelancer, the contact (BG-6) is the seller -->
+        <ram:DefinedTradeContact>
+          <ram:PersonName>${seller.name}</ram:PersonName>
+          <#if seller.phone??>
+          <ram:TelephoneUniversalCommunication>
+            <ram:CompleteNumber>${seller.phone}</ram:CompleteNumber>
+          </ram:TelephoneUniversalCommunication>
+          </#if>
+          <ram:EmailURIUniversalCommunication>
+            <ram:URIID>${seller.email}</ram:URIID>
+          </ram:EmailURIUniversalCommunication>
+        </ram:DefinedTradeContact>
+        <@address seller.address/>
+        <ram:URIUniversalCommunication>
+          <ram:URIID schemeID="EM">${seller.email}</ram:URIID>
+        </ram:URIUniversalCommunication>
+        <#if seller.vatId??>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="VA">${seller.vatId}</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+        </#if>
+        <#if seller.taxNumber??>
+        <ram:SpecifiedTaxRegistration>
+          <ram:ID schemeID="FC">${seller.taxNumber}</ram:ID>
+        </ram:SpecifiedTaxRegistration>
+        </#if>
+      </ram:SellerTradeParty>
+      <ram:BuyerTradeParty>
+        <ram:ID>${buyer.customerNumber}</ram:ID>
+        <ram:Name>${buyer.name}</ram:Name>
+        <#if buyer.contact??>
+        <ram:DefinedTradeContact>
+          <ram:PersonName>${buyer.contact}</ram:PersonName>
+        </ram:DefinedTradeContact>
+        </#if>
+        <@address buyer.address/>
+        <#if buyer.email??>
+        <ram:URIUniversalCommunication>
+          <ram:URIID schemeID="EM">${buyer.email}</ram:URIID>
+        </ram:URIUniversalCommunication>
+        </#if>
+      </ram:BuyerTradeParty>
+      <#if references.orderNumber??>
+      <ram:BuyerOrderReferencedDocument>
+        <ram:IssuerAssignedID>${references.orderNumber}</ram:IssuerAssignedID>
+      </ram:BuyerOrderReferencedDocument>
+      </#if>
+      <#if references.contract??>
+      <ram:ContractReferencedDocument>
+        <ram:IssuerAssignedID>${references.contract}</ram:IssuerAssignedID>
+      </ram:ContractReferencedDocument>
+      </#if>
+      <#list invoice.attachments as attachment>
+      <ram:AdditionalReferencedDocument>
+        <ram:IssuerAssignedID>${attachment.fileName}</ram:IssuerAssignedID>
+        <ram:TypeCode>916</ram:TypeCode>
+        <ram:Name>${attachment.description}</ram:Name>
+        <ram:AttachmentBinaryObject mimeCode="application/pdf" filename="${attachment.fileName}">${cii.base64(attachment)}</ram:AttachmentBinaryObject>
+      </ram:AdditionalReferencedDocument>
+      </#list>
+    </ram:ApplicableHeaderTradeAgreement>
+    <ram:ApplicableHeaderTradeDelivery>
+      <#-- the delivery date (BT-72) is the last day of the billing period; an empty element would give a warning -->
+      <ram:ActualDeliverySupplyChainEvent>
+        <ram:OccurrenceDateTime>
+          <udt:DateTimeString format="102">${cii.date(invoice.period.to)}</udt:DateTimeString>
+        </ram:OccurrenceDateTime>
+      </ram:ActualDeliverySupplyChainEvent>
+    </ram:ApplicableHeaderTradeDelivery>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:InvoiceCurrencyCode>${invoice.currency}</ram:InvoiceCurrencyCode>
+      <#-- only an invoice has bank details, a cancellation does not ask for a transfer to the seller's account -->
+      <#if seller.iban??>
+      <ram:SpecifiedTradeSettlementPaymentMeans>
+        <ram:TypeCode>58</ram:TypeCode>
+        <ram:PayeePartyCreditorFinancialAccount>
+          <ram:IBANID>${seller.iban}</ram:IBANID>
+        </ram:PayeePartyCreditorFinancialAccount>
+        <#if seller.bic??>
+        <ram:PayeeSpecifiedCreditorFinancialInstitution>
+          <ram:BICID>${seller.bic}</ram:BICID>
+        </ram:PayeeSpecifiedCreditorFinancialInstitution>
+        </#if>
+      </ram:SpecifiedTradeSettlementPaymentMeans>
+      </#if>
+      <ram:ApplicableTradeTax>
+        <ram:CalculatedAmount>${cii.decimal(totals.vatAmount)}</ram:CalculatedAmount>
+        <ram:TypeCode>VAT</ram:TypeCode>
+        <ram:BasisAmount>${cii.decimal(totals.netAmount)}</ram:BasisAmount>
+        <ram:CategoryCode>S</ram:CategoryCode>
+        <ram:RateApplicablePercent>${cii.decimal(item.vatRate)}</ram:RateApplicablePercent>
+      </ram:ApplicableTradeTax>
+      <ram:BillingSpecifiedPeriod>
+        <ram:StartDateTime>
+          <udt:DateTimeString format="102">${cii.date(invoice.period.from)}</udt:DateTimeString>
+        </ram:StartDateTime>
+        <ram:EndDateTime>
+          <udt:DateTimeString format="102">${cii.date(invoice.period.to)}</udt:DateTimeString>
+        </ram:EndDateTime>
+      </ram:BillingSpecifiedPeriod>
+      <ram:SpecifiedTradePaymentTerms>
+        <ram:Description>${invoice.paymentTerms}</ram:Description>
+        <#if invoice.dueDate??>
+        <ram:DueDateDateTime>
+          <udt:DateTimeString format="102">${cii.date(invoice.dueDate)}</udt:DateTimeString>
+        </ram:DueDateDateTime>
+        </#if>
+      </ram:SpecifiedTradePaymentTerms>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>${cii.decimal(totals.netAmount)}</ram:LineTotalAmount>
+        <ram:TaxBasisTotalAmount>${cii.decimal(totals.netAmount)}</ram:TaxBasisTotalAmount>
+        <ram:TaxTotalAmount currencyID="${invoice.currency}">${cii.decimal(totals.vatAmount)}</ram:TaxTotalAmount>
+        <ram:GrandTotalAmount>${cii.decimal(totals.grossAmount)}</ram:GrandTotalAmount>
+        <ram:DuePayableAmount>${cii.decimal(totals.grossAmount)}</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+      <#if invoice.precedingInvoice??>
+      <ram:InvoiceReferencedDocument>
+        <ram:IssuerAssignedID>${invoice.precedingInvoice.invoiceNumber}</ram:IssuerAssignedID>
+        <ram:FormattedIssueDateTime>
+          <qdt:DateTimeString format="102">${cii.date(invoice.precedingInvoice.invoiceDate)}</qdt:DateTimeString>
+        </ram:FormattedIssueDateTime>
+      </ram:InvoiceReferencedDocument>
+      </#if>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>

@@ -97,6 +97,20 @@ class InvoiceModelTest {
         }
 
         @Test
+        void mayHaveNoBankDetailsButNoBicWithoutIban() {
+            Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", null, " ", null, "m@example.com",
+                    null);
+
+            assertThat(seller.iban()).isNull();
+            assertThat(TestData.seller().withoutBankDetails()).isEqualTo(new Seller("Max Mustermann",
+                    TestData.sellerAddress(), "DE123456789", null, null, null, "max@example.com", "+49 000 0000000"));
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Seller("Max", TestData.sellerAddress(), "DE123456789", null, null,
+                            "COBADEFFXXX", "m@example.com", null))
+                    .withMessage("a bic requires an iban");
+        }
+
+        @Test
         void normalizesIbanAndBlankOptionalValues() {
             Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
                     "DE89 3704 0044 0532 0130 00", " ", "m@example.com", " ");
@@ -427,11 +441,18 @@ class InvoiceModelTest {
         }
 
         @Test
+        void requiresBankDetailsOfTheSeller() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> with().seller(TestData.seller().withoutBankDetails()).build())
+                    .withMessage("the seller of an invoice must have an iban");
+        }
+
+        @Test
         void requiresAPositiveQuantity() {
             LineItem negative = TestData.negated(TestData.item());
 
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> with().item(negative).totals(Totals.calculate(negative)).build())
+                    .isThrownBy(() -> with().item(negative).build())
                     .withMessage("quantity must be positive: -37.50");
         }
 
@@ -450,8 +471,8 @@ class InvoiceModelTest {
             return new Totals(new BigDecimal(net), new BigDecimal(vat), new BigDecimal(net).add(new BigDecimal(vat)));
         }
 
-        private Builder with() {
-            return new Builder(TestData.invoice());
+        private InvoiceBuilder with() {
+            return InvoiceBuilder.copyOf(TestData.invoice());
         }
     }
 
@@ -474,7 +495,7 @@ class InvoiceModelTest {
             LineItem positive = TestData.item();
 
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> with().item(positive).totals(Totals.calculate(positive)).build())
+                    .isThrownBy(() -> with().item(positive).build())
                     .withMessage("quantity of a cancellation must be negative: 37.50");
         }
 
@@ -512,116 +533,19 @@ class InvoiceModelTest {
         }
 
         @Test
+        void hasNoBankDetailsOfTheSeller() {
+            assertThatIllegalArgumentException().isThrownBy(() -> with().seller(TestData.seller()).build())
+                    .withMessage("the seller of a cancellation has no bank details");
+        }
+
+        @Test
         void requiresTheCalculatedTotals() {
             assertThatIllegalArgumentException().isThrownBy(() -> with().totals(TestData.invoice().totals()).build())
                     .withMessage("netAmount must be quantity × unitPrice = -3562.50, but is 3562.50");
         }
 
-        private Builder with() {
-            return new Builder(TestData.cancellation());
-        }
-    }
-
-    /** Copies an invoice with single values changed, to test the checks of the canonical constructor. */
-    private static final class Builder {
-
-        private InvoiceType type;
-        private String invoiceNumber;
-        private final LocalDate invoiceDate;
-        private LocalDate dueDate;
-        private final BillingPeriod period;
-        private final Seller seller;
-        private Buyer buyer;
-        private References references;
-        private LineItem item;
-        private String currency;
-        private Totals totals;
-        private String paymentTerms;
-        private PrecedingInvoice precedingInvoice;
-        private String cancellationReason;
-        private List<Attachment> attachments;
-
-        Builder(Invoice i) {
-            type = i.type();
-            invoiceNumber = i.invoiceNumber();
-            invoiceDate = i.invoiceDate();
-            dueDate = i.dueDate();
-            period = i.period();
-            seller = i.seller();
-            buyer = i.buyer();
-            references = i.references();
-            item = i.item();
-            currency = i.currency();
-            totals = i.totals();
-            paymentTerms = i.paymentTerms();
-            precedingInvoice = i.precedingInvoice();
-            cancellationReason = i.cancellationReason();
-            attachments = i.attachments();
-        }
-
-        Builder type(InvoiceType value) {
-            type = value;
-            return this;
-        }
-
-        Builder invoiceNumber(String value) {
-            invoiceNumber = value;
-            return this;
-        }
-
-        Builder dueDate(LocalDate value) {
-            dueDate = value;
-            return this;
-        }
-
-        Builder buyer(Buyer value) {
-            buyer = value;
-            return this;
-        }
-
-        Builder references(References value) {
-            references = value;
-            return this;
-        }
-
-        Builder item(LineItem value) {
-            item = value;
-            return this;
-        }
-
-        Builder currency(String value) {
-            currency = value;
-            return this;
-        }
-
-        Builder totals(Totals value) {
-            totals = value;
-            return this;
-        }
-
-        Builder paymentTerms(String value) {
-            paymentTerms = value;
-            return this;
-        }
-
-        Builder precedingInvoice(PrecedingInvoice value) {
-            precedingInvoice = value;
-            return this;
-        }
-
-        Builder cancellationReason(String value) {
-            cancellationReason = value;
-            return this;
-        }
-
-        Builder attachments(List<Attachment> value) {
-            attachments = value;
-            return this;
-        }
-
-        Invoice build() {
-            return new Invoice(type, invoiceNumber, invoiceDate, dueDate, period, seller, buyer, references, item, currency,
-                    totals, paymentTerms, precedingInvoice, cancellationReason, attachments);
+        private InvoiceBuilder with() {
+            return InvoiceBuilder.copyOf(TestData.cancellation());
         }
     }
 }
