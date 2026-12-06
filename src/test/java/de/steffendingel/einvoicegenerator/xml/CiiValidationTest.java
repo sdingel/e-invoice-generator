@@ -3,8 +3,6 @@ package de.steffendingel.einvoicegenerator.xml;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.kosit.validationtool.api.AcceptRecommendation;
-import de.steffendingel.einvoicegenerator.KositValidator;
-import de.steffendingel.einvoicegenerator.MustangTestValidator;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;

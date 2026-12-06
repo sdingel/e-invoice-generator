@@ -29,14 +29,4 @@ public record BillingPeriod(LocalDate from, LocalDate to) {
     public static BillingPeriod of(YearMonth month) {
         return new BillingPeriod(month.atDay(1), month.atEndOfMonth());
     }
-
-    /**
-     * Default period: the whole month before the invoice date (January → December of the previous year).
-     *
-     * @param invoiceDate the invoice date
-     * @return the whole month before the month of the invoice date
-     */
-    public static BillingPeriod previousMonthOf(LocalDate invoiceDate) {
-        return of(YearMonth.from(invoiceDate).minusMonths(1));
-    }
 }

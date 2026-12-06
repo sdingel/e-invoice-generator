@@ -1,0 +1,631 @@
+package de.steffendingel.einvoicegenerator.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.References;
+import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
+import de.steffendingel.einvoicegenerator.business.CancellationNote;
+import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
+import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.InvoiceNumberSource;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
+import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
+import de.steffendingel.einvoicegenerator.business.TestData;
+import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** The dialog with prepared answers and simple stand-ins for the steps. */
+class InteractiveDialogTest {
+
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 13);
+
+    @TempDir
+    Path workDir;
+
+    @TempDir
+    Path homeDir;
+
+    private final StubArchive archive = new StubArchive();
+    private final List<PreparedInvoice> generated = archive.stored;
+    private final List<PreparedInvoice> dryRuns = archive.dryRuns;
+    private boolean dryRun;
+    private long nextNumber = 304;
+    /** Whether another invoice takes the next number right after the dialog has prepared the invoice. */
+    private boolean anotherInvoiceAfterPrepare;
+    private DisplayFormat format = DisplayFormat.defaults();
+    private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
+
+    @BeforeEach
+    void createTimesheet() throws IOException {
+        Files.writeString(workDir.resolve("nachweis.pdf"), "%PDF-1.7 timesheet");
+    }
+
+    private InvoiceService service() {
+        InvoiceNumberSource numbers = new InvoiceNumberSource() {
+            @Override
+            public String peekNext() {
+                String next = String.valueOf(nextNumber);
+                if (anotherInvoiceAfterPrepare) {
+                    anotherInvoiceAfterPrepare = false;
+                    nextNumber++;
+                }
+                return next;
+            }
+
+            @Override
+            public void markUsed(String number) {
+                nextNumber++;
+            }
+        };
+        return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
+                new CancellationNote(null), timesheetLabel, InvoiceFactory.DEFAULT_VAT_RATE,
+                InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
+    }
+
+    /** The first customer has no references, so that no references are asked. */
+    private Outcome run(ScriptedConsole console) {
+        return run(console, ConfiguredReferences.NONE);
+    }
+
+    /** With the given configured references of the first customer. */
+    private Outcome run(ScriptedConsole console, ConfiguredReferences references) {
+        Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), "10027", null, null,
+                new BigDecimal("110"), 14, "Softwareentwicklung", null);
+        return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
+                TODAY, workDir, homeDir, format, dryRun).run();
+    }
+
+    /** The only attachment of the only invoice that was created (not as a dry run). */
+    private Attachment attachment() {
+        assertThat(generated).hasSize(1);
+        assertThat(generated.get(0).invoice().attachments()).hasSize(1);
+        return generated.get(0).invoice().attachments().get(0);
+    }
+
+    @Test
+    void labelsTheTimesheetAsConfigured() {
+        timesheetLabel = new TimesheetLabel("Stundenzettel {period}");
+        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "37,5", "nachweis.pdf", "");
+
+        Outcome outcome = run(console);
+
+        assertThat(outcome).isEqualTo(Outcome.CREATED);
+        assertThat(attachment()).extracting(Attachment::description).isEqualTo("Stundenzettel 09/2026");
+        assertThat(console.transcript()).contains("Attachment               Stundenzettel 09/2026 (nachweis.pdf)");
+    }
+
+    @Test
+    void createsAnInvoiceWithTheDefaults() {
+        ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+
+        Outcome outcome = run(console);
+
+        assertThat(outcome).isEqualTo(Outcome.CREATED);
+        assertThat(generated).singleElement().satisfies(prepared -> {
+            assertThat(prepared.customer().id()).isEqualTo("beispiel");
+            assertThat(prepared.invoice().invoiceDate()).isEqualTo(TODAY);
+            assertThat(prepared.invoice().period()).isEqualTo(InvoiceFactory.defaultPeriod(TODAY));
+            assertThat(prepared.invoice().item().quantity()).isEqualByComparingTo("37.5");
+            assertThat(prepared.invoice().invoiceNumber()).isEqualTo("304");
+        });
+        assertThat(archive.written).containsExactly(generated.get(0).invoice());
+        assertThat(attachment()).satisfies(timesheet -> {
+            assertThat(timesheet.description()).isEqualTo("Tätigkeitsnachweis 10/2026");
+            assertThat(timesheet.fileName()).isEqualTo("nachweis.pdf");
+            assertThat(timesheet.content()).asString().isEqualTo("%PDF-1.7 timesheet");
+        });
+        assertThat(console.transcript())
+                .contains("Invoice date [13.11.2026]: ")
+                .contains("Billing period [10/2026]: ")
+                .contains("Invoice no. 304 to Beispiel GmbH")
+                .contains("37,50 h × 95,00 €")
+                .contains("4.239,38 €")
+                .contains("plus 19 % VAT")
+                .contains("Due date                 13.12.2026")
+                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.")
+                .contains("Creating the invoice …\n\nInvoice created: /invoices/Rechnung 304.pdf")
+                .doesNotContainIgnoringCase("dry run");
+        assertThat(console.allAnswersUsed()).isTrue();
+    }
+
+    @Nested
+    class DryRun {
+
+        @BeforeEach
+        void enableDryRun() {
+            dryRun = true;
+        }
+
+        @Test
+        void createsADryRunWithoutUsingUpTheNumber() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(generated).isEmpty();
+            assertThat(dryRuns).singleElement().extracting(prepared -> prepared.invoice().invoiceNumber())
+                    .isEqualTo("304");
+            assertThat(nextNumber).isEqualTo(304);
+            assertThat(console.transcript())
+                    .startsWith("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
+                            + " changed.")
+                    .contains("Invoice no. 304 to Beispiel GmbH")
+                    .contains("Create the invoice (dry run)? [Y/n]: ")
+                    .contains("Creating the invoice …")
+                    .contains("Dry run created: /invoices/Rechnung 304-dry-run.pdf")
+                    .contains("The invoice counter was not changed; the next invoice gets number 304 again.")
+                    .doesNotContain("Invoice created");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void doesNotWarnAboutAnExistingInvoice() {
+            archive.put("/invoices/old.pdf", TestData.invoice("302"));
+            archive.putUnreadable("/invoices/kaputt.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("There is already an invoice").doesNotContain("kaputt");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void storesNothingIfACheckFails() {
+            archive.findings = "BR-CO-15";
+
+            assertThat(run(new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", ""))).isEqualTo(Outcome.FAILED);
+            assertThat(dryRuns).isEmpty();
+            assertThat(nextNumber).isEqualTo(304);
+        }
+    }
+
+    @Test
+    void readsAndShowsEverythingInTheConfiguredFormats() {
+        format = new DisplayFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
+        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "y", "2026-11", "y", "37,5", "37.25", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
+            assertThat(invoice.invoiceDate()).isEqualTo(LocalDate.of(2027, 1, 2));
+            assertThat(invoice.period().from()).isEqualTo(LocalDate.of(2026, 11, 1));
+            assertThat(invoice.item().quantity()).isEqualByComparingTo("37.25");
+        });
+        assertThat(console.transcript())
+                .contains("Invoice date [11/13/2026]: ")
+                .contains("Billing period [2026-12]: ")
+                .contains("Please enter a positive number with at most two decimals, e.g. 37.5 (no grouping separators).")
+                .contains("Billing period           11/01/2026 – 11/30/2026")
+                .contains("37.25 h × €95.00")
+                .contains("€3,538.75")
+                .contains("plus 19 % VAT")
+                .contains("Due date                 02/01/2027")
+                .contains("Attachment               Tätigkeitsnachweis 2026-11 (nachweis.pdf)");
+    }
+
+    @Test
+    void limitsTheHoursToTheDecimalsOfTheHoursFormat() {
+        format = new DisplayFormat(null, null, null, null, "#,##0.0", null, null, null);
+        ScriptedConsole console = new ScriptedConsole("", "", "", "37,25", "37,5", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript())
+                .contains("Please enter a positive number with at most one decimal, e.g. 37,5 (no grouping separators).")
+                .contains("37,5 h × 95,00 €");
+    }
+
+    @Test
+    void acceptsOwnValues() {
+        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "y", "11/2026", "y", "12,25", "nachweis.pdf", "y");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(generated).singleElement().satisfies(prepared -> {
+            assertThat(prepared.customer().id()).isEqualTo("muster");
+            assertThat(prepared.invoice().buyer().customerNumber()).isEqualTo("10027");
+            assertThat(prepared.invoice().invoiceDate()).isEqualTo(LocalDate.of(2027, 1, 2));
+            assertThat(prepared.invoice().period().from()).isEqualTo(LocalDate.of(2026, 11, 1));
+            assertThat(prepared.invoice().period().to()).isEqualTo(LocalDate.of(2026, 11, 30));
+            assertThat(prepared.invoice().item().quantity()).isEqualByComparingTo("12.25");
+            assertThat(prepared.invoice().dueDate()).isEqualTo(LocalDate.of(2027, 1, 16));
+        });
+        assertThat(console.transcript()).contains("Billing period [12/2026]: 11/2026"); // default follows the date
+    }
+
+    @Test
+    void asksAgainAfterInvalidInput() {
+        ScriptedConsole console = new ScriptedConsole(
+                "7", "2",                      // no customer 7
+                "31.02.2026", "1.12.2026", "y", // no 31 February; not today
+                "13/2026", "",                 // no month 13
+                "abc", "0", "8",               // hours must be a positive number
+                "fehlt.pdf", "nachweis.pdf",   // file does not exist
+                "maybe", "yes");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript())
+                .contains("Please enter a number from 1 to 2 or a customer ID.")
+                .contains("Please enter a date like 09.11.2026 (9 November 2026).")
+                .contains("Please enter a month like 10/2026 (October 2026).")
+                .contains("Please enter a positive number with at most two decimals, e.g. 37,5 (no grouping separators).")
+                .contains("File not found: " + workDir.resolve("fehlt.pdf"))
+                .contains("Please enter y or n.");
+        assertThat(generated).singleElement().satisfies(prepared -> {
+            assertThat(prepared.customer().id()).isEqualTo("muster");
+            assertThat(prepared.invoice().period().from()).isEqualTo(LocalDate.of(2026, 11, 1));
+            assertThat(prepared.invoice().item().quantity()).isEqualByComparingTo("8");
+        });
+    }
+
+    @Test
+    void acceptsTheCustomerIdInAnyCase() {
+        assertThat(run(new ScriptedConsole("MUSTER", "", "", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        assertThat(generated).singleElement().extracting(prepared -> prepared.customer().id()).isEqualTo("muster");
+    }
+
+    @ParameterizedTest(name = "\"{0}\" → {1} h")
+    @CsvSource({"8, 8", "'37,5', 37.5", "'37,25', 37.25", "'0,25', 0.25", "'160,00', 160"})
+    void acceptsHoursWithAtMostTwoDecimals(String input, String expected) {
+        assertThat(run(new ScriptedConsole("", "", "", input, "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        assertThat(generated).singleElement().satisfies(prepared -> assertThat(prepared.invoice().item().quantity())
+                .isEqualByComparingTo(expected));
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is rejected")
+    @ValueSource(strings = {"37,555", "37.5", "37.25", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5,",
+            "0,00"})
+    void rejectsOtherHours(String input) {
+        ScriptedConsole console = new ScriptedConsole("", "", "", input, "1", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript())
+                .contains("Please enter a positive number with at most two decimals, e.g. 37,5 (no grouping separators).");
+        assertThat(generated).singleElement().satisfies(prepared -> assertThat(prepared.invoice().item().quantity())
+                .isEqualByComparingTo("1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"~/Downloads/okt.pdf", "~\\Downloads/okt.pdf"})
+    void resolvesTildeInTheTimesheetPath(String path) throws IOException {
+        Files.createDirectories(homeDir.resolve("Downloads"));
+        Files.writeString(homeDir.resolve("Downloads/okt.pdf"), "%PDF-1.7");
+
+        assertThat(run(new ScriptedConsole("", "", "", "1", path, ""))).isEqualTo(Outcome.CREATED);
+        assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("okt.pdf");
+    }
+
+    @Test
+    void emptyTimesheetIsReportedAndAskedAgain() throws IOException {
+        Files.createFile(workDir.resolve("leer.pdf"));
+        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "leer.pdf", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript()).contains("File is empty: " + workDir.resolve("leer.pdf"));
+        assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+    }
+
+    @Test
+    void unreadableTimesheetIsReportedAndAskedAgain() throws IOException {
+        Path file = Files.writeString(workDir.resolve("gesperrt.pdf"), "%PDF-1.7");
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+        } catch (UnsupportedOperationException e) {
+            Assumptions.abort("no POSIX file permissions on this system");
+        }
+        Assumptions.assumeFalse(Files.isReadable(file), "the file is still readable (e.g. running as root)");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "gesperrt.pdf", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript()).contains("Cannot read file: " + file + " (access denied)");
+        assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+    }
+
+    @Nested
+    class Warnings {
+
+        @Test
+        void invoiceDateOtherThanTodayIsAskedAgainWhenDeclined() {
+            ScriptedConsole console = new ScriptedConsole("", "14.11.2026", "", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Invoice date [13.11.2026]: 14.11.2026\n"
+                            + "⚠ The invoice date 14.11.2026 is not today (13.11.2026).\n"
+                            + "Continue anyway? [y/N]: \n"
+                            + "Invoice date [13.11.2026]: \n"
+                            + "Billing period [10/2026]: ");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().invoiceDate()).isEqualTo(TODAY);
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void invoiceDateOtherThanTodayCanBeConfirmed() {
+            ScriptedConsole console = new ScriptedConsole("", "12.11.2026", "y", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().invoiceDate()).isEqualTo(LocalDate.of(2026, 11, 12));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void periodEndingAfterTheInvoiceDateIsAskedAgainWhenDeclined() {
+            ScriptedConsole console = new ScriptedConsole("", "", "11/2026", "n", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: 11/2026\n"
+                            + "⚠ The billing period 11/2026 ends after the invoice date 13.11.2026, "
+                            + "so the service is not complete yet.\n"
+                            + "Continue anyway? [y/N]: n\n"
+                            + "Billing period [10/2026]: \n"
+                            + "Hours: ");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().period())
+                    .isEqualTo(InvoiceFactory.defaultPeriod(TODAY));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void periodStartingLongBeforeTheInvoiceDateCanBeConfirmed() {
+            ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains(
+                    "⚠ The billing period 09/2026 starts more than 50 days before the invoice date 13.11.2026.");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().period().from())
+                    .isEqualTo(LocalDate.of(2026, 9, 1));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        /** October 2026 with a confirmed invoice date: starts 50 days before 20 November, ends on 31 October. */
+        @ParameterizedTest(name = "invoice date {0}: warning {1}")
+        @CsvSource({"31.10.2026, false", "20.11.2026, false", "30.10.2026, true", "21.11.2026, true"})
+        void periodWarningLimits(String invoiceDate, boolean warning) {
+            ScriptedConsole console = warning
+                    ? new ScriptedConsole("", invoiceDate, "y", "10/2026", "y", "1", "nachweis.pdf", "")
+                    : new ScriptedConsole("", invoiceDate, "y", "10/2026", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript().contains("⚠ The billing period")).isEqualTo(warning);
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().period().from())
+                    .isEqualTo(LocalDate.of(2026, 10, 1));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void existingInvoiceForTheMonthAbortsByDefault() {
+            archive.put("/invoices/2026-11-02 … Rechnung 302 für 2026-10.pdf", TestData.invoice("302"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: \n"
+                            + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/2026-11-02 … Rechnung 302 für 2026-10.pdf\n"
+                            + "Continue anyway? [y/N]: \n"
+                            + "Aborted, no invoice was created.");
+            assertThat(generated).isEmpty();
+        }
+
+        @Test
+        void existingInvoiceCanBeIgnored() {
+            archive.put("/invoices/old.pdf", TestData.invoice("302"));
+
+            assertThat(run(new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        }
+
+        @Test
+        void allInvoicesThatAreNotCancelledAreNamed() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
+            archive.put("/invoices/Rechnung 303.pdf", TestData.invoice("303"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "n");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript())
+                    .contains("⚠ There are already invoices for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/Rechnung 302.pdf\n"
+                            + "  /invoices/Rechnung 303.pdf\n"
+                            + "Continue anyway? [y/N]: n");
+        }
+
+        @Test
+        void aCancelledInvoiceIsOnlyANote() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: \n"
+                            + "ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
+                            + "Hours: 1")
+                    .doesNotContain("⚠");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void onlyTheInvoiceThatIsNotCancelledIsWarnedAbout() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
+            archive.put("/invoices/Rechnung 311.pdf", TestData.invoice("311"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript())
+                    .contains("ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
+                            + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/Rechnung 311.pdf\n"
+                            + "Continue anyway? [y/N]: ");
+        }
+
+        @Test
+        void aFileThatCannotBeReadHasToBeConfirmed() {
+            archive.putUnreadable("/invoices/fremd.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("⚠ Cannot read /invoices/fremd.pdf: the PDF contains no embedded factur-x.xml\n"
+                            + "Continue anyway? [y/N]: y");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aFileThatCannotBeReadAbortsByDefault() {
+            archive.putUnreadable("/invoices/fremd.pdf");
+
+            assertThat(run(new ScriptedConsole("", "", "", ""))).isEqualTo(Outcome.ABORTED);
+            assertThat(generated).isEmpty();
+        }
+
+        @Test
+        void aFileThatIsNotAPdfIsRejectedAndAskedAgain() throws IOException {
+            Path text = Files.writeString(workDir.resolve("nachweis.txt"), "Stunden: 37,5");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.txt", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.txt\n  Not a PDF file: " + text + "\n");
+            assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+        }
+    }
+
+    @Nested
+    class Endings {
+
+        @Test
+        void declinedConfirmationGeneratesNothing() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "n");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(generated).isEmpty();
+            assertThat(nextNumber).isEqualTo(304);
+        }
+
+        @Test
+        void abortWithCtrlCOrCtrlD() {
+            ScriptedConsole console = new ScriptedConsole("", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript()).endsWith("Aborted, no invoice was created.");
+        }
+
+        @Test
+        void failedGenerationShowsTheFindings() {
+            archive.findings = "error: BR-CO-15 …\nthe PDF is not PDF/A-3b compliant";
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.FAILED);
+            assertThat(console.transcript())
+                    .endsWith("Creating the invoice …\n"
+                            + "✘ The invoice cannot be created:\n"
+                            + "  - error: BR-CO-15 …\n"
+                            + "  - the PDF is not PDF/A-3b compliant\n"
+                            + "No invoice was stored; the invoice number is still free.");
+            assertThat(generated).isEmpty();
+            assertThat(nextNumber).isEqualTo(304);
+        }
+
+        @Test
+        void anotherInvoiceInBetweenIsAnError() {
+            anotherInvoiceAfterPrepare = true;
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.FAILED);
+            assertThat(console.transcript()).contains(
+                    "invoice number 304 is no longer the next number (now 305); please start again");
+            assertThat(generated).isEmpty();
+        }
+    }
+
+    @Nested
+    class ReferencesTest {
+
+        @Test
+        void areNotAskedIfNoneIsConfigured() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("References").doesNotContain("Order number");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().references())
+                    .isEqualTo(References.NONE);
+        }
+
+        @Test
+        void configuredValuesAreTheDefaults() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "", "", "", "", "");
+
+            assertThat(run(console, TestData.references())).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("References (Enter keeps the value in brackets, - leaves the reference out):")
+                    .contains("Contract [Vertrag vom 15.01.2026]: ")
+                    .contains("Order number [4500012345]: ")
+                    .contains("Buyer reference [ABC-123]: ")
+                    .contains("Supplier number [70001234]: ")
+                    .contains("Contract                 Vertrag vom 15.01.2026")
+                    .contains("Order number             4500012345")
+                    .contains("Buyer reference          ABC-123")
+                    .contains("Supplier number          70001234");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().references())
+                    .isEqualTo(TestData.invoiceReferences());
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void canBeChangedOrLeftOut() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf",
+                    "  Vertrag Nr. 7  ", "-", "", " - ", "");
+
+            assertThat(run(console, TestData.references())).isEqualTo(Outcome.CREATED);
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().references())
+                    .isEqualTo(new References("Vertrag Nr. 7", null, "ABC-123",
+                            null));
+            assertThat(console.transcript())
+                    .contains("Contract                 Vertrag Nr. 7")
+                    .doesNotContain("Order number             ")
+                    .doesNotContain("Supplier number          ");
+        }
+
+        @Test
+        void askIsAskedWithoutDefaultAndOnlyConfiguredOnesAreAsked() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "4500099999", "", "");
+
+            ConfiguredReferences configured = new ConfiguredReferences(null, ConfiguredReferences.ASK, null, ConfiguredReferences.ASK);
+            assertThat(run(console, configured)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Order number: 4500099999")
+                    .contains("Supplier number: ")
+                    .doesNotContain("Contract")
+                    .doesNotContain("Buyer reference")
+                    .doesNotContain("<ask>");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().references())
+                    .isEqualTo(new References(null, "4500099999", null, null));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void askItselfIsNotAValidAnswer() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "<ask>", "-", "");
+
+            assertThat(run(console, new ConfiguredReferences(null, ConfiguredReferences.ASK, null, null))).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Please enter the reference, or - to leave it out.");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().references())
+                    .isEqualTo(References.NONE);
+        }
+    }
+}

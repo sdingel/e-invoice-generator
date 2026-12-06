@@ -74,5 +74,5 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
   `target/lib/` and the start scripts from `src/dist/` in `target/`, then runs the `*IT` tests against the
   JAR); unit tests only: `mvn test`
 - Application (dialog): `target/e-invoice-generator` after `mvn verify`, or
-  `mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.App`
+  `mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App`
   (optional `-Dexec.args="--config <directory>"`, default `~/rechnungen/config`)

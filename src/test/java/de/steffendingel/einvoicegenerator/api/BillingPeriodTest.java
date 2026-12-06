@@ -22,17 +22,6 @@ class BillingPeriodTest {
         assertThat(BillingPeriod.of(month)).isEqualTo(new BillingPeriod(from, to));
     }
 
-    @ParameterizedTest(name = "invoice date {0} → {1}")
-    @CsvSource({
-            "2026-11-02, 2026-10",
-            "2026-11-30, 2026-10",
-            "2027-01-05, 2026-12",  // January → December of the previous year
-            "2026-03-31, 2026-02",
-    })
-    void defaultsToThePreviousMonth(LocalDate invoiceDate, YearMonth expectedMonth) {
-        assertThat(BillingPeriod.previousMonthOf(invoiceDate)).isEqualTo(BillingPeriod.of(expectedMonth));
-    }
-
     @Test
     void allowsASingleDayButNotAReversedPeriod() {
         LocalDate day = LocalDate.of(2026, 10, 15);

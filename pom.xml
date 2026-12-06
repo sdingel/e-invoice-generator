@@ -231,7 +231,7 @@
                     <outputDirectory>${project.build.directory}/lib</outputDirectory>
                     <archive>
                         <manifest>
-                            <mainClass>de.steffendingel.einvoicegenerator.App</mainClass>
+                            <mainClass>de.steffendingel.einvoicegenerator.app.App</mainClass>
                             <addClasspath>true</addClasspath>
                         </manifest>
                     </archive>
