@@ -1,0 +1,564 @@
+package de.steffendingel.einvoicegenerator.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.steffendingel.einvoicegenerator.api.Seller;
+import de.steffendingel.einvoicegenerator.business.CancellationNote;
+import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
+import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class ConfigLoaderTest {
+
+    private static final Path EXAMPLES = Path.of("examples", "config");
+
+    @TempDir
+    Path home;
+
+    @TempDir
+    Path configDir;
+
+    private ConfigLoader loader() {
+        return new ConfigLoader(home);
+    }
+
+    private Path write(String fileName, String yaml) throws IOException {
+        return Files.writeString(configDir.resolve(fileName), yaml);
+    }
+
+    private static final String SELLER = """
+            seller:
+              name: Max Mustermann
+              address: { street: Musterstraße 1, zip: "12345", city: Musterstadt, country: DE }
+              vatId: DE123456789
+              iban: DE89370400440532013000
+              email: max@example.com
+            """;
+
+    private static final String CUSTOMER = """
+            customers:
+              - id: beispiel
+                name: Beispiel GmbH
+                address: { street: Beispielweg 2, zip: "54321", city: Beispielstadt, country: DE }
+                customerNumber: "10001"
+                hourlyRate: 95.00
+                paymentTermDays: 30
+                itemName: Beratung
+            """;
+
+    @Nested
+    class Examples {
+
+        @Test
+        void exampleSettingsAreValid() throws Exception {
+            Settings settings = loader().loadSettings(EXAMPLES.resolve("settings.yaml"));
+
+            Seller seller = settings.seller();
+            assertThat(seller.name()).isEqualTo("Max Mustermann");
+            assertThat(seller.address().zip()).isEqualTo("12345");
+            assertThat(seller.vatId()).isEqualTo("DE123456789");
+            assertThat(seller.taxNumber()).isNull();
+            assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
+            assertThat(seller.phone()).isEqualTo("+49 000 0000000");
+            assertThat(settings.outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+            assertThat(settings.logoFile()).isEmpty();
+            assertThat(settings.templateFile()).isEmpty();
+            assertThat(settings.fileNameTemplate())
+                    .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
+            assertThat(settings.cancellationFileNameTemplate())
+                    .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
+            assertThat(settings.displayFormat()).hasToString(DisplayFormat.defaults().toString());
+            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
+            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.currency()).isEqualTo("EUR");
+            assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
+        }
+
+        @Test
+        void exampleCustomersAreValid() throws Exception {
+            List<Customer> customers = loader().loadCustomers(EXAMPLES.resolve("customers.yaml"));
+
+            assertThat(customers).extracting(Customer::id).containsExactly("beispiel", "muster");
+            Customer first = customers.get(0);
+            assertThat(first.shortName()).isEqualTo("Beispielkunde");
+            assertThat(first.hourlyRate()).isEqualByComparingTo("95.00");
+            assertThat(first.paymentTermDays()).isEqualTo(30);
+            assertThat(first.customerNumber()).isEqualTo("10001");
+            assertThat(first.contact()).isEqualTo("Erika Musterfrau");
+            assertThat(first.email()).isEqualTo("buchhaltung@example.com");
+            assertThat(first.itemName()).isEqualTo("Beratungs- und Entwicklungsleistungen");
+            assertThat(first.references())
+                    .isEqualTo(new ConfiguredReferences("Vertrag vom 15.01.2026", ConfiguredReferences.ASK, "ABC-123", "70001234"));
+            Customer second = customers.get(1);
+            assertThat(second.address().zip()).isEqualTo("01067");
+            assertThat(second.hourlyRate()).isEqualByComparingTo("110");
+            assertThat(second.customerNumber()).isEqualTo("10027");
+            assertThat(second.contact()).isNull();
+            assertThat(second.email()).isNull();
+            assertThat(second.shortName()).isEqualTo("Muster AG"); // defaults to the name
+            assertThat(second.references()).isEqualTo(ConfiguredReferences.NONE);
+        }
+    }
+
+    @Nested
+    class Paths {
+
+        @Test
+        void resolvesRelativePathsAgainstTheSettingsFile() throws Exception {
+            Files.writeString(configDir.resolve("logo.svg"), "<svg/>");
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nlogo: logo.svg\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.outputDir()).isEqualTo(configDir.resolve("out").toAbsolutePath());
+            assertThat(settings.logoFile()).contains(configDir.resolve("logo.svg").toAbsolutePath());
+            assertThat(settings.seller().phone()).isNull(); // optional, SELLER has none
+        }
+
+        @Test
+        void resolvesTildeToTheHomeDirectory() throws Exception {
+            Files.createDirectories(home.resolve("config"));
+            Files.writeString(home.resolve("config/invoice.ftlh"), "<html/>");
+            // A bare "~" would mean null in YAML, so "~/" is used for the home directory itself
+            Path file = write("settings.yaml", SELLER + "outputDir: ~/\ntemplate: ~/config/invoice.ftlh\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.outputDir()).isEqualTo(home.toAbsolutePath());
+            assertThat(settings.templateFile()).contains(home.resolve("config/invoice.ftlh").toAbsolutePath());
+        }
+
+        @Test
+        void resolvesTheWindowsSpellingOfTheTildeOnEverySystem() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: ~\\rechnungen\n");
+
+            assertThat(loader().loadSettings(file).outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+        }
+
+        @Test
+        void fileNameTemplateIsOptionalAndCounterFileIsNextToTheSettings() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.fileNameTemplate()).isNull();
+            assertThat(settings.cancellationFileNameTemplate()).isNull();
+            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
+            assertThat(settings.displayFormat()).isSameAs(DisplayFormat.defaults());
+            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.currency()).isEqualTo("EUR");
+            assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
+        }
+
+        @Test
+        void reportsAMissingLogoOrTemplate() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nlogo: missing.svg\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("logo not found")
+                    .hasMessageContaining("missing.svg");
+        }
+
+        @Test
+        void requiresTheOutputDirectory() throws IOException {
+            Path file = write("settings.yaml", SELLER);
+
+            assertThatThrownBy(() -> loader().loadSettings(file)).hasMessageContaining("\"outputDir\" is missing");
+        }
+    }
+
+    @Nested
+    class Errors {
+
+        @Test
+        void reportsTyposInRequiredKeysAsMissingKey() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("hourlyRate:", "hourlyRat:"));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers.yaml")
+                    .hasMessageContaining("customers[0]: hourlyRate must not be null");
+        }
+
+        @Test
+        void reportsTyposInOptionalAndNestedKeys() throws IOException {
+            Path optional = write("optional.yaml", CUSTOMER + "    emial: x@example.com\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(optional))
+                    .hasMessageContaining("customers[0].emial: Unrecognized field \"emial\"");
+        }
+
+        @Test
+        void readsTheTimesheetLabel() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {period}\"\n");
+
+            assertThat(loader().loadSettings(file).timesheetLabel()).hasToString("Nachweis {period}");
+        }
+
+        @Test
+        void readsTheCancellationNoteAndFileName() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "cancellationNote: \"Storno zu Rechnung {precedingInvoiceNumber}.\"\n"
+                    + "cancellationFileName: \"Storno {number}.pdf\"\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.cancellationNote()).hasToString("Storno zu Rechnung {precedingInvoiceNumber}.");
+            assertThat(settings.cancellationFileNameTemplate()).isEqualTo("Storno {number}.pdf");
+        }
+
+        @Test
+        void reportsAnInvalidCancellationNote() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncancellationNote: \"Bis {dueDate}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: cancellationNote: unknown placeholder in cancellation note:"
+                            + " {dueDate}");
+        }
+
+        @Test
+        void readsThePaymentNoteAndTheDisplayFormat() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "paymentNote: \"Payable by {dueDate} ({paymentTermDays} days).\"\n"
+                    + "displayFormat:\n"
+                    + "  date: yyyy-MM-dd\n"
+                    + "  money: \"€ #,##0.00\"\n"
+                    + "  decimalSeparator: \".\"\n"
+                    + "  groupingSeparator: \",\"\n");
+
+            Settings settings = loader().loadSettings(file);
+
+            assertThat(settings.paymentNote()).hasToString("Payable by {dueDate} ({paymentTermDays} days).");
+            DisplayFormat format = settings.displayFormat();
+            assertThat(format.date(LocalDate.of(2026, 11, 2))).isEqualTo("2026-11-02");
+            assertThat(format.money(new BigDecimal("3562.50"))).isEqualTo("€ 3,562.50");
+            assertThat(format.shortDate(LocalDate.of(2026, 11, 2))).isEqualTo("02.11.26"); // default
+        }
+
+        @Test
+        void reportsAnInvalidDisplayFormat() throws IOException {
+            Path money = write("money.yaml", SELLER + "outputDir: out\ndisplayFormat:\n  money: \"#,##0 €\"\n");
+            Path typo = write("typo.yaml", SELLER + "outputDir: out\ndisplayFormat:\n  monney: \"#,##0.00\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(money))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("money.yaml: displayFormat.money: the pattern must have exactly two decimals");
+            assertThatThrownBy(() -> loader().loadSettings(typo))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("displayFormat.monney: Unrecognized field \"monney\"");
+        }
+
+        @Test
+        void usesNineteenPercentVatWhenTheRateIsMissingOrEmpty() throws Exception {
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
+            Path empty = write("empty.yaml", SELLER + "outputDir: out\nvatRate:\n");
+
+            assertThat(loader().loadSettings(missing).vatRate()).isEqualTo(new BigDecimal("19"));
+            assertThat(loader().loadSettings(empty).vatRate()).isEqualTo(new BigDecimal("19"));
+        }
+
+        @ParameterizedTest(name = "vatRate: {0} → {1}")
+        @CsvSource({
+                "7,      7",
+                "7.5,    7.5",
+                "19.00,  19",       // trailing zeros are removed
+                "20,     20",
+                "0.01,   0.01",
+                "99.99,  99.99",
+                "'\"7\"', 7",       // quoted: also accepted
+        })
+        void readsTheVatRate(String value, String expected) throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
+
+            assertThat(loader().loadSettings(file).vatRate()).isEqualTo(new BigDecimal(expected));
+        }
+
+        @ParameterizedTest(name = "vatRate: {0}")
+        @CsvSource(delimiter = '|', value = {
+                "0       | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): 0",
+                "-7      | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): -7",
+                "100     | vatRate must be greater than 0 and less than 100 (in percent, e.g. 19): 100",
+                "7.555   | vatRate must have at most two decimals: 7.555",
+                "7,5     | vatRate: must be a number with \".\" as decimal separator, e.g. 7.5: 7,5",
+                "neunzehn| vatRate: must be a number with \".\" as decimal separator, e.g. 7.5: neunzehn",
+        })
+        void rejectsAnInvalidVatRate(String value, String message) throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: " + message);
+        }
+
+        @Test
+        void usesEuroWhenTheCurrencyIsMissingOrEmpty() throws Exception {
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
+            Path empty = write("empty.yaml", SELLER + "outputDir: out\ncurrency:\n");
+            Path blank = write("blank.yaml", SELLER + "outputDir: out\ncurrency: \" \"\n");
+
+            assertThat(loader().loadSettings(missing).currency()).isEqualTo(InvoiceFactory.DEFAULT_CURRENCY).isEqualTo("EUR");
+            assertThat(loader().loadSettings(empty).currency()).isEqualTo("EUR");
+            assertThat(loader().loadSettings(blank).currency()).isEqualTo("EUR");
+        }
+
+        @ParameterizedTest(name = "currency: {0}")
+        @CsvSource({
+                "EUR,     EUR",
+                "DKK,     DKK",
+                "CHF,     CHF",
+                "USD,     USD",
+                "'\"SEK\"', SEK",   // quoted: also accepted
+        })
+        void readsTheCurrency(String value, String expected) throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncurrency: " + value + "\n");
+
+            assertThat(loader().loadSettings(file).currency()).isEqualTo(expected);
+        }
+
+        @ParameterizedTest(name = "currency: {0}")
+        @CsvSource(delimiter = '|', value = {
+                "dkk  | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": dkk",
+                "Dkk  | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": Dkk",
+                "EURO | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": EURO",
+                "€    | currency must be an ISO 4217 code of three uppercase letters like \"EUR\": €",
+                "ABC  | currency is not a known ISO 4217 code: ABC",
+                "JPY  | currency must have exactly two decimals (minor units), but it has none: JPY",
+                "ISK  | currency must have exactly two decimals (minor units), but it has none: ISK",
+                "KWD  | currency must have exactly two decimals (minor units), but it has 3: KWD",
+                "XAU  | currency must have exactly two decimals (minor units), but none are defined for it"
+                        + " (not a real currency): XAU",
+                "XXX  | currency must have exactly two decimals (minor units), but none are defined for it"
+                        + " (not a real currency): XXX",
+        })
+        void rejectsAnInvalidCurrency(String value, String message) throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ncurrency: " + value + "\n");
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: " + message);
+        }
+
+        @Test
+        void rejectsAVatRateThatTheVatRateFormatCannotShow() throws Exception {
+            Path tooPrecise = write("precise.yaml", SELLER + "outputDir: out\nvatRate: 7.5\n"
+                    + "displayFormat:\n  vatRate: \"0 %\"\n");
+            Path fits = write("fits.yaml", SELLER + "outputDir: out\nvatRate: 7\n"
+                    + "displayFormat:\n  vatRate: \"0 %\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(tooPrecise))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("precise.yaml: vatRate 7.5 cannot be shown with displayFormat.vatRate:"
+                            + " VAT rate 7.5 has more decimals than the pattern \"0 %\" shows");
+            Settings settings = loader().loadSettings(fits);
+            assertThat(settings.displayFormat().vatRate(settings.vatRate())).isEqualTo("7 %");
+        }
+
+        @Test
+        void reportsAnInvalidPaymentNote() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\npaymentNote: \"Bis {dueDate:dd.MM.}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("paymentNote: unknown placeholder in payment note: {dueDate:dd.MM.}");
+        }
+
+        @Test
+        void reportsAnInvalidTimesheetLabel() throws IOException {
+            Path unknown = write("unknown.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {month}\"\n");
+            Path blank = write("blank.yaml", SELLER + "outputDir: out\ntimesheetLabel: \" \"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(unknown))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("unknown.yaml: timesheetLabel: unknown placeholder in timesheet label: {month}");
+            assertThatThrownBy(() -> loader().loadSettings(blank))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("timesheetLabel: timesheet label must not be blank");
+        }
+
+        @Test
+        void requiresTheCustomerNumberInQuotes() throws IOException {
+            Path missing = write("customers.yaml", CUSTOMER.replace("    customerNumber: \"10001\"\n", ""));
+            assertThatThrownBy(() -> loader().loadCustomers(missing))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]: customerNumber must not be null");
+
+            Path unquoted = write("customers.yaml", CUSTOMER.replace("\"10001\"", "10001"));
+            assertThatThrownBy(() -> loader().loadCustomers(unquoted))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].customerNumber: text must be in quotes");
+        }
+
+        @Test
+        void theFreeFieldsAndTheVatIdOfTheCustomerAreGone() throws IOException {
+            Path fields = write("customers.yaml", CUSTOMER + "    fields:\n      ansprechpartner: \"Erika\"\n");
+            assertThatThrownBy(() -> loader().loadCustomers(fields))
+                    .hasMessageContaining("customers[0].fields: Unrecognized field \"fields\"");
+
+            Path vatId = write("customers.yaml", CUSTOMER + "    vatId: DE987654321\n");
+            assertThatThrownBy(() -> loader().loadCustomers(vatId))
+                    .hasMessageContaining("customers[0].vatId: Unrecognized field \"vatId\"");
+        }
+
+        @Test
+        void readsReferencesTrimmedAndWithAsk() throws Exception {
+            Path file = write("customers.yaml", CUSTOMER
+                    + "    references:\n      orderNumber: \"  4500012345 \"\n      buyerReference: <ask>\n");
+
+            assertThat(loader().loadCustomers(file).get(0).references())
+                    .isEqualTo(new ConfiguredReferences(null, "4500012345", ConfiguredReferences.ASK, null));
+        }
+
+        @Test
+        void reportsTyposInTheReferences() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER + "    references:\n      orderNo: \"4500012345\"\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("customers[0].references.orderNo: Unrecognized field \"orderNo\"");
+        }
+
+        @Test
+        void rejectsAnUnquotedNumberAsReference() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER + "    references:\n      supplierNumber: 0070001234\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("customers[0].references.supplierNumber: text must be in quotes");
+        }
+
+        @Test
+        void doesNotTurnAMissingPaymentTermIntoZero() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("    paymentTermDays: 30\n", ""));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("paymentTermDays");
+        }
+
+        @Test
+        void rejectsAFloatingPointNumberForThePaymentTerm() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("paymentTermDays: 30", "paymentTermDays: 14.7"));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].paymentTermDays: must be a whole number (line 7)");
+        }
+
+        @Test
+        void rejectsInvalidCustomerIds() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("id: beispiel", "id: \"2\""));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]: id must consist of lowercase letters, digits and hyphens");
+        }
+
+        @Test
+        void rejectsAnIbanWithWrongCheckDigits() throws IOException {
+            Path file = write("settings.yaml", SELLER.replace("DE89370400440532013000", "DE89370400440532013001")
+                    + "outputDir: out\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("seller")
+                    .hasMessageContaining("iban has wrong check digits");
+        }
+
+        @Test
+        void requiresAnIbanOfTheSeller() throws IOException {
+            // optional in the model only because a cancellation has no bank details
+            Path file = write("settings.yaml", SELLER.replace("  iban: DE89370400440532013000\n", "")
+                    + "outputDir: out\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageEndingWith("settings.yaml: seller.iban is missing");
+        }
+
+        @Test
+        void requiresQuotedZipCodes() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("zip: \"54321\"", "zip: 54321"));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].address.zip: text must be in quotes");
+        }
+
+        @Test
+        void passesOnValidationErrorsOfTheModel() throws IOException {
+            Path file = write("customers.yaml", CUSTOMER.replace("hourlyRate: 95.00", "hourlyRate: 0"));
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]")
+                    .hasMessageContaining("hourlyRate must be positive");
+        }
+
+        @Test
+        void requiresVatIdOrTaxNumberOfTheSeller() throws IOException {
+            Path file = write("settings.yaml", SELLER.replace("  vatId: DE123456789\n", "") + "outputDir: out\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("seller")
+                    .hasMessageContaining("vatId or taxNumber");
+        }
+
+        @Test
+        void rejectsDuplicateCustomerIds() throws IOException {
+            String second = CUSTOMER.substring(CUSTOMER.indexOf("  - id:"));
+            Path file = write("customers.yaml", CUSTOMER + second);
+
+            assertThatThrownBy(() -> loader().loadCustomers(file)).hasMessageContaining("duplicate customer id(s): beispiel");
+        }
+
+        @Test
+        void rejectsDuplicateCustomerNumbers() throws IOException {
+            String second = CUSTOMER.substring(CUSTOMER.indexOf("  - id:")).replace("id: beispiel", "id: muster")
+                    .replace("\"10001\"", "\" 10001 \"");
+            Path file = write("customers.yaml", CUSTOMER + second);
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("duplicate customer number(s): 10001");
+        }
+
+        @Test
+        void rejectsAFileWithoutCustomers() throws IOException {
+            Path file = write("customers.yaml", "customers: []\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(file)).hasMessageContaining("no customers defined");
+        }
+
+        @Test
+        void reportsMissingEmptyAndBrokenFiles() throws IOException {
+            Path empty = write("empty.yaml", "");
+            Path broken = write("broken.yaml", "customers: [ { id: x\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(configDir.resolve("missing.yaml")))
+                    .isInstanceOf(ConfigException.class).hasMessageContaining("file not found");
+            assertThatThrownBy(() -> loader().loadCustomers(empty))
+                    .isInstanceOf(ConfigException.class).hasMessageContaining("file is empty");
+            assertThatThrownBy(() -> loader().loadCustomers(broken))
+                    .isInstanceOf(ConfigException.class).hasMessageContaining("broken.yaml");
+        }
+    }
+}

@@ -334,8 +334,8 @@ Requirements: Java 17 or newer, Maven 3.9.
 mvn verify    # build, run the tests and create target/lib/ (JAR and libraries) and the start scripts in target/
 
 # run without building the JAR
-mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.App
-mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.App -Dexec.args="--config ~/my-config"
+mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App
+mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App -Dexec.args="--config ~/my-config"
 ```
 
 Tests named `*IT` run against the finished JAR after packaging (`mvn verify`, not `mvn test`).

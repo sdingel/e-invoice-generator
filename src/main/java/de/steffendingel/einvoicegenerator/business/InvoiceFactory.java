@@ -1,0 +1,157 @@
+package de.steffendingel.einvoicegenerator.business;
+
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceType;
+import de.steffendingel.einvoicegenerator.api.LineItem;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
+import de.steffendingel.einvoicegenerator.api.Totals;
+import de.steffendingel.einvoicegenerator.api.Unit;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Builds the invoice model from the request, the configuration and the invoice number, with all its texts.
+ *
+ * <p>There is exactly one line item (hours × hourly rate) and one VAT rate for all invoices (standard rate,
+ * category S), configured as {@code vatRate} in {@code settings.yaml} (default {@link #DEFAULT_VAT_RATE}). The
+ * amounts follow the calculation rule of {@link Totals#calculate}: rounded commercially (half up) to two decimal
+ * places, in the currency configured as {@code currency} (default {@link #DEFAULT_CURRENCY}). The texts are
+ * formatted here, so that PDF and XML show the same: the payment note becomes the payment terms, the timesheet
+ * label the description of the attachment.
+ *
+ * <p>A cancellation ({@link #createCancellation}) repeats a stored invoice with the negated quantity and is
+ * calculated with the same rules; as rounding half up is symmetric, its amounts are exactly the negated amounts
+ * of the original.
+ */
+public final class InvoiceFactory {
+
+    /** Standard German VAT rate in percent, used when {@code vatRate} is not configured. */
+    public static final BigDecimal DEFAULT_VAT_RATE = new BigDecimal("19");
+
+    /** Currency used when {@code currency} is not configured. */
+    public static final String DEFAULT_CURRENCY = "EUR";
+
+    private final Seller seller;
+    private final DisplayFormat format;
+    private final PaymentNote paymentNote;
+    private final CancellationNote cancellationNote;
+    private final TimesheetLabel timesheetLabel;
+    private final BigDecimal vatRate;
+    private final String currency;
+
+    /** With the default formats, texts, VAT rate and currency. */
+    public InvoiceFactory(Seller seller) {
+        this(seller, DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+                new TimesheetLabel(null), DEFAULT_VAT_RATE, DEFAULT_CURRENCY);
+    }
+
+    /**
+     * @param seller   the seller with bank details
+     * @param vatRate  VAT rate in percent, e.g. 19 (validated by the configuration)
+     * @param currency ISO 4217 code, e.g. "EUR" (validated by the configuration)
+     */
+    public InvoiceFactory(Seller seller, DisplayFormat format, PaymentNote paymentNote,
+                          CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
+                          String currency) {
+        this.seller = Objects.requireNonNull(seller, "seller must not be null");
+        this.format = Objects.requireNonNull(format, "format must not be null");
+        this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
+        this.cancellationNote = Objects.requireNonNull(cancellationNote, "cancellationNote must not be null");
+        this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
+        this.vatRate = Objects.requireNonNull(vatRate, "vatRate must not be null");
+        this.currency = Objects.requireNonNull(currency, "currency must not be null");
+    }
+
+    /**
+     * The default billing period: the whole month before the invoice date (January → December of the previous
+     * year).
+     *
+     * @param invoiceDate the invoice date
+     * @return the whole month before the month of the invoice date
+     */
+    public static BillingPeriod defaultPeriod(LocalDate invoiceDate) {
+        return BillingPeriod.of(YearMonth.from(invoiceDate).minusMonths(1));
+    }
+
+    /**
+     * Creates an invoice: the buyer and the line item come from the customer, the timesheet is the only
+     * attachment.
+     */
+    public Invoice create(InvoiceRequest request, String number) {
+        Objects.requireNonNull(request, "request must not be null");
+        Customer customer = request.customer();
+        LineItem item = new LineItem(customer.itemName(), request.hours(), Unit.HOUR, customer.hourlyRate(), vatRate);
+        int paymentTermDays = customer.paymentTermDays();
+        LocalDate dueDate = request.invoiceDate().plusDays(paymentTermDays);
+        Attachment timesheet = new Attachment(request.timesheetFileName(),
+                timesheetLabel.format(request.period().from(), format), request.timesheet());
+
+        return new Invoice(InvoiceType.INVOICE, number, request.invoiceDate(), dueDate, request.period(), seller,
+                buyer(customer), request.references(), item, currency, Totals.calculate(item),
+                paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format), null, null,
+                List.of(timesheet));
+    }
+
+    /**
+     * Creates the full cancellation of a stored invoice: billing period, line item (with the negated quantity),
+     * currency and references come from the original, the buyer and the seller (without bank details) from the
+     * current configuration. A cancellation has no attachments.
+     *
+     * @param original         the invoice to cancel, as read back from its e-invoice
+     * @param customer         the customer of the original, from the current configuration
+     * @param cancellationDate the date of the cancellation, not before the date of the original
+     * @param reason           why the invoice is cancelled, optional ({@code null} or blank for none)
+     * @param number           the number of the cancellation, from the same counter as invoices
+     * @throws IllegalArgumentException if the original is itself a cancellation or the date is before it
+     */
+    public Invoice createCancellation(Invoice original, Customer customer, LocalDate cancellationDate,
+                                      String reason, String number) {
+        Objects.requireNonNull(original, "original must not be null");
+        Objects.requireNonNull(customer, "customer must not be null");
+        Objects.requireNonNull(cancellationDate, "cancellationDate must not be null");
+        if (original.isCancellation()) {
+            throw new IllegalArgumentException("invoice " + original.invoiceNumber() + " is itself a cancellation of"
+                    + " invoice " + original.precedingInvoice().invoiceNumber() + " and cannot be cancelled");
+        }
+        if (cancellationDate.isBefore(original.invoiceDate())) {
+            throw new IllegalArgumentException("the cancellation date " + format.date(cancellationDate)
+                    + " must not be before the date of invoice " + original.invoiceNumber() + " ("
+                    + format.date(original.invoiceDate()) + ")");
+        }
+        LineItem originalItem = original.item();
+        LineItem item = new LineItem(originalItem.name(), originalItem.quantity().negate(), originalItem.unit(),
+                originalItem.unitPrice(), originalItem.vatRate());
+        Totals totals = Totals.calculate(item);
+        requireNegated(totals.netAmount(), original.totals().netAmount(), "net");
+        requireNegated(totals.vatAmount(), original.totals().vatAmount(), "VAT");
+        requireNegated(totals.grossAmount(), original.totals().grossAmount(), "gross");
+        PrecedingInvoice preceding = new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate());
+
+        return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(),
+                seller.withoutBankDetails(), buyer(customer), original.references(), item, original.currency(),
+                totals, cancellationNote.format(cancellationDate, preceding.invoiceNumber(), preceding.invoiceDate(),
+                format), preceding, reason, List.of());
+    }
+
+    private static Buyer buyer(Customer customer) {
+        return new Buyer(customer.name(), customer.address(), customer.customerNumber(), customer.email(),
+                customer.contact());
+    }
+
+    /** Guards the promise that original and cancellation add up to 0. */
+    private static void requireNegated(BigDecimal amount, BigDecimal original, String name) {
+        if (amount.compareTo(original.negate()) != 0) {
+            throw new IllegalStateException("the " + name + " amount of the cancellation " + amount.toPlainString()
+                    + " is not the negated amount of the original " + original.toPlainString());
+        }
+    }
+}

@@ -1,0 +1,303 @@
+package de.steffendingel.einvoicegenerator.business;
+
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The business flow of an invoice: build the model ({@link #prepare}, {@link #prepareCancellation}), write it as
+ * ZUGFeRD through the {@link InvoiceCodec} interface, store it and use up the invoice number ({@link #generate}).
+ * Knows neither ZUGFeRD nor XML; the codec is passed in when the application starts.
+ *
+ * <p>Rules:
+ * <ul>
+ *   <li>The invoice number is used up last, after the invoice was stored.</li>
+ *   <li>Nothing is written before the codec has written and checked the invoice: if it finds a problem, no file is
+ *       stored and the invoice number stays free.</li>
+ *   <li>A dry run ({@link #generateDryRun}) creates exactly the invoice that the next real run would create, stores
+ *       it as a dry run and leaves the invoice number unused.</li>
+ * </ul>
+ *
+ * <p>{@link #loadInvoice} reads a stored invoice back through the same codec; {@link #findExisting} and
+ * {@link #findCancellation} read the stored files of a billing period to check for double billing and earlier
+ * cancellations.
+ */
+public final class InvoiceService {
+
+    /**
+     * A stored file and the invoice read from it.
+     *
+     * @param location where it is stored
+     */
+    public record StoredFileContent(String location, Invoice invoice) {
+
+        public StoredFileContent {
+            Objects.requireNonNull(location, "location must not be null");
+            Objects.requireNonNull(invoice, "invoice must not be null");
+        }
+    }
+
+    /**
+     * A stored file that could not be read, e.g. one that was not created by this tool.
+     *
+     * @param location where it is stored
+     * @param reason   why it could not be read
+     */
+    public record UnreadableFile(String location, String reason) {
+
+        public UnreadableFile {
+            Objects.requireNonNull(location, "location must not be null");
+            Objects.requireNonNull(reason, "reason must not be null");
+        }
+    }
+
+    /**
+     * An invoice that was cancelled.
+     *
+     * @param number             the number of the invoice
+     * @param cancellationNumber the number of its cancellation
+     */
+    public record CancelledInvoice(String number, String cancellationNumber) {
+
+        public CancelledInvoice {
+            Objects.requireNonNull(number, "number must not be null");
+            Objects.requireNonNull(cancellationNumber, "cancellationNumber must not be null");
+        }
+    }
+
+    /**
+     * The stored invoices for a customer and billing period (see {@link #findExisting}).
+     *
+     * @param notCancelled where the invoices are stored that were not cancelled: a new invoice could bill twice
+     * @param cancelled    the invoices that were cancelled
+     * @param unreadable   files that could not be read; each of them could be an invoice that was not cancelled
+     */
+    public record ExistingInvoices(List<String> notCancelled, List<CancelledInvoice> cancelled,
+                                   List<UnreadableFile> unreadable) {
+
+        public ExistingInvoices {
+            notCancelled = List.copyOf(notCancelled);
+            cancelled = List.copyOf(cancelled);
+            unreadable = List.copyOf(unreadable);
+        }
+    }
+
+    /**
+     * The result of {@link #findCancellation}.
+     *
+     * @param cancellation the stored cancellation of the invoice, if there is one
+     * @param unreadable   files that could not be read; each of them could be the cancellation
+     */
+    public record CancellationSearch(Optional<StoredFileContent> cancellation, List<UnreadableFile> unreadable) {
+
+        public CancellationSearch {
+            Objects.requireNonNull(cancellation, "cancellation must not be null");
+            unreadable = List.copyOf(unreadable);
+        }
+    }
+
+    private final InvoiceNumberSource numbers;
+    private final InvoiceFactory factory;
+    private final InvoiceCodec codec;
+    private final InvoiceArchive archive;
+
+    /**
+     * @param codec writes and reads the invoices as {@link InvoiceFormat#ZUGFERD}
+     */
+    public InvoiceService(InvoiceNumberSource numbers, InvoiceFactory factory, InvoiceCodec codec,
+                          InvoiceArchive archive) {
+        this.numbers = Objects.requireNonNull(numbers, "numbers must not be null");
+        this.factory = Objects.requireNonNull(factory, "factory must not be null");
+        this.codec = Objects.requireNonNull(codec, "codec must not be null");
+        this.archive = Objects.requireNonNull(archive, "archive must not be null");
+    }
+
+    /**
+     * Checks for double billing: reads all stored files for this customer and period (both file name templates,
+     * no dry runs) and sorts out the invoices that were cancelled.
+     *
+     * @return the invoices that are not cancelled, those that are, and the files that could not be read
+     * @throws IOException if the stored files cannot be listed
+     */
+    public ExistingInvoices findExisting(Customer customer, BillingPeriod period) throws IOException {
+        Objects.requireNonNull(customer, "customer must not be null");
+        Objects.requireNonNull(period, "period must not be null");
+        StoredFiles files = readAll(archive.find(customer, period));
+        List<StoredFileContent> cancellations = files.read().stream().filter(file -> file.invoice().isCancellation())
+                .toList();
+        List<String> notCancelled = new ArrayList<>();
+        List<CancelledInvoice> cancelled = new ArrayList<>();
+        for (StoredFileContent file : files.read()) {
+            if (file.invoice().isCancellation()) {
+                continue;
+            }
+            Optional<StoredFileContent> cancellation = cancellationOf(file.invoice(), cancellations);
+            if (cancellation.isPresent()) {
+                cancelled.add(new CancelledInvoice(file.invoice().invoiceNumber(),
+                        cancellation.get().invoice().invoiceNumber()));
+            } else {
+                notCancelled.add(file.location());
+            }
+        }
+        return new ExistingInvoices(notCancelled, cancelled, files.unreadable());
+    }
+
+    /**
+     * Looks for a stored cancellation of this invoice: reads all stored files of its billing period, of any
+     * customer (both file name templates, no dry runs), so that it is also found if the customer's name has
+     * changed since.
+     *
+     * @return the cancellation, if there is one, and the files that could not be read
+     * @throws IOException if the stored files cannot be listed
+     */
+    public CancellationSearch findCancellation(Invoice original) throws IOException {
+        Objects.requireNonNull(original, "original must not be null");
+        StoredFiles files = readAll(archive.find(original.period()));
+        return new CancellationSearch(cancellationOf(original, files.read()), files.unreadable());
+    }
+
+    private static Optional<StoredFileContent> cancellationOf(Invoice invoice, List<StoredFileContent> files) {
+        return files.stream()
+                .filter(file -> file.invoice().isCancellation())
+                .filter(file -> file.invoice().precedingInvoice().invoiceNumber().equals(invoice.invoiceNumber()))
+                .findFirst();
+    }
+
+    private record StoredFiles(List<StoredFileContent> read, List<UnreadableFile> unreadable) {}
+
+    /** Reads every file; a file that cannot be read is reported, not an error. */
+    private StoredFiles readAll(List<String> locations) throws IOException {
+        List<StoredFileContent> read = new ArrayList<>();
+        List<UnreadableFile> unreadable = new ArrayList<>();
+        for (String location : locations) {
+            InvoiceArchive.StoredFile file;
+            try {
+                file = archive.read(location);
+            } catch (IOException e) {
+                unreadable.add(new UnreadableFile(location, Objects.requireNonNullElse(e.getMessage(),
+                        e.getClass().getSimpleName())));
+                continue;
+            }
+            try {
+                read.add(new StoredFileContent(location, readZugferd(file.eInvoice())));
+            } catch (InvoiceValidationException e) {
+                unreadable.add(new UnreadableFile(location, e.getMessage()));
+            }
+        }
+        return new StoredFiles(read, unreadable);
+    }
+
+    /** Reads an invoice that this tool has stored: a ZUGFeRD invoice. */
+    private Invoice readZugferd(byte[] content) throws InvoiceValidationException {
+        InvoiceWithFormat read = codec.readInvoice(content);
+        if (read.format() != InvoiceFormat.ZUGFERD) {
+            throw new InvoiceValidationException("not a ZUGFeRD invoice but " + read.format());
+        }
+        return read.invoice();
+    }
+
+    /**
+     * Loads the stored invoice with this number and reads it (dry runs are ignored). The invoice is not validated
+     * again.
+     *
+     * @throws NoSuchInvoiceException     if there is no such invoice
+     * @throws IOException                if there is more than one or it cannot be read
+     * @throws InvoiceValidationException if it is not an invoice of this tool or contains another number (a file
+     *                                    that matches only by its name); the message names the file
+     */
+    public Invoice loadInvoice(String number) throws IOException, InvoiceValidationException {
+        Objects.requireNonNull(number, "number must not be null");
+        InvoiceArchive.StoredFile file = archive.load(number);
+        Invoice invoice;
+        try {
+            invoice = readZugferd(file.eInvoice());
+        } catch (InvoiceValidationException e) {
+            throw new InvoiceValidationException("cannot read " + file.location() + ": " + e.getMessage(), e);
+        }
+        if (!invoice.invoiceNumber().equals(number)) {
+            throw new InvoiceValidationException(file.location() + " contains invoice number "
+                    + invoice.invoiceNumber() + ", not " + number);
+        }
+        return invoice;
+    }
+
+    /** Takes the next invoice number (without using it up) and builds the invoice. */
+    public PreparedInvoice prepare(InvoiceRequest request) throws IOException {
+        Objects.requireNonNull(request, "request must not be null");
+        return new PreparedInvoice(request.customer(), factory.create(request, numbers.peekNext()));
+    }
+
+    /**
+     * Takes the next invoice number (without using it up, the same counter as for invoices) and builds the full
+     * cancellation of the original invoice.
+     *
+     * @param original         the invoice to cancel, e.g. from {@link #loadInvoice}
+     * @param customer         the customer of the original, from the current configuration
+     * @param cancellationDate the date of the cancellation, not before the date of the original
+     * @param reason           why the invoice is cancelled, optional ({@code null} or blank for none)
+     * @throws IllegalArgumentException if the original is itself a cancellation or the date is before it
+     */
+    public PreparedInvoice prepareCancellation(Invoice original, Customer customer, LocalDate cancellationDate,
+                                               String reason) throws IOException {
+        Objects.requireNonNull(original, "original must not be null");
+        return new PreparedInvoice(customer, factory.createCancellation(original, customer, cancellationDate,
+                reason, numbers.peekNext()));
+    }
+
+    /**
+     * Writes the invoice (or cancellation) as ZUGFeRD, stores it and uses up the invoice number.
+     *
+     * @return where the invoice was stored
+     * @throws InvoiceValidationException if the codec finds a problem in the invoice; nothing was stored
+     * @throws IOException                if the invoice number is no longer the next one or a file cannot be
+     *                                    written; the message says whether the invoice was stored
+     */
+    public String generate(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
+        byte[] eInvoice = write(prepared);
+        String stored = archive.store(prepared, eInvoice);
+        String number = prepared.invoice().invoiceNumber();
+        try {
+            numbers.markUsed(number);
+        } catch (IOException e) {
+            throw new IOException("the invoice was stored as " + stored + ", but the invoice counter could not be"
+                    + " updated: " + e.getMessage() + ". Set it to the next number by hand.", e);
+        }
+        return stored;
+    }
+
+    /**
+     * Dry run of {@link #generate}: writes the invoice with all checks and stores it as a dry run; the invoice
+     * number stays unused.
+     *
+     * @return where the dry run was stored
+     * @throws InvoiceValidationException if the codec finds a problem in the invoice; nothing was stored
+     * @throws IOException                if the invoice number is no longer the next one or the file cannot be
+     *                                    written
+     */
+    public String generateDryRun(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
+        return archive.storeDryRun(prepared, write(prepared));
+    }
+
+    /** Writes the ZUGFeRD invoice, after checking that the number is still the next one. */
+    private byte[] write(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
+        Objects.requireNonNull(prepared, "prepared must not be null");
+        // Another invoice may have been created between prepare and the confirmation
+        String number = prepared.invoice().invoiceNumber();
+        String next = numbers.peekNext();
+        if (!next.equals(number)) {
+            throw new IOException("invoice number " + number + " is no longer the next number (now " + next
+                    + "); please start again");
+        }
+        return codec.writeInvoice(new InvoiceWithFormat(prepared.invoice(), InvoiceFormat.ZUGFERD));
+    }
+}
