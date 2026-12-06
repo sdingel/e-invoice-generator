@@ -213,6 +213,7 @@ class CiiReaderTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource({"invalidValues", "inconsistentDerivedValues", "otherFixedValues", "forbiddenElements"})
+    @SuppressWarnings("unused") // the first parameter only names the test case
     void rejects(String description, Function<String, String> change, String message) {
         assertThatThrownBy(() -> read(change.apply(INVOICE)))
                 .isInstanceOf(InvoiceValidationException.class)
@@ -271,6 +272,7 @@ class CiiReaderTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("ignoredContent")
+    @SuppressWarnings("unused") // the first parameter only names the test case
     void ignores(String description, Function<String, String> change) throws Exception {
         assertThat(read(change.apply(INVOICE))).isEqualTo(TestData.invoice());
     }

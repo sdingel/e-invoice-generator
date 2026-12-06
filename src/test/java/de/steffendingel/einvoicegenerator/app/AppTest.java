@@ -229,7 +229,7 @@ class AppTest {
         }
 
         @Test
-        void reportsAMissingConfigurationDirectory() throws IOException {
+        void reportsAMissingConfigurationDirectory() {
             Path missing = workDir.resolve("gibt-es-nicht");
 
             assertThat(run(new ScriptedConsole(), "--config", missing.toString())).isEqualTo(App.EXIT_ERROR);
@@ -293,6 +293,7 @@ class AppTest {
 
             @Override
             public void println(String line) {
+                // the output is not checked
             }
         };
 

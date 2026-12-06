@@ -140,6 +140,7 @@ class CiiWriterTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("businessTerms")
+    @SuppressWarnings("unused") // the first parameter only names the test case
     void writesTheBusinessTermToItsPlace(String businessTerm, String path, String expected) throws Exception {
         assertThat(invoice.value(path)).isEqualTo(expected);
     }
@@ -159,6 +160,7 @@ class CiiWriterTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodecTest#invoices")
+    @SuppressWarnings("unused") // the first parameter only names the test case
     void writesNoEmptyElementsAndNothingThatTheModelDoesNotSay(String description, Invoice model) throws Exception {
         CiiXPath xml = xml(model);
 

@@ -9,7 +9,6 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.mustangproject.validator.ZUGFeRDValidator;
 import org.w3c.dom.Document;
-import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
@@ -39,7 +38,7 @@ public final class MustangTestValidator {
         for (String type : List.of("error", "warning")) {
             NodeList elements = document.getElementsByTagName(type);
             for (int i = 0; i < elements.getLength(); i++) {
-                problems.add(type + ": " + ((Element) elements.item(i)).getTextContent().replaceAll("\\s+", " ").trim());
+                problems.add(type + ": " + elements.item(i).getTextContent().replaceAll("\\s+", " ").trim());
             }
         }
         if (problems.isEmpty() && !validator.wasCompletelyValid()) {
