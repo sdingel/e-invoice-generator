@@ -1,11 +1,22 @@
-package de.steffendingel.einvoicegenerator.pdf;
+package de.steffendingel.einvoicegenerator.zugferd;
+
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.TestData;
+import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.imageio.ImageIO;
@@ -23,10 +34,61 @@ import org.verapdf.pdfa.PDFAValidator;
 import org.verapdf.pdfa.results.TestAssertion;
 import org.verapdf.pdfa.results.ValidationResult;
 
-/** Helpers for PDF tests: PDF/A check with veraPDF, text extraction and example logos. */
+/**
+ * Helpers for the tests of the ZUGFeRD layer: the layer with the real XML layer, the checked-in example timesheet,
+ * PDF/A check with veraPDF, text extraction and example logos.
+ */
 final class PdfTestSupport {
 
+    /** The producer and creator of the PDFs in the tests. */
+    static final String PRODUCER = "E-Invoice Generator (test)";
+
+    /** A one-page example timesheet, checked in because a newly created PDF differs on every run. */
+    static final String TIMESHEET = "/timesheet/stundennachweis-2026-10.pdf";
+
+    private static ZugferdInvoiceCodec codec;
+
     private PdfTestSupport() {
+    }
+
+    /** The ZUGFeRD layer with the built-in template, the default formats and the real XML layer. */
+    static synchronized ZugferdInvoiceCodec codec() throws IOException {
+        if (codec == null) {
+            codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults(PRODUCER));
+        }
+        return codec;
+    }
+
+    /** The content of the checked-in example timesheet. */
+    static byte[] timesheet() throws IOException {
+        try (InputStream in = PdfTestSupport.class.getResourceAsStream(TIMESHEET)) {
+            if (in == null) {
+                throw new IOException("test resource not found: " + TIMESHEET);
+            }
+            return in.readAllBytes();
+        }
+    }
+
+    /** The example invoice of the test data with the example timesheet as its attachment. */
+    static Invoice invoice() throws IOException {
+        return withUsableAttachments(TestData.invoice());
+    }
+
+    /**
+     * The invoice with the checked-in timesheet as the content of each attachment: the attachments of the test data
+     * are not usable PDFs, but the layer appends their pages.
+     */
+    static Invoice withUsableAttachments(Invoice invoice) throws IOException {
+        List<Attachment> attachments = new ArrayList<>();
+        for (Attachment attachment : invoice.attachments()) {
+            attachments.add(new Attachment(attachment.fileName(), attachment.description(), timesheet()));
+        }
+        return InvoiceBuilder.copyOf(invoice).attachments(attachments).build();
+    }
+
+    /** Writes the invoice as ZUGFeRD with {@link #codec()}. */
+    static byte[] write(Invoice invoice) throws IOException, InvoiceValidationException {
+        return codec().writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD));
     }
 
     /** Returns the failed PDF/A rules; empty if the PDF is compliant with the flavour it declares. */

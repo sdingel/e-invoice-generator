@@ -1,4 +1,4 @@
-package de.steffendingel.einvoicegenerator.pdf;
+package de.steffendingel.einvoicegenerator.zugferd;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
