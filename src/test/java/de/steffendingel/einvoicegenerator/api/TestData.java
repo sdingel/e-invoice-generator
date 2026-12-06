@@ -73,11 +73,11 @@ public final class TestData {
         return new Invoice(InvoiceType.CANCELLATION, "310", CANCELLATION_DATE, null, original.period(), seller(),
                 buyer(), original.references(), item, original.currency(), Totals.calculate(item),
                 "Wird mit der korrigierten Rechnung verrechnet.",
-                new PrecedingInvoice(original.number(), original.invoiceDate()), null, List.of());
+                new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate()), null, List.of());
     }
 
     /** The line item with the negated quantity, as in a cancellation. */
     public static LineItem negated(LineItem item) {
-        return new LineItem(item.text(), item.quantity().negate(), item.unit(), item.unitPrice(), item.vatRate());
+        return new LineItem(item.name(), item.quantity().negate(), item.unit(), item.unitPrice(), item.vatRate());
     }
 }

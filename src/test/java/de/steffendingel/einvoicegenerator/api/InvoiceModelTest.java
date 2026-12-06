@@ -226,7 +226,7 @@ class InvoiceModelTest {
         @Test
         void requiresTextAndUnit() {
             assertThatIllegalArgumentException().isThrownBy(() -> new LineItem(" ", BigDecimal.ONE, Unit.HOUR,
-                    BigDecimal.ONE, BigDecimal.TEN)).withMessage("text must not be blank");
+                    BigDecimal.ONE, BigDecimal.TEN)).withMessage("name must not be blank");
             assertThatNullPointerException().isThrownBy(() -> new LineItem("Beratung", BigDecimal.ONE, null,
                     BigDecimal.ONE, BigDecimal.TEN)).withMessage("unit must not be null");
         }
@@ -337,8 +337,8 @@ class InvoiceModelTest {
         void requiresTheValues() {
             assertThatNullPointerException().isThrownBy(() -> with().type(null).build())
                     .withMessage("type must not be null");
-            assertThatIllegalArgumentException().isThrownBy(() -> with().number(" ").build())
-                    .withMessage("number must not be blank");
+            assertThatIllegalArgumentException().isThrownBy(() -> with().invoiceNumber(" ").build())
+                    .withMessage("invoiceNumber must not be blank");
             assertThatNullPointerException().isThrownBy(() -> with().buyer(null).build())
                     .withMessage("buyer must not be null");
             assertThatNullPointerException().isThrownBy(() -> with().references(null).build())
@@ -476,7 +476,7 @@ class InvoiceModelTest {
                     .withMessage("invoiceDate of a cancellation must not be before the date of the cancelled"
                             + " invoice: 2026-12-01 < 2026-12-02");
             assertThat(with().precedingInvoice(new PrecedingInvoice("302", TestData.CANCELLATION_DATE)).build()
-                    .precedingInvoice().date()).isEqualTo(TestData.CANCELLATION_DATE);
+                    .precedingInvoice().invoiceDate()).isEqualTo(TestData.CANCELLATION_DATE);
         }
 
         @Test
@@ -508,7 +508,7 @@ class InvoiceModelTest {
     private static final class Builder {
 
         private InvoiceType type;
-        private String number;
+        private String invoiceNumber;
         private final LocalDate invoiceDate;
         private LocalDate dueDate;
         private final BillingPeriod period;
@@ -525,7 +525,7 @@ class InvoiceModelTest {
 
         Builder(Invoice i) {
             type = i.type();
-            number = i.number();
+            invoiceNumber = i.invoiceNumber();
             invoiceDate = i.invoiceDate();
             dueDate = i.dueDate();
             period = i.period();
@@ -546,8 +546,8 @@ class InvoiceModelTest {
             return this;
         }
 
-        Builder number(String value) {
-            number = value;
+        Builder invoiceNumber(String value) {
+            invoiceNumber = value;
             return this;
         }
 
@@ -602,7 +602,7 @@ class InvoiceModelTest {
         }
 
         Invoice build() {
-            return new Invoice(type, number, invoiceDate, dueDate, period, seller, buyer, references, item, currency,
+            return new Invoice(type, invoiceNumber, invoiceDate, dueDate, period, seller, buyer, references, item, currency,
                     totals, paymentTerms, precedingInvoice, cancellationReason, attachments);
         }
     }

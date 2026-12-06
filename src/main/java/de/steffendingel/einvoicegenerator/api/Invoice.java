@@ -28,7 +28,7 @@ import java.util.Set;
  * </ul>
  *
  * @param type               invoice or cancellation
- * @param number             invoice number (BT-1)
+ * @param invoiceNumber      invoice number (BT-1)
  * @param invoiceDate        invoice date (BT-2)
  * @param dueDate            due date (BT-9) of an invoice; {@code null} exactly for a cancellation
  * @param period             billing period (BT-73, BT-74)
@@ -46,7 +46,7 @@ import java.util.Set;
  *                           a blank reason is {@code null}
  * @param attachments        attached documents (BG-24) with unique file names; none for a cancellation
  */
-public record Invoice(InvoiceType type, String number, LocalDate invoiceDate, LocalDate dueDate,
+public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                       BillingPeriod period, Seller seller, Buyer buyer, References references,
                       LineItem item, String currency, Totals totals, String paymentTerms,
                       PrecedingInvoice precedingInvoice, String cancellationReason,
@@ -54,7 +54,7 @@ public record Invoice(InvoiceType type, String number, LocalDate invoiceDate, Lo
 
     public Invoice {
         Objects.requireNonNull(type, "type must not be null");
-        requireText(number, "number");
+        requireText(invoiceNumber, "invoiceNumber");
         Objects.requireNonNull(invoiceDate, "invoiceDate must not be null");
         Objects.requireNonNull(period, "period must not be null");
         Objects.requireNonNull(seller, "seller must not be null");
@@ -88,9 +88,9 @@ public record Invoice(InvoiceType type, String number, LocalDate invoiceDate, Lo
                 throw new IllegalArgumentException("a cancellation has no dueDate");
             }
             Objects.requireNonNull(precedingInvoice, "precedingInvoice of a cancellation must not be null");
-            if (invoiceDate.isBefore(precedingInvoice.date())) {
+            if (invoiceDate.isBefore(precedingInvoice.invoiceDate())) {
                 throw new IllegalArgumentException("invoiceDate of a cancellation must not be before the date of"
-                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.date());
+                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.invoiceDate());
             }
             if (item.quantity().signum() >= 0) {
                 throw new IllegalArgumentException("quantity of a cancellation must be negative: "

@@ -15,17 +15,17 @@ import java.util.Objects;
  * {@code equals} does not depend on the scale; a value with more decimals is rejected, so that the value in the
  * XML is exactly the one shown in the PDF.
  *
- * @param text      item name (BT-153)
+ * @param name      item name (BT-153)
  * @param quantity  invoiced quantity (BT-129), not 0, at most two decimals; positive for an invoice, negative for a
  *                  cancellation (checked by {@link Invoice})
  * @param unit      unit of the quantity (BT-130)
  * @param unitPrice net price per unit (BT-146), positive, at most two decimals
  * @param vatRate   VAT rate in percent (BT-152), greater than 0 and less than 100, at most two decimals
  */
-public record LineItem(String text, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate) {
+public record LineItem(String name, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate) {
 
     public LineItem {
-        requireText(text, "text");
+        requireText(name, "name");
         quantity = requireTwoDecimals(quantity, "quantity");
         if (quantity.signum() == 0) {
             throw new IllegalArgumentException("quantity must not be 0");

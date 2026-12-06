@@ -236,7 +236,7 @@ public final class InvoiceService {
         return files.stream()
                 .filter(file -> file.invoice().isCancellation())
                 .filter(file -> file.invoice().precedingInvoice() != null
-                        && file.invoice().precedingInvoice().number().equals(invoice.number()))
+                        && file.invoice().precedingInvoice().invoiceNumber().equals(invoice.number()))
                 .findFirst();
     }
 
@@ -403,7 +403,7 @@ public final class InvoiceService {
      */
     private List<String> expectedTexts(Invoice invoice) {
         return invoice.isCancellation()
-                ? List.of(invoice.number(), invoice.precedingInvoice().number(), format.money(invoice.grossAmount()))
+                ? List.of(invoice.number(), invoice.precedingInvoice().invoiceNumber(), format.money(invoice.grossAmount()))
                 : List.of(invoice.number(), format.money(invoice.grossAmount()));
     }
 

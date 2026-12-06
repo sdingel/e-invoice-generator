@@ -241,7 +241,7 @@ class ZugferdInvoiceReaderTest {
             try {
                 TimeZone.setDefault(TimeZone.getTimeZone(zone));
 
-                assertThat(READER.read(cancellation).precedingInvoice().date()).isEqualTo(LocalDate.of(2026, 11, 2));
+                assertThat(READER.read(cancellation).precedingInvoice().invoiceDate()).isEqualTo(LocalDate.of(2026, 11, 2));
             } finally {
                 TimeZone.setDefault(original);
             }

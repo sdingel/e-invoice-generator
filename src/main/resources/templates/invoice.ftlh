@@ -22,7 +22,7 @@
   differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
   negative hours and amounts (the hourly rate stays positive); its paymentNote is the cancellation note
   from settings.yaml. Additional variables:
-    invoice      precedingInvoice.number/date (the cancelled invoice),
+    invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
                  cancellationReason (may be missing)
   The text check after rendering expects the number of the cancelled invoice and the negative total.
   Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
@@ -186,7 +186,7 @@
   <p>Sehr geehrte Damen und Herren,</p>
 
   <#if invoice.cancellation>
-  <p>hiermit storniere ich meine Rechnung Nr. ${invoice.precedingInvoice.number} vom ${format.date(invoice.precedingInvoice.date)} vollständig.</p>
+  <p>hiermit storniere ich meine Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} vollständig.</p>
   <#if invoice.cancellationReason??><p>Grund der Stornierung: ${invoice.cancellationReason}</p></#if>
   <#else>
   <p>hiermit erlaube ich mir, folgende Leistungen zu berechnen:</p>

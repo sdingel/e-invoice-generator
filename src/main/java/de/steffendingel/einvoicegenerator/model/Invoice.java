@@ -78,9 +78,9 @@ public record Invoice(InvoiceType type, String number, LocalDate invoiceDate, Lo
                 throw new IllegalArgumentException("a cancellation has no dueDate");
             }
             Objects.requireNonNull(precedingInvoice, "precedingInvoice of a cancellation must not be null");
-            if (invoiceDate.isBefore(precedingInvoice.date())) {
+            if (invoiceDate.isBefore(precedingInvoice.invoiceDate())) {
                 throw new IllegalArgumentException("invoiceDate of a cancellation must not be before the date of"
-                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.date());
+                        + " the cancelled invoice: " + invoiceDate + " < " + precedingInvoice.invoiceDate());
             }
             requireNegative(hours, "hours of a cancellation");
             requireNotPositive(netAmount, "netAmount of a cancellation");

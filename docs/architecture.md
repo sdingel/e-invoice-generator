@@ -189,12 +189,12 @@ the new model.
 ### Model
 
 ```java
-record Invoice(InvoiceType type, String number, LocalDate invoiceDate, LocalDate dueDate,
+record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                BillingPeriod period, Seller seller, Buyer buyer, References references,
                LineItem item, String currency, Totals totals, String paymentTerms,
                PrecedingInvoice precedingInvoice, String cancellationReason,
                List<Attachment> attachments)
-record LineItem(String text, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate)
+record LineItem(String name, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate)
 record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal grossAmount)
 record Buyer(String name, Address address, String customerNumber, String email, String contact)
 record Attachment(String fileName, String description, byte[] content)
@@ -206,7 +206,7 @@ record Attachment(String fileName, String description, byte[] content)
   the line net amount, no bank details for a cancellation). The configuration of the layers is layout only
   (template, logo, number and date formats, producer), so the XML layer needs no configuration and a round
   trip gives back the complete model.
-- **Texts in the model:** payment terms and attachment descriptions are business content like the item text
+- **Texts in the model:** payment terms and attachment descriptions are business content like the item name
   (BT-153). The business layer builds them once from the configured templates, so PDF and XML cannot differ.
   The cost: the due date is in the model twice (BT-9 and inside the text), which cannot be checked. The
   payment terms are required for cancellations too (e.g. "Wird mit der korrigierten Rechnung verrechnet."):

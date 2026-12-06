@@ -269,7 +269,7 @@ class RecordValidationTest {
                     null, i.buyerName(), i.buyerAddress(), new PrecedingInvoice("301", LocalDate.of(2026, 10, 1)));
 
             assertThat(withoutReferences.references()).isEqualTo(References.NONE);
-            assertThat(withoutReferences.precedingInvoice().number()).isEqualTo("301");
+            assertThat(withoutReferences.precedingInvoice().invoiceNumber()).isEqualTo("301");
         }
 
         private StoredInvoice stored(String hours, String hourlyRate, String net, String vat, String gross) {

@@ -94,7 +94,7 @@ public final class InvoiceCalculator {
         Objects.requireNonNull(cancellationDate, "cancellationDate must not be null");
         if (original.isCancellation()) {
             throw new IllegalArgumentException("invoice " + original.number() + " is itself a cancellation"
-                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().number())
+                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().invoiceNumber())
                     + " and cannot be cancelled");
         }
         if (cancellationDate.isBefore(original.invoiceDate())) {
@@ -110,7 +110,7 @@ public final class InvoiceCalculator {
         PrecedingInvoice preceding = new PrecedingInvoice(original.number(), original.invoiceDate());
 
         return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(), seller,
-                customer, original.references(), cancellationNote.format(cancellationDate, preceding.number(), preceding.date(), format),
+                customer, original.references(), cancellationNote.format(cancellationDate, preceding.invoiceNumber(), preceding.invoiceDate(), format),
                 hours, original.hourlyRate(), totals.netAmount(), original.vatRate(), totals.vatAmount(),
                 totals.grossAmount(), original.currency(), preceding, reason);
     }

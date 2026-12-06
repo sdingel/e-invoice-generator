@@ -98,7 +98,7 @@ public final class CancellationDialog {
         printOriginal(original);
         if (original.isCancellation()) {
             console.println("✘ Invoice " + original.number() + " is itself a cancellation"
-                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().number())
+                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().invoiceNumber())
                     + " and cannot be cancelled.");
             return Outcome.FAILED;
         }
@@ -244,8 +244,8 @@ public final class CancellationDialog {
     private void printSummary(Invoice cancellation) {
         console.println(DialogSupport.LINE);
         console.println("Cancellation no. " + cancellation.number() + " to " + cancellation.customer().name());
-        console.println(row("Cancels invoice", cancellation.precedingInvoice().number() + " of "
-                + format.date(cancellation.precedingInvoice().date())));
+        console.println(row("Cancels invoice", cancellation.precedingInvoice().invoiceNumber() + " of "
+                + format.date(cancellation.precedingInvoice().invoiceDate())));
         console.println(row("Cancellation date", format.date(cancellation.invoiceDate())));
         console.println(row("Billing period", format.date(cancellation.period().from()) + " – "
                 + format.date(cancellation.period().to())));

@@ -99,7 +99,7 @@ class CancellationDialogTest {
         assertThat(archive.stored).singleElement().satisfies(cancellation -> {
             assertThat(cancellation.isCancellation()).isTrue();
             assertThat(cancellation.number()).isEqualTo("310");
-            assertThat(cancellation.precedingInvoice().number()).isEqualTo("302");
+            assertThat(cancellation.precedingInvoice().invoiceNumber()).isEqualTo("302");
             assertThat(cancellation.customer()).isEqualTo(TestData.customer());
             assertThat(cancellation.invoiceDate()).isEqualTo(TODAY);
             assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
