@@ -25,7 +25,11 @@ public record Attachment(String fileName, String description, byte[] content) {
         content = content.clone();
     }
 
-    /** Returns a copy, so the attachment cannot be changed from outside. */
+    /**
+     * The content of the file.
+     *
+     * @return a copy, so the attachment cannot be changed from outside
+     */
     @Override
     public byte[] content() {
         return content.clone();

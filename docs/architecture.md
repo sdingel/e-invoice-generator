@@ -203,14 +203,27 @@ record Attachment(String fileName, String description, byte[] content)
 - **Rule:** the XML is determined by the model alone. Every value in it is a value of the model, including
   the texts built from the configuration (payment terms BT-20, description of an attachment BT-123), or
   follows from the model by a fixed rule of the format (codes such as `380` or `HUR`, the seller as contact,
-  the line net amount, no bank details for a cancellation). The configuration of the layers is layout only
+  the line net amount BT-131 and its sum BT-106, the last day of the billing period as delivery date BT-72, no
+  bank details for a cancellation). The configuration of the layers is layout only
   (template, logo, number and date formats, producer), so the XML layer needs no configuration and a round
   trip gives back the complete model.
 - **Texts in the model:** payment terms and attachment descriptions are business content like the item name
   (BT-153). The business layer builds them once from the configured templates, so PDF and XML cannot differ.
   The cost: the due date is in the model twice (BT-9 and inside the text), which cannot be checked. The
   payment terms are required for cancellations too (e.g. "Wird mit der korrigierten Rechnung verrechnet."):
-  useful for the recipient, and the rule is simpler.
+  useful for the recipient, and the rule is simpler. Texts that are only in the PDF are part of the template,
+  e.g. the sentence about the cancelled invoice: it is built from the preceding invoice (BT-25, BT-26), which
+  the XML holds as structured values, not as a sentence.
+- **No redundant fields while there is one line item:** no line net amount (it equals the net amount of
+  `Totals`), no line period (BG-26; the billing period of the invoice, BG-14, is the period of the service) and
+  no delivery date (BT-72 follows from the billing period; the XML needs it, because an empty delivery element
+  is reported by the validator). With several line items, a line net amount and an optional line period become
+  fields of `LineItem`.
+- **References are not part of `Buyer`:** they are values of the invoice, which the dialog may change for each
+  invoice, and a cancellation takes them from its original, while buyer and seller come from the current
+  configuration. BT-12 is free text, e.g. "Vertrag vom 15.01.2026".
+- **Seller:** the BIC (BT-86) is optional, because an IBAN is enough for SEPA; its format is checked. There is
+  no bank name: EN 16931 has no field for it, so it is display-only in the template.
 - **One record with a type**, not a sealed interface with one record per type: only three fields differ
   (due date; preceding invoice and reason), Java 17 has no pattern matching in `switch`, and one record is
   simpler for the template. `InvoiceType` and `Unit` have no codes (380/384, `HUR`); they are details of the

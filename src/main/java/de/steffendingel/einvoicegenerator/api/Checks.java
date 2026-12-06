@@ -25,6 +25,12 @@ public final class Checks {
     private Checks() {
     }
 
+    /**
+     * Not {@code null} and not blank.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     */
     public static void requireText(String value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.isBlank()) {
@@ -32,11 +38,22 @@ public final class Checks {
         }
     }
 
-    /** Returns {@code null} for a missing or blank optional value, otherwise the value itself. */
+    /**
+     * An optional text.
+     *
+     * @param value the value
+     * @return {@code null} for a missing or blank value, otherwise the value itself
+     */
     public static String optionalText(String value) {
         return value == null || value.isBlank() ? null : value;
     }
 
+    /**
+     * Greater than 0.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     */
     public static void requirePositive(BigDecimal value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() <= 0) {
@@ -44,6 +61,12 @@ public final class Checks {
         }
     }
 
+    /**
+     * 0 or greater.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     */
     public static void requireNotNegative(BigDecimal value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() < 0) {
@@ -51,6 +74,12 @@ public final class Checks {
         }
     }
 
+    /**
+     * Less than 0.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     */
     public static void requireNegative(BigDecimal value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() >= 0) {
@@ -58,6 +87,12 @@ public final class Checks {
         }
     }
 
+    /**
+     * 0 or less.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     */
     public static void requireNotPositive(BigDecimal value, String name) {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() > 0) {
@@ -68,6 +103,9 @@ public final class Checks {
     /**
      * Positive with at most two decimals (e.g. quarter hours, whole cents), so that the value in the XML
      * is exactly the one shown in the PDF.
+     *
+     * @param value the value
+     * @param name  the name of the value in the error message
      */
     public static void requirePositiveWithTwoDecimals(BigDecimal value, String name) {
         requirePositive(value, name);
@@ -78,6 +116,9 @@ public final class Checks {
      * At most two decimals; returns the value with exactly two decimals (37.5 becomes 37.50), so that
      * {@code equals} of the records does not depend on the scale.
      *
+     * @param value the value
+     * @param name  the name of the value in the error message
+     * @return the value with two decimals
      * @throws IllegalArgumentException if the value would lose decimals
      */
     public static BigDecimal requireTwoDecimals(BigDecimal value, String name) {
@@ -93,6 +134,8 @@ public final class Checks {
      * rate (category S) is supported: 0 % would need another category and an exemption reason. At most two
      * decimals, so that the rate in the XML is exactly the one shown in the PDF.
      *
+     * @param vatRate the rate
+     * @param name    the name of the value in the error message
      * @return the rate without trailing zeros (19.00 becomes 19, 2E+1 becomes 20)
      */
     public static BigDecimal requireVatRate(BigDecimal vatRate, String name) {
@@ -113,6 +156,9 @@ public final class Checks {
      * would hide cents that are in the XML, three decimals (e.g. KWD) cannot be represented in EN 16931, and
      * codes that are not real currencies (e.g. XAU, XXX) have no decimals defined (-1). Historical codes (e.g.
      * DEM) cannot be told apart and are left to the e-invoice validation (BR-CL-04).
+     *
+     * @param currency the code
+     * @param name     the name of the value in the error message
      */
     public static void requireCurrency(String currency, String name) {
         requireText(currency, name);
@@ -141,7 +187,12 @@ public final class Checks {
         };
     }
 
-    /** Format and check digits (ISO 7064 mod 97-10) of an IBAN without spaces. */
+    /**
+     * Format and check digits (ISO 7064 mod 97-10) of an IBAN without spaces.
+     *
+     * @param iban the IBAN
+     * @param name the name of the value in the error message
+     */
     public static void requireIban(String iban, String name) {
         requireText(iban, name);
         if (!IBAN.matcher(iban).matches()) {
@@ -162,6 +213,9 @@ public final class Checks {
     /**
      * Format of a BIC (ISO 9362) without spaces: 4 letters for the bank, 2 for the country, 2 letters or digits for
      * the location and optionally 3 for the branch. A BIC has no check digits.
+     *
+     * @param bic  the BIC
+     * @param name the name of the value in the error message
      */
     public static void requireBic(String bic, String name) {
         requireText(bic, name);

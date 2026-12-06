@@ -15,6 +15,8 @@ import java.util.Set;
  * An invoice or a cancellation with its complete business content: the XML is determined by this model alone.
  * Every value in the XML is a value of the model (including the texts built from the configuration, such as the
  * payment terms and the descriptions of the attachments) or follows from it by a fixed rule of the format.
+ * Texts that are in the XML are fields of the model; texts that are only in the PDF (e.g. the sentence about the
+ * cancelled invoice) are part of the template.
  *
  * <p>The canonical constructor checks the business rules, so that every instance, whether built by the business
  * layer or read from a document, is an invoice this tool can have written:
@@ -31,7 +33,8 @@ import java.util.Set;
  * @param invoiceNumber      invoice number (BT-1)
  * @param invoiceDate        invoice date (BT-2)
  * @param dueDate            due date (BT-9) of an invoice; {@code null} exactly for a cancellation
- * @param period             billing period (BT-73, BT-74)
+ * @param period             billing period (BT-73, BT-74); the XML also gives its last day as the actual
+ *                           delivery date (BT-72)
  * @param seller             the seller; also the contact of the invoice
  * @param buyer              the buyer
  * @param references         references (BT-10, BT-12, BT-13, BT-29); {@link References#NONE} for none
@@ -104,7 +107,11 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
         requireUniqueFileNames(attachments);
     }
 
-    /** Whether this is a cancellation. */
+    /**
+     * Whether this is a cancellation; used by the template as {@code invoice.cancellation}.
+     *
+     * @return {@code true} for {@link InvoiceType#CANCELLATION}
+     */
     public boolean isCancellation() {
         return type == InvoiceType.CANCELLATION;
     }

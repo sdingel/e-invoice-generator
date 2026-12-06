@@ -15,6 +15,7 @@ public interface InvoiceCodec {
     /**
      * Writes the invoice in the given format.
      *
+     * @param invoiceWithFormat the invoice and the format to write
      * @return the complete document, e.g. the CII XML or the ZUGFeRD PDF
      * @throws InvoiceValidationException if the document fails its validation (e.g. an attachment that is not a
      *                                    usable PDF); the message lists all findings, one per line
@@ -26,6 +27,7 @@ public interface InvoiceCodec {
      * Reads an invoice and detects its format.
      *
      * @param input the complete document
+     * @return the invoice and the detected format
      * @throws InvoiceValidationException if the input is not an invoice in a supported format that this tool can
      *                                    have written; the message names the first violation
      */
