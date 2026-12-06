@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class TimesheetLabelTest {
 
     private static final LocalDate OCTOBER = LocalDate.of(2026, 10, 1);
-    private static final InvoiceFormat GERMAN = InvoiceFormat.defaults();
+    private static final DisplayFormat GERMAN = DisplayFormat.defaults();
 
     @Test
     void defaultIsTaetigkeitsnachweisWithTheMonth() {
@@ -33,7 +33,7 @@ class TimesheetLabelTest {
 
     @Test
     void usesTheMonthFormat() {
-        InvoiceFormat format = new InvoiceFormat(null, null, "yyyy-MM", null, null, null, null, null);
+        DisplayFormat format = new DisplayFormat(null, null, "yyyy-MM", null, null, null, null, null);
 
         assertThat(new TimesheetLabel("Timesheet {period}").format(OCTOBER, format)).isEqualTo("Timesheet 2026-10");
     }

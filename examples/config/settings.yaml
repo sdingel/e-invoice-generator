@@ -35,17 +35,17 @@ cancellationFileName: "{invoiceDate} {sellerName} {customerShortName} Stornorech
 
 # VAT rate in percent for all invoices (optional), category S (standard rate): greater than 0 and less
 # than 100, at most two decimals, "." as decimal separator, e.g. 7 or 7.5. How it is printed is set by
-# invoiceFormat.vatRate below. Default:
+# displayFormat.vatRate below. Default:
 vatRate: 19
 
 # Currency of all invoices (optional), ISO 4217 code in uppercase, e.g. DKK. Only currencies with exactly
 # two decimals (not e.g. JPY or KWD). The hourly rates in customers.yaml are in this currency. The
-# symbol on the invoice comes from invoiceFormat.money below: adjust it, e.g. "#,##0.00 kr.". Default:
+# symbol on the invoice comes from displayFormat.money below: adjust it, e.g. "#,##0.00 kr.". Default:
 currency: EUR
 
 # Number and date formats of the invoice (optional; also used in the dialog). Leave out a key for its
 # default. Always quote the values: unquoted, YAML would read "#" as the start of a comment.
-invoiceFormat:
+displayFormat:
   date: "dd.MM.yyyy"        # day, month, year: d or dd, M or MM, yy or yyyy; other text as is
   shortDate: "dd.MM.yy"     # e.g. the billing period in the built-in template
   month: "MM/yyyy"          # {period} in paymentNote/timesheetLabel, the billing period in the dialog

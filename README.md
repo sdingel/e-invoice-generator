@@ -33,7 +33,7 @@ hour, once a month.
 - **Seller:** needs a VAT ID or a tax number (at least one).
 - **Language:** the console dialog is English. The invoice is German by default; its language comes
   only from the template, the texts in `settings.yaml` (payment note, timesheet label) and the configured
-  [number and date formats](#invoice-formats), not from a locale. The default file name is German.
+  [number and date formats](#display-formats), not from a locale. The default file name is German.
 
 ## How an invoice is generated
 
@@ -201,7 +201,7 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
 ```
 
 - Dates, the billing period, hours and amounts are shown and entered in the [formats of the
-  invoice](#invoice-formats); by default dates as `09.11.2026` (leading zeros optional: `9.11.2026`), the
+  invoice](#display-formats); by default dates as `09.11.2026` (leading zeros optional: `9.11.2026`), the
   billing period as `10/2026`. Hours take the configured decimal separator (by default a comma: `37,5`;
   `37.5` is then rejected, never misread) and at most two decimals, fewer if the hours format shows fewer;
   no grouping separators, signs or exponents.
@@ -352,7 +352,7 @@ The configuration directory (default `~/rechnungen/config`, another one with `--
 files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
-  [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#invoice-formats), [payment note](#payment-note)
+  [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
   (and the note of a cancellation) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are checked.
   Name, email and phone (`phone`, free text without format check) are written into the XML as the
@@ -392,7 +392,7 @@ vatRate: 19                 # e.g. 7 or 7.5
 The rate must be greater than 0 and less than 100 and have at most two decimals, with `.` as decimal
 separator. The category is always `S` (standard rate); 0 % would need another category and an exemption
 reason and is not supported. `vatRate` is the rate itself; how it is printed is set by the pattern
-`invoiceFormat.vatRate` (see below). At start-up the tool checks that the pattern can show the rate, e.g.
+`displayFormat.vatRate` (see below). At start-up the tool checks that the pattern can show the rate, e.g.
 `vatRate: 7.5` needs a pattern with a decimal like the default `0.## %` ("7,5 %"), not `0 %`.
 
 ### Currency
@@ -402,7 +402,7 @@ ISO 4217 code. There is no currency per customer; the hourly rates in `customers
 
 ```yaml
 currency: DKK               # Danish kroner
-invoiceFormat:
+displayFormat:
   money: "#,##0.00 kr."     # the symbol in the pattern is not adjusted automatically
 ```
 
@@ -415,21 +415,21 @@ invoiceFormat:
 - The currency is written into the XML (BT-5); it is the seller's own currency, the one the VAT is
   declared in. There is no separate VAT accounting currency and no exchange rate, so invoices in a
   foreign currency with domestic VAT (e.g. USD with German VAT) are not supported.
-- **The currency symbol on the invoice comes only from the pattern `invoiceFormat.money`** (see below):
+- **The currency symbol on the invoice comes only from the pattern `displayFormat.money`** (see below):
   when you change `currency`, adjust `money` yourself (e.g. `#,##0.00 kr.` or `DKK #,##0.00`). The tool
   does not check that the symbol matches the currency. In an own template, the code is available as
   `${invoice.currency}`, e.g. for "Alle Beträge in DKK".
 - Whether a ZUGFeRD invoice (CII, EN 16931) is accepted outside Germany depends on the country and on
   the customer.
 
-### Invoice formats
+### Display formats
 
-The number and date formats of the invoice are set in `settings.yaml` under `invoiceFormat` (optional;
+The number and date formats of the invoice are set in `settings.yaml` under `displayFormat` (optional;
 each key is optional, the defaults give German formats). They are used in the template (`format`), in the
 payment note and the timesheet label, and in the dialog.
 
 ```yaml
-invoiceFormat:
+displayFormat:
   date: "dd.MM.yyyy"        # invoice date, {dueDate}, {invoiceDate}, dates in the dialog
   shortDate: "dd.MM.yy"     # e.g. the billing period in the built-in template
   month: "MM/yyyy"          # {period}, the billing period in the dialog
@@ -536,7 +536,7 @@ the next invoice without using up its number.
 - Available data: `invoice` (including the formatted `invoice.paymentNote` and the ISO code of the
   [currency](#currency) `invoice.currency`, e.g. "EUR"), `seller`, `customer`
   (including `customer.fields`), `attachments` (labels of the timesheets), `logo` (only if set) and
-  `format` for amounts, hours and dates in the [formats of the invoice](#invoice-formats):
+  `format` for amounts, hours and dates in the [formats of the invoice](#display-formats):
   `format.money()` ("3.562,50 €", with the symbol), `format.hours()` ("37,50"), `format.vatRate()`
   ("19 %", for `invoice.vatRate`, which is in percent), `format.date()` ("02.11.2026"),
   `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
@@ -595,7 +595,7 @@ invoice and as the description of the attachment in the XML (BT-123). The label 
 "Stundennachweis 10/2026".
 
 - The only placeholder is `{period}`, the month in which the billing period starts, in the format `month`
-  of the [invoice formats](#invoice-formats). It takes no format of its own.
+  of the [display formats](#display-formats). It takes no format of its own.
 - Default: `Tätigkeitsnachweis {period}`. Unknown placeholders and a blank label are an error at
   start-up.
 

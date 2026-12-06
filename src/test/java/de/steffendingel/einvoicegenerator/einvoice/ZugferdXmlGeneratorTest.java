@@ -8,7 +8,7 @@ import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -65,7 +65,7 @@ class ZugferdXmlGeneratorTest {
 
         @Test
         void takesThePaymentNoteFromTheInvoice() throws Exception {
-            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                     new PaymentNote("Payable by {dueDate}."), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
@@ -151,7 +151,7 @@ class ZugferdXmlGeneratorTest {
 
         @Test
         void useTheConfiguredVatRate() throws Exception {
-            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     new BigDecimal("7.5"), Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
             Xml own = new Xml(new ZugferdXmlGenerator().generateXml(invoice, List.of()));
@@ -171,7 +171,7 @@ class ZugferdXmlGeneratorTest {
 
         @Test
         void areInTheConfiguredCurrency() throws Exception {
-            Invoice invoice = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+            Invoice invoice = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             byte[] generated = new ZugferdXmlGenerator().generateXml(invoice, List.of(TIMESHEET));

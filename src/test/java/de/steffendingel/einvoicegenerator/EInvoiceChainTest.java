@@ -7,7 +7,7 @@ import de.steffendingel.einvoicegenerator.einvoice.ExpectedXml;
 import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
@@ -59,7 +59,7 @@ class EInvoiceChainTest {
         String xhtml = new FreemarkerHtmlRenderer().renderHtml(invoice, List.of(timesheet.label()));             // ②
         byte[] invoicePdf = converter.convert(xhtml);                                                             // ③
         ValidationResult text = new PdfBoxTextVerifier().verify(invoicePdf,
-                List.of("Rechnung Nr. " + invoice.number(), InvoiceFormat.defaults().money(invoice.grossAmount())));          // ④
+                List.of("Rechnung Nr. " + invoice.number(), DisplayFormat.defaults().money(invoice.grossAmount())));          // ④
         assertThat(text.valid()).as(text.toString()).isTrue();
         mergedPdf = new PdfBoxPageAppender().append(invoicePdf, List.of(timesheet.pdf()));                        // ⑤
         ValidationResult pdfA = new VeraPdfValidator().validate(mergedPdf);                                       // ⑥

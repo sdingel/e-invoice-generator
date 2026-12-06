@@ -1,9 +1,9 @@
 package de.steffendingel.einvoicegenerator.api;
 
 /**
- * Writes an {@link Invoice} into a document of a {@link DocumentFormat} and reads it back. The interface between
- * the layers: the XML layer supports {@link DocumentFormat#CII}, the ZUGFeRD layer additionally
- * {@link DocumentFormat#ZUGFERD}.
+ * Writes an {@link Invoice} into a document of a {@link InvoiceFormat} and reads it back. The interface between
+ * the layers: the XML layer supports {@link InvoiceFormat#CII}, the ZUGFeRD layer additionally
+ * {@link InvoiceFormat#ZUGFERD}.
  *
  * <p>The XML is determined by the invoice alone; the configuration of an implementation (given to its
  * constructor) is layout only. An implementation does no file I/O in these methods: template, logo and fonts are

@@ -271,18 +271,20 @@ public interface InvoiceCodec {
     byte[] writeInvoice(InvoiceWithFormat invoiceWithFormat) throws InvoiceValidationException;
     InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException;
 }
-record InvoiceWithFormat(Invoice invoice, DocumentFormat format) {}
-enum DocumentFormat { CII, ZUGFERD }
+record InvoiceWithFormat(Invoice invoice, InvoiceFormat format) {}
+enum InvoiceFormat { CII, ZUGFERD }
 ```
 
 - **`byte[]` instead of streams,** as everywhere else in the tool: invoices are small, PDFBox needs the whole
   document anyway, the format detection looks into the data, validation works on the finished invoice, and
   nothing is written before all checks have passed.
-- **`DocumentFormat`** names the format only; version and profile are details of the layers. A format an
-  implementation does not support (e.g. `ZUGFERD` for the XML layer) is an `IllegalArgumentException`.
+- **`InvoiceFormat`** names the format only; version and profile are details of the layers. A format an
+  implementation does not support (e.g. `ZUGFERD` for the XML layer) is an `IllegalArgumentException`. The
+  number and date formats of the PDF are therefore called `DisplayFormat` (`displayFormat` in
+  `settings.yaml`): they concern only the display, while CII and ZUGFeRD are formats of the invoice.
 - **No file I/O in the interface:** the layers get their configuration and load template, logo and fonts in
   their constructors, so a missing file is noticed at start-up. The XML layer needs no configuration; the
-  ZUGFeRD layer gets template, logo, `InvoiceFormat` and producer.
+  ZUGFeRD layer gets template, logo, `DisplayFormat` and producer.
 - **`InvoiceValidationException`:** input that cannot be processed (an unreadable invoice when reading, an
   attachment that is not a usable PDF when writing) is a checked exception of its own, not an `IOException`,
   because no real I/O happens. It has a message only, no list of problems: reading stops at the first
@@ -304,7 +306,7 @@ de.steffendingel.einvoicegenerator
 ├── model/                      # records of the old code: Customer, References, InvoiceRequest, Invoice,
 │                               # Timesheet, ValidationResult, StoredInvoice, InvoiceType
 ├── config/                     # Settings, ConfigLoader (YAML)
-├── format/                     # InvoiceFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
+├── format/                     # DisplayFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
 ├── html/                       # ②
 ├── pdf/                        # ③–⑥
 ├── einvoice/                   # ⑦–⑨ and reading stored invoices (format-neutral interfaces, ZUGFeRD
@@ -345,19 +347,19 @@ Further design decisions:
   so they also hold for values from the dialog.
 - **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
-- **Invoice formats, no locale:** `InvoiceFormat` in `format` holds the number and date formats from
-  `invoiceFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
+- **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
+  `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
   start-up and passed to the calculator (payment note), the template (`format`), the service (expected
   texts of ④) and the dialog, so all of them format the same way. The locale plays no role anywhere:
   the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
   separators), date patterns may contain only the numeric fields `d`, `M` and `y` (parsed by
-  `InvoiceFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
+  `DisplayFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
   fixed locale, and `toLowerCase` and `String.format` use `Locale.ROOT`. The language of the invoice comes
   only from the template and the texts in the configuration.
 - **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `Settings` (greater than 0,
   less than 100, at most two decimals) and passed to `InvoiceCalculator`; everything downstream (XML,
   template, dialog) takes it from `Invoice.vatRate()`. The category is always `S`. `ConfigLoader` formats
-  the rate once with `invoiceFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
+  the rate once with `displayFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
   when an invoice is generated.
 - **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `Settings` (three
   uppercase letters, known to `java.util.Currency`, exactly two decimals) and passed to
@@ -377,7 +379,7 @@ Further design decisions:
 - **Text templates:** `TextTemplate` parses, checks and fills the texts with placeholders
   (`paymentNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
   and format their values. Placeholders never take a pattern: the format always comes from
-  `InvoiceFormat`. They are checked when the configuration is loaded; the file name template
+  `DisplayFormat`. They are checked when the configuration is loaded; the file name template
   (`FileNameTemplate` in `archive`) is separate and stays ISO, so that the archive keeps recognizing earlier
   invoices.
 - **Payment note:** `InvoiceCalculator` formats it into `Invoice.paymentNote`, like the references, so the
@@ -433,7 +435,7 @@ from Mustang, which `requireUpperBoundDeps` allows.
   `incompatible_improvements` 2.3.33.
 - Templates end in `.ftlh`, and standard file extensions are recognized, so FreeMarker escapes `&`, `<`
   and `>`. Without that, the XHTML would be invalid and openhtmltopdf would fail.
-- Amounts and dates are formatted in Java (`InvoiceFormat`, available in the template as `format`, an
+- Amounts and dates are formatted in Java (`DisplayFormat`, available in the template as `format`, an
   instance whose methods are called as `${format.money(...)}`).
 - Fixed locale (`Locale.ROOT`) and `number_format` `c`: a number printed without `format` (e.g.
   `${invoice.hours}`) is `37.5` on every system, never `37,5` because of the system language.

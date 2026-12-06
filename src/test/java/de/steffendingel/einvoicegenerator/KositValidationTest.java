@@ -17,7 +17,7 @@ import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
 import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -73,7 +73,7 @@ class KositValidationTest {
         OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
         InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
                 new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
-                new PdfBoxTextVerifier(), InvoiceFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
+                new PdfBoxTextVerifier(), DisplayFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
                 new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
                 new FileInvoiceArchive(tempDir.resolve("invoices"), null), new ZugferdInvoiceReader());
         Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
@@ -112,7 +112,7 @@ class KositValidationTest {
 
     @Test
     void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
-        Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+        Invoice inDkk = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
         byte[] dkkXml = new ZugferdXmlGenerator().generateXml(inDkk, List.of());
         assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");

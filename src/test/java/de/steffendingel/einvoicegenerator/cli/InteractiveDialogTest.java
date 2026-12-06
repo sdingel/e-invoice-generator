@@ -8,7 +8,7 @@ import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
@@ -57,7 +57,7 @@ class InteractiveDialogTest {
     private long nextNumber = 304;
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private ValidationResult eInvoiceResult = ValidationResult.valid("valid e-invoice");
-    private InvoiceFormat format = InvoiceFormat.defaults();
+    private DisplayFormat format = DisplayFormat.defaults();
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
 
     @BeforeEach
@@ -206,7 +206,7 @@ class InteractiveDialogTest {
 
     @Test
     void readsAndShowsEverythingInTheConfiguredFormats() {
-        format = new InvoiceFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
+        format = new DisplayFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
         ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "y", "2026-11", "y", "37,5", "37.25", "nachweis.pdf", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
@@ -229,7 +229,7 @@ class InteractiveDialogTest {
 
     @Test
     void limitsTheHoursToTheDecimalsOfTheHoursFormat() {
-        format = new InvoiceFormat(null, null, null, null, "#,##0.0", null, null, null);
+        format = new DisplayFormat(null, null, null, null, "#,##0.0", null, null, null);
         ScriptedConsole console = new ScriptedConsole("", "", "", "37,25", "37,5", "nachweis.pdf", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);

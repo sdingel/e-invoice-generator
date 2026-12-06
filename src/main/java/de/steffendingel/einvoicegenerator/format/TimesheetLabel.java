@@ -10,7 +10,7 @@ import java.util.Set;
  * {@code settings.yaml}, e.g. {@code "Tätigkeitsnachweis {period}"} → "Tätigkeitsnachweis 10/2026".
  *
  * <p>The only placeholder is {@code {period}}, the month in which the billing period starts, in format
- * {@code month} of {@link InvoiceFormat}.
+ * {@code month} of {@link DisplayFormat}.
  */
 public final class TimesheetLabel {
 
@@ -27,7 +27,7 @@ public final class TimesheetLabel {
     }
 
     /** The label for a timesheet of the billing period that starts on this day. */
-    public String format(LocalDate periodStart, InvoiceFormat format) {
+    public String format(LocalDate periodStart, DisplayFormat format) {
         Objects.requireNonNull(periodStart, "periodStart must not be null");
         Objects.requireNonNull(format, "format must not be null");
         return template.format(Map.of("period", format.month(periodStart)));

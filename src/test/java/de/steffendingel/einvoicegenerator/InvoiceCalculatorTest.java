@@ -8,7 +8,7 @@ import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
@@ -50,7 +50,7 @@ class InvoiceCalculatorTest {
             "19.5, 694.69",   // 694.6875
     })
     void usesTheConfiguredVatRate(BigDecimal rate, String vat) {
-        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new CancellationNote(null), rate, Settings.DEFAULT_CURRENCY);
 
         Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
@@ -77,7 +77,7 @@ class InvoiceCalculatorTest {
 
     @Test
     void usesTheConfiguredCurrency() {
-        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, "DKK");
 
         Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
@@ -92,7 +92,7 @@ class InvoiceCalculatorTest {
         assertThat(calculator.calculate(TestData.request("37.5"), "302").paymentNote())
                 .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
 
-        InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), format,
                 new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
         assertThat(configured.calculate(TestData.request("37.5"), "302").paymentNote())
@@ -162,9 +162,9 @@ class InvoiceCalculatorTest {
     void requiresSellerAndRequest() {
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(null));
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null), null, Settings.DEFAULT_CURRENCY));
+                DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null), null, Settings.DEFAULT_CURRENCY));
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, null));
+                DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, null));
         assertThatNullPointerException().isThrownBy(() -> calculator.calculate(null, "1"));
     }
 
@@ -216,7 +216,7 @@ class InvoiceCalculatorTest {
                     new BigDecimal("1070.00"), new References(null, "4711", null, null), "Beispiel GmbH",
                     TestData.customer().address(), null);
             // configured differently since the original was created
-            InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+            InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                     new PaymentNote(null), new CancellationNote(null), new BigDecimal("19"), "EUR");
 
             Invoice cancellation = configured.calculateCancellation(inDkk, TestData.customer(),
@@ -259,7 +259,7 @@ class InvoiceCalculatorTest {
 
         @Test
         void formatsTheConfiguredCancellationNote() {
-            InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(),
+            InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                     new PaymentNote(null), new CancellationNote(
                             "Storno vom {invoiceDate} zu Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}."),
                     Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);

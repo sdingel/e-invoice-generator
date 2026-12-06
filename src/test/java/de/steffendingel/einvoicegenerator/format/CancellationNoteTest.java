@@ -17,13 +17,13 @@ class CancellationNoteTest {
 
     @Test
     void defaultSaysThatItIsSetOffAgainstTheCorrectedInvoice() {
-        assertThat(new CancellationNote(null).format(CANCELLATION_DATE, ORIGINAL_NUMBER, ORIGINAL_DATE, InvoiceFormat.defaults()))
+        assertThat(new CancellationNote(null).format(CANCELLATION_DATE, ORIGINAL_NUMBER, ORIGINAL_DATE, DisplayFormat.defaults()))
                 .isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
     }
 
     @Test
     void replacesAllPlaceholdersInTheDateFormat() {
-        InvoiceFormat format = new InvoiceFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         CancellationNote note = new CancellationNote(
                 "Cancelled on {invoiceDate}: invoice {precedingInvoiceNumber} of {precedingInvoiceDate}.");
 

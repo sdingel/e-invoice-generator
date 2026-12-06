@@ -5,7 +5,7 @@ import java.util.Objects;
 /**
  * An invoice together with the format of its document: what is written, or what was read.
  */
-public record InvoiceWithFormat(Invoice invoice, DocumentFormat format) {
+public record InvoiceWithFormat(Invoice invoice, InvoiceFormat format) {
 
     public InvoiceWithFormat {
         Objects.requireNonNull(invoice, "invoice must not be null");

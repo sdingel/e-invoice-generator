@@ -3,7 +3,7 @@ package de.steffendingel.einvoicegenerator.config;
 import de.steffendingel.einvoicegenerator.api.Checks;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 
@@ -22,7 +22,7 @@ import java.util.Optional;
  * @param fileNameTemplate template for the file names of invoices, {@code null} for the default
  * @param cancellationFileNameTemplate template for the file names of cancellations, {@code null} for the
  *                         default
- * @param invoiceFormat    number and date formats of the invoice ({@code null} for the defaults)
+ * @param displayFormat    number and date formats of the invoice ({@code null} for the defaults)
  * @param paymentNote      payment note on the invoice and in the XML ({@code null} for the default)
  * @param cancellationNote payment note of a cancellation, on the cancellation and in the XML ({@code null}
  *                         for the default)
@@ -39,7 +39,7 @@ import java.util.Optional;
  *                         {@code settings.yaml})
  */
 public record Settings(Seller seller, Path outputDir, Path logo, Path template, String fileNameTemplate,
-                       String cancellationFileNameTemplate, InvoiceFormat invoiceFormat, PaymentNote paymentNote,
+                       String cancellationFileNameTemplate, DisplayFormat displayFormat, PaymentNote paymentNote,
                        CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
                        String currency, Path counterFile) {
 
@@ -56,7 +56,7 @@ public record Settings(Seller seller, Path outputDir, Path logo, Path template, 
         fileNameTemplate = fileNameTemplate == null || fileNameTemplate.isBlank() ? null : fileNameTemplate;
         cancellationFileNameTemplate = cancellationFileNameTemplate == null || cancellationFileNameTemplate.isBlank()
                 ? null : cancellationFileNameTemplate;
-        invoiceFormat = invoiceFormat == null ? InvoiceFormat.defaults() : invoiceFormat;
+        displayFormat = displayFormat == null ? DisplayFormat.defaults() : displayFormat;
         paymentNote = paymentNote == null ? new PaymentNote(null) : paymentNote;
         cancellationNote = cancellationNote == null ? new CancellationNote(null) : cancellationNote;
         timesheetLabel = timesheetLabel == null ? new TimesheetLabel(null) : timesheetLabel;

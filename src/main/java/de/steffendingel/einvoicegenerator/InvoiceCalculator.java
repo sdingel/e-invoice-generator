@@ -5,7 +5,7 @@ import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.api.Totals;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -34,7 +34,7 @@ import java.util.Objects;
 public final class InvoiceCalculator {
 
     private final Seller seller;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
     private final PaymentNote paymentNote;
     private final CancellationNote cancellationNote;
     private final BigDecimal vatRate;
@@ -42,7 +42,7 @@ public final class InvoiceCalculator {
 
     /** With the default formats, notes, VAT rate and currency. */
     public InvoiceCalculator(Seller seller) {
-        this(seller, InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+        this(seller, DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                 Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
     }
 
@@ -50,7 +50,7 @@ public final class InvoiceCalculator {
      * @param vatRate  VAT rate in percent, e.g. 19 (validated by {@link Settings})
      * @param currency ISO 4217 code, e.g. "EUR" (validated by {@link Settings})
      */
-    public InvoiceCalculator(Seller seller, InvoiceFormat format, PaymentNote paymentNote,
+    public InvoiceCalculator(Seller seller, DisplayFormat format, PaymentNote paymentNote,
                              CancellationNote cancellationNote, BigDecimal vatRate, String currency) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");

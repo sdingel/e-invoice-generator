@@ -4,7 +4,7 @@ import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
 import de.steffendingel.einvoicegenerator.api.Address;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.References;
 
@@ -40,9 +40,9 @@ final class DialogSupport {
             Map.entry(Step.INCREMENT_NUMBER, "Invoice number incremented"));
 
     private final Console console;
-    private final InvoiceFormat format;
+    private final DisplayFormat format;
 
-    DialogSupport(Console console, InvoiceFormat format) {
+    DialogSupport(Console console, DisplayFormat format) {
         this.console = Objects.requireNonNull(console, "console must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
     }

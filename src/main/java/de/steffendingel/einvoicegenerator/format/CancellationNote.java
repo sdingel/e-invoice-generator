@@ -12,7 +12,7 @@ import java.util.Set;
  *
  * <p>Placeholders: {@code {invoiceDate}} (the date of the cancellation), {@code {precedingInvoiceNumber}} and
  * {@code {precedingInvoiceDate}} (number and date of the cancelled invoice); the dates in format {@code date} of
- * {@link InvoiceFormat}. A cancellation has no due date.
+ * {@link DisplayFormat}. A cancellation has no due date.
  */
 public final class CancellationNote {
 
@@ -33,7 +33,7 @@ public final class CancellationNote {
      * The note for a cancellation of this date that cancels the preceding invoice with this number and date.
      */
     public String format(LocalDate invoiceDate, String precedingInvoiceNumber, LocalDate precedingInvoiceDate,
-                         InvoiceFormat format) {
+                         DisplayFormat format) {
         Objects.requireNonNull(invoiceDate, "invoiceDate must not be null");
         Objects.requireNonNull(precedingInvoiceNumber, "precedingInvoiceNumber must not be null");
         Objects.requireNonNull(precedingInvoiceDate, "precedingInvoiceDate must not be null");

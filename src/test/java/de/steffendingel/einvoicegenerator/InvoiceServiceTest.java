@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
@@ -114,7 +114,7 @@ class InvoiceServiceTest {
     private final List<Step> completed = new ArrayList<>();
 
     private PdfTextVerifier textVerifier = (pdf, expected) -> ValidationResult.valid("text ok");
-    private InvoiceFormat format = InvoiceFormat.defaults();
+    private DisplayFormat format = DisplayFormat.defaults();
     private PdfPageAppender appender = (base, attachments) -> concat(base, attachments.toArray(byte[][]::new));
     private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
     private de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator eInvoiceValidator =
@@ -227,7 +227,7 @@ class InvoiceServiceTest {
             checked.addAll(expected);
             return ValidationResult.valid("ok");
         };
-        format = new InvoiceFormat(null, null, null, "EUR #,##0.00", null, null, ".", ",");
+        format = new DisplayFormat(null, null, null, "EUR #,##0.00", null, null, ".", ",");
 
         service().generate(prepared(), List.of(), null);
 

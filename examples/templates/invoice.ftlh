@@ -38,7 +38,7 @@
                  (customer.references are only the configured defaults: use invoice.references)
     attachments  list of attachment labels, e.g. "Tätigkeitsnachweis 10/2026"
     logo         file URI of the logo (missing if no logo is configured)
-    format       formatting helpers; the formats come from "invoiceFormat" in settings.yaml:
+    format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
                  money(amount)    e.g. "3.562,50 €" (with the currency symbol)
                  hours(hours)     e.g. "37,50"
                  vatRate(rate)    e.g. "19 %" (with the percent sign)

@@ -8,7 +8,7 @@ import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
@@ -357,7 +357,7 @@ class FreemarkerHtmlRendererTest {
         @Test
         void providesTheCurrency() throws IOException {
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>Alle Beträge in ${invoice.currency}</p>");
-            Invoice inDkk = new InvoiceCalculator(TestData.seller(), InvoiceFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
+            Invoice inDkk = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
                     Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
             assertThat(new FreemarkerHtmlRenderer(template, null).renderHtml(TestData.invoice(), ATTACHMENTS))
@@ -372,7 +372,7 @@ class FreemarkerHtmlRendererTest {
                     "<p>${format.money(invoice.grossAmount)} ${format.hours(invoice.hours)}"
                             + " ${format.vatRate(invoice.vatRate)} ${format.date(invoice.invoiceDate)}"
                             + " ${format.shortDate(invoice.dueDate)} ${format.month(invoice.period.from)}</p>");
-            InvoiceFormat english = new InvoiceFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
+            DisplayFormat english = new DisplayFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
                     "0 %", ".", ",");
 
             String html = new FreemarkerHtmlRenderer(template, null, english).renderHtml(TestData.invoice(), ATTACHMENTS);
