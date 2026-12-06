@@ -1,9 +1,9 @@
 package de.steffendingel.einvoicegenerator.cli;
 
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.archive.NoSuchInvoiceException;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;

@@ -4,15 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
 import de.steffendingel.einvoicegenerator.model.InvoiceType;
-import de.steffendingel.einvoicegenerator.model.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.model.References;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;

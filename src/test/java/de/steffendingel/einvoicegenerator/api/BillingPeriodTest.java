@@ -1,4 +1,4 @@
-package de.steffendingel.einvoicegenerator.model;
+package de.steffendingel.einvoicegenerator.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;

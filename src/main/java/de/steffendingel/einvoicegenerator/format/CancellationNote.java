@@ -1,7 +1,5 @@
 package de.steffendingel.einvoicegenerator.format;
 
-import de.steffendingel.einvoicegenerator.model.PrecedingInvoice;
-
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Objects;
@@ -31,15 +29,19 @@ public final class CancellationNote {
                 Set.of("invoiceDate", "precedingInvoiceNumber", "precedingInvoiceDate"));
     }
 
-    /** The note for a cancellation of this date that cancels the preceding invoice. */
-    public String format(LocalDate invoiceDate, PrecedingInvoice precedingInvoice, InvoiceFormat format) {
+    /**
+     * The note for a cancellation of this date that cancels the preceding invoice with this number and date.
+     */
+    public String format(LocalDate invoiceDate, String precedingInvoiceNumber, LocalDate precedingInvoiceDate,
+                         InvoiceFormat format) {
         Objects.requireNonNull(invoiceDate, "invoiceDate must not be null");
-        Objects.requireNonNull(precedingInvoice, "precedingInvoice must not be null");
+        Objects.requireNonNull(precedingInvoiceNumber, "precedingInvoiceNumber must not be null");
+        Objects.requireNonNull(precedingInvoiceDate, "precedingInvoiceDate must not be null");
         Objects.requireNonNull(format, "format must not be null");
         return template.format(Map.of(
                 "invoiceDate", format.date(invoiceDate),
-                "precedingInvoiceNumber", precedingInvoice.number(),
-                "precedingInvoiceDate", format.date(precedingInvoice.date())));
+                "precedingInvoiceNumber", precedingInvoiceNumber,
+                "precedingInvoiceDate", format.date(precedingInvoiceDate)));
     }
 
     @Override

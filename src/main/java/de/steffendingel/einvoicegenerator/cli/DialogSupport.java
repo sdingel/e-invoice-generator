@@ -3,8 +3,8 @@ package de.steffendingel.einvoicegenerator.cli;
 import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.Step;
+import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
-import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.References;
 

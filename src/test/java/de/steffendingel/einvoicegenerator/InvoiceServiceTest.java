@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
 import de.steffendingel.einvoicegenerator.format.InvoiceFormat;
-import de.steffendingel.einvoicegenerator.model.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.StoredInvoice;

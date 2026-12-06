@@ -1,12 +1,16 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.optionalText;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireAnswered;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNegative;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNotNegative;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireNotPositive;
-import static de.steffendingel.einvoicegenerator.model.Checks.requirePositive;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNegative;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNotNegative;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireNotPositive;
+import static de.steffendingel.einvoicegenerator.api.Checks.requirePositive;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.model.References.requireAnswered;
+
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

@@ -5,8 +5,8 @@ import static de.steffendingel.einvoicegenerator.pdf.PdfTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
-import de.steffendingel.einvoicegenerator.model.Address;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.TestData;
 

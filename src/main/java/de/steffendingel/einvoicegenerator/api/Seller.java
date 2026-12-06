@@ -1,8 +1,8 @@
-package de.steffendingel.einvoicegenerator.model;
+package de.steffendingel.einvoicegenerator.api;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.optionalText;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireIban;
-import static de.steffendingel.einvoicegenerator.model.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireIban;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
 import java.util.Objects;
 

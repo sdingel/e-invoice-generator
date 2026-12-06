@@ -1,6 +1,6 @@
 package de.steffendingel.einvoicegenerator.model;
 
-import static de.steffendingel.einvoicegenerator.model.Checks.requireText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
 import java.util.Arrays;
 import java.util.Objects;

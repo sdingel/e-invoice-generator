@@ -1,4 +1,4 @@
-package de.steffendingel.einvoicegenerator.model;
+package de.steffendingel.einvoicegenerator.api;
 
 import java.time.LocalDate;
 import java.time.YearMonth;

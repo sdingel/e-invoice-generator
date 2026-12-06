@@ -1,6 +1,10 @@
 package de.steffendingel.einvoicegenerator.model;
 
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
