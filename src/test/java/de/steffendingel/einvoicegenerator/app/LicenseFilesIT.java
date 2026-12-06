@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,7 +75,10 @@ class LicenseFilesIT {
             try (JarFile jarFile = new JarFile(jar.toFile())) {
                 for (JarEntry entry : jarFile.stream().toList()) {
                     if (NOTICE_ENTRY.matcher(entry.getName()).find()) {
-                        String text = new String(jarFile.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+                        String text;
+                        try (InputStream in = jarFile.getInputStream(entry)) {
+                            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                        }
                         NoticeSource source = notices.computeIfAbsent(normalized(text),
                                 key -> new NoticeSource(new TreeSet<>(), new ArrayList<>()));
                         source.libraries().add(libraryName(jar));
@@ -167,7 +171,7 @@ class LicenseFilesIT {
     }
 
     @Test
-    void ownLicenseIsShippedAndTheSameAsTheApacheLicenseText() throws IOException {
+    void ownLicenseIsShippedAndTheSameAsTheApacheLicenseText() {
         assertThat(TARGET.resolve("LICENSE")).hasSameTextualContentAs(Path.of("LICENSE"));
         assertThat(LICENSES.resolve("Apache-2.0.txt")).hasSameTextualContentAs(Path.of("LICENSE"));
     }
