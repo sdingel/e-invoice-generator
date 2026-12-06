@@ -520,8 +520,22 @@ de.steffendingel.einvoicegenerator
     through `InvoiceCodec`.
   - Only `app` knows the implementations and connects them.
 
-  The rules are described here, not checked by a test (e.g. ArchUnit); the Maven modules of #84 will enforce
-  them.
+  - Libraries per package (besides the JDK, i.e. `java..` and its XML APIs `javax.xml..`, `org.w3c.dom..`,
+    `org.xml.sax..`, which every package may use):
+
+    | Package | Project packages | Libraries |
+    |---|---|---|
+    | `api` | – | – |
+    | `format` | – | – |
+    | `xml` | `api` | FreeMarker |
+    | `zugferd` | `api`, `format` | FreeMarker, PDFBox (incl. XmpBox), openhtmltopdf, veraPDF, Mustang |
+    | `business` | `api`, `format` | – |
+    | `app` | all | Jackson, JLine, `com.openhtmltopdf.util` (only to quieten its logging) |
+
+  `ArchitectureTest` checks these rules with ArchUnit (#95): a positive list per package, so a new library or
+  package dependency fails until the rules and this table are changed. Every production class must be in one
+  of the six packages. Only production code is checked; tests may use other packages (e.g. `EInvoiceChainTest`
+  in `zugferd` uses `xml`).
 - **Every interface lives next to its implementation**, so everything about one topic is in one package.
 - `Seller` (`api`) and `Customer` (`business`) are domain terms, although they are read from the
   configuration; `app` holds only the configuration files and their loading.
@@ -531,8 +545,9 @@ de.steffendingel.einvoicegenerator
 - **Tests** are in the package of the class they test. Tests of the whole chain with the real layers
   (`InvoiceServiceIntegrationTest`, `KositValidationTest`) are in `app`, which wires the layers;
   `EInvoiceChainTest` (ZUGFeRD and XML layer only) is in `zugferd`, and the validators used by several tests
-  (`KositValidator`, `MustangTestValidator`) are in `xml`. The test data of the business layer
-  (`business.TestData`) takes seller, buyer and references from the test data of the model (`api.TestData`).
+  (`KositValidator`, `MustangTestValidator`) are in `xml`. `ArchitectureTest` is in the root package
+  (`de.steffendingel.einvoicegenerator`), the only test there, because it checks all packages. The test data
+  of the business layer (`business.TestData`) takes seller, buyer and references from the test data of the model (`api.TestData`).
 
 Further design decisions:
 
@@ -623,6 +638,7 @@ Further design decisions:
 | Configuration | Jackson with `jackson-dataformat-yaml` |
 | Console | [JLine](https://jline.org/) |
 | Reference validation in Germany (tests only) | [KoSIT validator](https://github.com/itplr-kosit/validator) |
+| Package and library dependencies (tests only) | [ArchUnit](https://www.archunit.org/) (core only, without its JUnit integration) |
 
 ### PDFBox version
 
@@ -754,9 +770,9 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - **Jackson** is updated like every other library, also beyond Mustang's version (within 2.x). Its known
   vulnerabilities (polymorphic typing, deeply nested input) are not critical here, because only our own
   YAML files are read into records. Jackson 3 has a different group ID and is not proposed.
-- **slf4j:** `slf4j-api` comes only from Mustang. It is in `dependencyManagement` with the same version
-  property as `slf4j-nop`, so that both are updated together; an update of `slf4j-nop` alone would fail
-  `requireUpperBoundDeps` against Mustang's older `slf4j-api`. slf4j 2.x is compatible.
+- **slf4j:** `slf4j-api` comes only from Mustang (and from ArchUnit in the tests). It is in
+  `dependencyManagement` with the same version property as `slf4j-nop`, so that both are updated together; an
+  update of `slf4j-nop` alone would fail `requireUpperBoundDeps` against Mustang's older `slf4j-api`. slf4j 2.x is compatible.
 - **KoSIT validator:** validator and configuration are updated together (see KoSIT validator above).
 
 **Updating Mustang** needs a closer look:
