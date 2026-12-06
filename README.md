@@ -216,9 +216,11 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
 - If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
   names all such files and asks whether to continue (default: no). An invoice that was
   [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
-  For this check the tool reads every stored invoice and cancellation for the customer and month (see
-  [Storage and file names](#storage-and-file-names)); a file that cannot be read (e.g. one that was not
-  created by the tool) is named in a warning, followed by the same question, as it could be such an invoice.
+  For this check the tool reads every stored invoice and cancellation of the month (see
+  [Storage and file names](#storage-and-file-names)) and keeps those with the customer number of the customer,
+  so an invoice is also found after the customer's name has changed; a file that cannot be read (e.g. one that
+  was not created by the tool) is named in a warning, followed by the same question, as it could be such an
+  invoice.
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
@@ -313,11 +315,11 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
   stored cancellation refers to it). To find such a cancellation, all stored files of the invoice's month are
   read, of all customers; a file that cannot be read is named in a warning with the question whether to
   continue (default: no).
-- The customer is found in `customers.yaml` by the buyer name on the invoice (exact match, apart from leading
-  and trailing spaces). If no customer or more than one has this name, the dialog shows name and address from
-  the invoice and asks for the customer. If the address in `customers.yaml` differs from the invoice, the
-  dialog warns and asks whether to continue (default: no); the cancellation gets the address from
-  `customers.yaml`.
+- The customer is found in `customers.yaml` by the customer number on the invoice. If no customer has this
+  number, the dialog stops with an error: the customer number must not be changed once it was used on an
+  invoice (see [Configuration](#configuration)). If the buyer (name, address, contact, e-mail) or the seller
+  (name, address, VAT ID) in the configuration differs from the invoice, the dialog shows all differences
+  together and asks whether to continue (default: no); the cancellation gets them from the configuration.
 - The cancellation date is today by default; another date has to be confirmed, and a date before the date of
   the invoice is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
   cancellation and in the XML.
@@ -646,8 +648,8 @@ is the date of the cancellation, `{period}` the billing period of the cancelled 
   are then better left out (e.g. use a `shortName` without umlauts).
 - The tool recognizes earlier invoices and cancellations by their file names, with both templates: same
   invoice number → error (e.g. after the counter file was reset by mistake). For the warning about double
-  billing it reads all files for the same customer and month and warns about invoices that were not
-  cancelled; to find an earlier cancellation of an invoice it reads all files of the invoice's month. With a
+  billing it reads all files of the month and warns about invoices for the same customer number that were not
+  cancelled; to find an earlier cancellation of an invoice it reads all files of the invoice's month as well. With a
   template without `{period}`, all files are read. After a change of a template, older files are no longer
   recognized. Dry run files (ending in `-dry-run.pdf`, in any
   case) are ignored, and a file name template must not end in `-dry-run.pdf`, so that no invoice is taken

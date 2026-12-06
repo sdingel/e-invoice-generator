@@ -12,28 +12,30 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
 |---|---|---|
 | XML layer | `xml` | invoice model ↔ CII XML (EN 16931); `XmlInvoiceCodec` for `InvoiceFormat.CII` |
 | ZUGFeRD layer | `zugferd` | invoice model ↔ PDF/A-3b with embedded CII XML; `ZugferdInvoiceCodec` for `InvoiceFormat.ZUGFERD`, delegates the XML to any `InvoiceCodec` |
-| Business side | root package, `model`, `config`, `format`, `archive`, `numbering`, `cli` | configuration, dialogs, calculation, numbering, storage; moves into a package `business` in sub-issue 4 of #82 |
+| Business layer | `business` | the business flow: builds the invoice model, numbering, storage; knows the layers only through `InvoiceCodec` |
+| Application | `app` | entry point, configuration, dialogs; wires the business layer with the implementations of the layers |
 
 - `api` is the contract only and depends on no other package. The layers know `api`, not each other: the
   ZUGFeRD layer gets its delegate through the constructor, and `App` wires `new ZugferdInvoiceCodec(new
-  XmlInvoiceCodec(), configuration)`. So the ZUGFeRD layer can be tested with a stand-in delegate, and a
+  XmlInvoiceCodec(), configuration)`. Only `app` knows the implementations (see Packages for the dependency
+  rules). So the ZUGFeRD layer can be tested with a stand-in delegate, and a
   further format (e.g. XRechnung) would be another implementation of the same interface.
-- The business side builds the complete invoice model, including all its texts (payment terms, description of
+- The business layer builds the complete invoice model, including all its texts (payment terms, description of
   the timesheet), and knows the layers only through `InvoiceCodec`. It never sees HTML, PDF pages or XML.
 - The layers get their configuration (layout only) and read template, logo, images and fonts in their
   constructors, so writing and reading do no file I/O and a missing file is noticed at start-up.
 
 ## Business flow
 
-`InvoiceService` runs the process with stand-ins for its four collaborators: `InvoiceNumberSource` (counter
-file), `InvoiceCalculator` (pure calculation, no other dependency), `InvoiceCodec` (the ZUGFeRD layer) and
+`InvoiceService` (`business`) runs the process with stand-ins for its four collaborators: `InvoiceNumberSource`
+(counter file), `InvoiceFactory` (builds the model, no other dependency), `InvoiceCodec` (the ZUGFeRD layer) and
 `InvoiceArchive` (file system).
 
-- `findExisting`: warning about double billing (same customer and month): reads the stored files and sorts
-  out cancelled invoices (see Double billing).
+- `findExisting`: warning about double billing (same customer number and month): reads the stored files and
+  sorts out cancelled invoices (see Double billing).
 - `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
 - `prepare`: takes the next number (`peekNext`, without using it up) and builds the invoice with the
-  calculator; the dialog shows it as summary.
+  factory; the dialog shows it as summary.
 - `prepareCancellation`: the same for the full cancellation of a stored invoice (see Cancellations), with a
   number from the same counter.
 - `generate`: after confirmation, checks that the number is still the next one, writes the invoice with the
@@ -77,8 +79,8 @@ embedded as `factur-x.xml`, ZUGFeRD profile EN 16931 (#87). All XML work is done
 embed and to validate, not to create or read the XML.
 
 **Configuration** (`ZugferdConfiguration`): template, logo, `DisplayFormat`, producer and creator, all layout.
-`App` sets producer and creator from `AppInfo` (name, version, project URL); the layer reads the version of
-Mustang itself. The XML is determined by the invoice alone.
+`ConfigLoader` sets producer and creator from `AppInfo` (name, version, project URL); the layer reads the
+version of Mustang itself. The XML is determined by the invoice alone.
 
 **Writing** has four steps, one package-private class each, which the facade runs in this order:
 
@@ -154,7 +156,7 @@ goes through the layers:
 | Step | Interface (implementation) | Input | Output |
 |---|---|---|---|
 | Find | `InvoiceArchive.load` (file system) | invoice number | `StoredFile` (location and bytes) |
-| Find | `InvoiceArchive.find` (file system) | customer and billing period, or billing period | locations of the stored files |
+| Find | `InvoiceArchive.find` (file system) | billing period | locations of the stored files |
 | Read the file | `InvoiceArchive.read` (file system) | location | `StoredFile` |
 | Read the invoice | `InvoiceCodec.readInvoice` (ZUGFeRD layer → XML layer) | bytes | `InvoiceWithFormat` |
 
@@ -195,10 +197,11 @@ advice.)
   (BG-24).
 - **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice
   and the optional reason (both only for cancellations); its due date is `null` exactly for cancellations, and
-  its quantity and amounts are negative exactly for cancellations. `InvoiceCalculator.calculateCancellation`
+  its quantity and amounts are negative exactly for cancellations. `InvoiceFactory.createCancellation`
   takes billing period, line item (quantity negated), currency and references from the read original, even if
-  `settings.yaml` has changed since, and buyer and seller from the current configuration. It recalculates the amounts with the same rules and checks that they are the negated amounts
-  of the original; rounding half up is symmetric (`BigDecimal` rounds away from zero). The cancellation date
+  `settings.yaml` has changed since, and buyer and seller from the current configuration (#82), e.g. a new
+  address. It recalculates the amounts with the same rules and checks that they are the negated amounts of the
+  original; rounding half up is symmetric (`BigDecimal` rounds away from zero). The cancellation date
   must not be before the date of the original, and an original that is itself a cancellation is refused.
 - **Writing:** the same as for an invoice, without attachments. The text check of the ZUGFeRD layer also
   expects the number of the original and finds the negative gross amount; an own template without a part for
@@ -217,20 +220,24 @@ advice.)
   dialog starts. `App.parse` parses it by hand (whether to switch to a library such as picocli is left to issue
   #29): options may come before or after `cancel`, the only further word is the number (digits only), anything
   else is an error with the usage text. `--config`, `--dry-run`, `--help` and `--version` work as before.
-- **`CancellationDialog`** (`cli`) asks for the number unless it was given, loads and shows the original and
+- **`CancellationDialog`** (`app`) asks for the number unless it was given, loads and shows the original and
   stops (exit code 1) if it is not found (given on the command line; entered in the dialog it is asked again,
-  probably a typo, which `NoSuchInvoiceException` tells apart from other errors), if it is itself a cancellation
-  or if it was already cancelled. Then it finds the customer, asks for date and reason, shows a summary and
+  probably a typo, which `NoSuchInvoiceException` tells apart from other errors), if it is itself a cancellation,
+  if it was already cancelled or if its customer is not configured. Then it shows the differences to the
+  configuration, asks for date and reason, shows a summary and
   generates after confirmation; declining or Ctrl+C is exit code 2. The invoice dialog and the cancellation
   dialog share questions and outputs through the package-private `DialogSupport`.
-- **Customer:** the buyer name (BT-44) is compared exactly (the switch to the customer number, BT-46, is part of
-  sub-issue 4 of #82), after trimming, with the names in
-  `customers.yaml`; exactly one match is used, otherwise the customer is chosen (no default, after showing name
-  and address of the original). An address that differs from the original (compared exactly) has to be
-  confirmed: declined for a matched customer, the dialog aborts; declined for a chosen one, the customer is
-  chosen again. The cancellation always gets the address from `customers.yaml`, as all other customer data.
+- **Customer:** the customer number of the buyer (BT-46), trimmed, identifies the customer in `customers.yaml`
+  (`Customer.isBuyerOf`; numbers are unique there and must never change once used, #88). There is no matching
+  by name and no choice of the customer: a name or address may change, the number may not. A number that is
+  not configured stops the dialog with a message that hints at a changed customer number.
+- **Differences:** buyer (name, address, contact, e-mail) and seller (name, address, VAT ID) of the original are
+  compared exactly with `customers.yaml` and the seller of `settings.yaml` (`InvoiceService.seller()`); all
+  differences are shown in one block right after the original and have to be confirmed ("Continue anyway?",
+  default no). Without a difference nothing is asked. The cancellation takes buyer and seller from the
+  configuration anyway, so the block says what will change on the cancellation.
 - **Date:** today by default; another date has to be confirmed as for invoices; a date before the original is
-  asked again (the calculator would refuse it).
+  asked again (the factory would refuse it).
 - **Dry run:** the cancellation is created with `generateDryRun`; an earlier cancellation of the invoice is only
   a note (like the invoice dry run, which skips the warning about double billing), and unreadable files are only
   a warning. "Is itself a cancellation" stops in a dry run too.
@@ -244,22 +251,24 @@ tool) becomes an `UnreadableFile` with its location and reason instead of an err
 the output directory must not block the tool; the dialogs name it in a warning and ask whether to continue,
 because it could be the invoice or cancellation that is looked for. Dry runs are never read.
 
-- **New invoice** (`findExisting`): the files for this customer and month. The cancellation of an invoice has the
-  same customer and period as the invoice (both come from the original), so the same lookup finds it. Only
-  invoices without a cancellation among these files are warned about, with all their file names; a cancelled
-  invoice is a note ("Invoice 302 for 10/2026 was cancelled by 303.").
+- **New invoice** (`findExisting`): all files of the month (`find(period)`), of which those whose buyer has the
+  customer number of the customer are kept, so an invoice is found even if the customer's name or short name has
+  changed since (#88). The cancellation of an invoice has the same customer number and period as the invoice
+  (both come from the original), so the same lookup finds it. Only invoices without a cancellation among these
+  files are warned about, with all their file names; a cancelled invoice is a note ("Invoice 302 for 10/2026
+  was cancelled by 303."). Files that cannot be read are reported for the whole month, as each of them could
+  belong to the customer.
 - **Already cancelled** (`findCancellation`): the files of the invoice's month, of **all customers** (pattern
   with only `{period}` fixed, `FileNameTemplate.patternFor(BillingPeriod)`), and a cancellation whose BT-25 is
   the invoice number. Looking by month only also finds the cancellation if the customer's short name has
-  changed since or another customer was chosen in the dialog. A template without `{period}` matches all files,
-  so all of them are read.
+  changed since. A template without `{period}` matches all files, so all of them are read.
 - Reading every file of a month takes a moment per file, but there are only a few invoices per
   month; an index file would be another source of truth next to the stored invoices.
 
 ## Invoice model and interface (`api`)
 
 The layers (see Layers) exchange the invoice model in `api` through one interface. `api` is the contract only
-and depends on no other package; the business side builds the model, the layers write and read it.
+and depends on no other package; the business layer builds the model, the layers write and read it.
 
 ### Model
 
@@ -303,14 +312,14 @@ record Attachment(String fileName, String description, byte[] content)
   cancellation has none in the XML, because they would ask for a transfer to the seller's account (#45), so
   its seller has none in the model either (`Seller.withoutBankDetails()`, built by the business layer):
   otherwise the IBAN could not be read back and the round trip of a cancellation would be impossible (#86).
-  Therefore `Seller.iban` is optional in the model (the BIC only with an IBAN), and `Settings` checks that the
-  configured seller has one. The footer of a cancellation PDF therefore has no IBAN, unless an own template
+  Therefore `Seller.iban` is optional in the model (the BIC only with an IBAN), and `InvoiceFactory` checks that
+  the configured seller has one. The footer of a cancellation PDF therefore has no IBAN, unless an own template
   writes it as fixed text.
 - **One record with a type**, not a sealed interface with one record per type: only three fields differ
   (due date; preceding invoice and reason), Java 17 has no pattern matching in `switch`, and one record is
   simpler for the template. `InvoiceType` and `Unit` have no codes (380/384, `HUR`); they are details of the
   CII mapping.
-- **Line item and totals as records of their own,** so that `InvoiceCalculator` can use `Totals.calculate`
+- **Line item and totals as records of their own,** so that `InvoiceFactory` can use `Totals.calculate`
   before a complete `Invoice` can be built. There is exactly one line item; going
   from one to n items later is a compatible extension, but brings another unit, VAT category, calculation and
   reading rule, so it waits for a real case. The VAT rate is part of the line item, as in EN 16931 (BT-152),
@@ -328,7 +337,7 @@ record Attachment(String fileName, String description, byte[] content)
   `equals` and `hashCode` compare the content (records compare arrays by reference), and the array is copied
   in and out.
 - **References** (BT-10, BT-12, BT-13, BT-29) are the values on the invoice; the `<ask>` of the configured
-  values is a concept of the configuration and the dialog and stays in `model.References`.
+  values is a concept of the configuration and the dialog and stays in `business.ConfiguredReferences`.
 
 ### Checks and normalization
 
@@ -343,7 +352,7 @@ read from a document, is an invoice the tool can have written:
 - Quantity and unit price with at most two decimals (quarter hours, whole cents), unit price greater than 0,
   VAT rate greater than 0 and less than 100 with at most two decimals, currency a known ISO 4217 code with
   two decimals: so the value in the XML is exactly the one shown in the PDF. These checks are in the public
-  `Checks`, which the configuration types of the other packages use too (e.g. `Settings` for VAT rate and
+  `Checks`, which the classes of the business layer use too (e.g. `InvoiceFactory` for VAT rate and
   currency).
 - The totals are exactly those calculated from the line item; the file names of the attachments are unique.
 - **Normalization:** records compare `BigDecimal` with `equals`, which includes the scale (`37.5` ≠ `37.50`).
@@ -355,7 +364,7 @@ read from a document, is an invoice the tool can have written:
 
 `Totals.calculate(quantity, unitPrice, vatRate)` (or `Totals.calculate(LineItem)`): net = quantity × unit
 price, VAT = net × VAT rate / 100, each rounded half up to two decimals, gross = net + VAT. It exists only
-here: the business side (`InvoiceCalculator`) uses it to build an invoice, and the constructor of `Invoice`
+here: the business layer (`InvoiceFactory`) uses it to build an invoice, and the constructor of `Invoice`
 checks against it, also for every invoice that is read. Amounts of cancellations are negative (#45); rounding
 half up is symmetric, so a cancellation has exactly the negated amounts of its original.
 
@@ -386,8 +395,6 @@ enum InvoiceFormat { CII, ZUGFERD }
   violation; writing puts all findings of the validators into the message, one per line, so they need not be
   fixed one run at a time. The message does not name a file; the caller adds it. Only an unexpected internal
   `IOException` is an `UncheckedIOException`.
-- **`format` does not depend on `api`:** `CancellationNote.format` takes number and date of the preceding
-  invoice instead of a `PrecedingInvoice`.
 
 ## XML layer (`xml`)
 
@@ -490,39 +497,42 @@ From the first real invoice on (e.g. release 1.0), every invoice the tool has cr
 
 ```
 de.steffendingel.einvoicegenerator
-├── App, AppInfo                # entry point, wiring of the layers; name and version from pom.xml
-├── InvoiceService              # business flow, knows the layers only through InvoiceCodec
-├── InvoiceCalculator           # builds the invoice model with its texts, pure calculation
-├── api/                        # invoice model and InvoiceCodec, the contract between the layers
-├── xml/                        # XML layer: XmlInvoiceCodec (CII)
-├── zugferd/                    # ZUGFeRD layer: ZugferdInvoiceCodec, delegates the XML
-├── model/                      # business records: Customer, References (with <ask>), InvoiceRequest,
-│                               # PreparedInvoice
-├── config/                     # Settings, ConfigLoader (YAML)
-├── format/                     # DisplayFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
-├── archive/                    # storing, finding and loading stored invoices
-├── numbering/                  # invoice number counter
-└── cli/                        # invoice and cancellation dialogs (JLine)
+├── api/          # invoice model and InvoiceCodec, the contract between the layers
+├── format/       # DisplayFormat: number and date formats of invoice and dialog
+├── xml/          # XML layer: XmlInvoiceCodec (CII)
+├── zugferd/      # ZUGFeRD layer: ZugferdInvoiceCodec, delegates the XML
+├── business/     # business layer: InvoiceService, InvoiceFactory, Customer, ConfiguredReferences (with <ask>),
+│                 # InvoiceRequest, PreparedInvoice, archive (InvoiceArchive, FileInvoiceArchive,
+│                 # FileNameTemplate), invoice number counter, PaymentNote, CancellationNote, TimesheetLabel,
+│                 # TextTemplate
+└── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, Console/JLineConsole,
+                  # ConfigLoader with Settings, HomePaths, ConfigException
 ```
 
-The business side (root package, `model`, `config`, `archive`, `numbering`, `cli`; `format` is shared with the
-ZUGFeRD layer) moves into a package `business` in sub-issue 4 of #82.
+`business` and `app` are flat (#88): about 15 classes each, and package-private classes such as
+`FileNameTemplate` and `DialogSupport` stay hidden. There is no root package; the main class is
+`de.steffendingel.einvoicegenerator.app.App`.
 
+- **Dependency rules:**
+  - `api` and `format` depend on no other package.
+  - `xml` knows only `api`; `zugferd` and `business` know `api` and `format`.
+  - The layers (`xml`, `zugferd`, `business`) do not know each other: `business` knows the other layers only
+    through `InvoiceCodec`.
+  - Only `app` knows the implementations and connects them.
+
+  The rules are described here, not checked by a test (e.g. ArchUnit); the Maven modules of #84 will enforce
+  them.
 - **Every interface lives next to its implementation**, so everything about one topic is in one package.
-- `Seller` (`api`) and `Customer` (`model`) are domain terms, although they are read from the
-  configuration; `config` holds only pure configuration.
-- Dependencies:
-  - `api`, `format` and `numbering` depend on no other package.
-  - `xml` depends only on `api`, `zugferd` on `api` and `format`; neither knows the other or the business
-    side.
-  - `model` and `archive` depend only on `api` (and `archive` on `model`), `config` on `api`, `model` and
-    `format`.
-  - `InvoiceService` knows `InvoiceCodec`, not its implementations; `InvoiceCalculator` knows `model`,
-    `format` and the defaults of `config`.
-  - `cli` and `App` know everything and connect it.
+- `Seller` (`api`) and `Customer` (`business`) are domain terms, although they are read from the
+  configuration; `app` holds only the configuration files and their loading.
 - `App` and `InvoiceService` are separate so that the process can be tested with stand-ins (e.g. an
-  archive and a codec in memory); `InvoiceCalculator` is separate so that the calculation (rounding, due date,
+  archive and a codec in memory); `InvoiceFactory` is separate so that the calculation (rounding, due date,
   texts) can be tested without any other dependency.
+- **Tests** are in the package of the class they test. Tests of the whole chain with the real layers
+  (`InvoiceServiceIntegrationTest`, `KositValidationTest`) are in `app`, which wires the layers;
+  `EInvoiceChainTest` (ZUGFeRD and XML layer only) is in `zugferd`, and the validators used by several tests
+  (`KositValidator`, `MustangTestValidator`) are in `xml`. The test data of the business layer
+  (`business.TestData`) takes seller, buyer and references from the test data of the model (`api.TestData`).
 
 Further design decisions:
 
@@ -533,17 +543,24 @@ Further design decisions:
   itself is numeric.
 - **Errors:** file I/O errors are `IOException`s; findings of the layers and invoices that cannot be read are
   `InvoiceValidationException`s (see Interface).
-- **Configuration:** Jackson reads the YAML files directly into the records (no annotations).
-  `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is expected (e.g. a
-  postcode with a leading zero written without quotes) and floating-point numbers where an integer is
-  expected (e.g. `paymentTermDays: 14.7`) are rejected. Value rules (e.g. at most two decimals for the
-  hourly rate, the format of customer IDs, IBAN check digits) are checked in the record constructors,
-  so they also hold for values from the dialog.
-- **Paths with "~":** `HomePaths` in `config` resolves `~`, `~/` and `~\` on every system, for the
+- **Configuration:** Jackson reads the YAML files directly into the records (no annotations, so `business`
+  does not depend on Jackson). `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is
+  expected (e.g. a postcode with a leading zero written without quotes) and floating-point numbers where an
+  integer is expected (e.g. `paymentTermDays: 14.7`) are rejected. `customers.yaml` is read directly into
+  `Customer` (with `Address` and `ConfiguredReferences`). `ConfigLoader` passes the values of `settings.yaml` to
+  the constructors of `InvoiceFactory`, `FileInvoiceArchive`, `FileInvoiceNumberSource` and
+  `ZugferdConfiguration`; `Settings` holds these objects and the `DisplayFormat`, and `App` only wires them
+  (#88). Value rules (e.g. at most two decimals for the hourly rate, the format of customer IDs, IBAN check
+  digits, VAT rate and currency, the file name templates) are checked in the constructors of the classes that
+  use them, so they also hold for values from the dialog and in tests; `ConfigLoader` turns their errors into a
+  `ConfigException` that names the file. It checks itself only required keys, paths and what spans several
+  keys (the VAT rate must fit `displayFormat.vatRate`; customer IDs and numbers are unique). The defaults of VAT
+  rate and currency are in `InvoiceFactory`.
+- **Paths with "~":** `HomePaths` in `app` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
 - **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
   `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
-  start-up and passed to the calculator (payment terms, description of the timesheet), the ZUGFeRD layer
+  start-up and passed to the factory (payment terms, description of the timesheet), the ZUGFeRD layer
   (`format` in the template, expected texts of the text check) and the dialog, so all of them format the same
   way. The locale plays no role anywhere:
   the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
@@ -551,14 +568,13 @@ Further design decisions:
   `DisplayFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
   fixed locale, and `toLowerCase` and `String.format` use `Locale.ROOT`. The language of the invoice comes
   only from the template and the texts in the configuration.
-- **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `Settings` (greater than 0,
-  less than 100, at most two decimals) and passed to `InvoiceCalculator`; everything downstream (XML,
+- **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `InvoiceFactory` (greater than 0,
+  less than 100, at most two decimals); everything downstream (XML,
   template, dialog) takes it from the line item (`invoice.item.vatRate`). The category is always `S`. `ConfigLoader` formats
   the rate once with `displayFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
   when an invoice is generated.
-- **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `Settings` (three
-  uppercase letters, known to `java.util.Currency`, exactly two decimals) and passed to
-  `InvoiceCalculator`; the XML (BT-5) and the template take it from `Invoice.currency()`. Only currencies
+- **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `InvoiceFactory` (three
+  uppercase letters, known to `java.util.Currency`, exactly two decimals); the XML (BT-5) and the template take it from `Invoice.currency()`. Only currencies
   with two decimals are accepted because the amounts are always rounded to two decimals (`Totals.calculate`)
   and `money` has exactly two decimals; other minor units would need another calculation rule. The currency symbol comes only from the `money` pattern and
   is not checked against the currency. There is no VAT accounting currency (BT-6).
@@ -574,9 +590,9 @@ Further design decisions:
   (`paymentNote`, `cancellationNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
   and format their values. Placeholders never take a pattern: the format always comes from
   `DisplayFormat`. They are checked when the configuration is loaded; the file name template
-  (`FileNameTemplate` in `archive`) is separate and stays ISO, so that the archive keeps recognizing earlier
+  (`FileNameTemplate` in `business`) is separate and stays ISO, so that the archive keeps recognizing earlier
   invoices.
-- **Payment note and timesheet label:** `InvoiceCalculator` formats them into the model
+- **Payment note and timesheet label:** `InvoiceFactory` formats them into the model
   (`Invoice.paymentTerms`, the description of the attachment), so the template and the XML (BT-20, BT-123)
   read the same text.
 - **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
@@ -766,8 +782,8 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - File names come from a template, one for invoices (`fileName`) and one for cancellations
   (`cancellationFileName`). The archive finds earlier invoices by matching file names against the templates,
   always with both, as invoices and cancellations share the numbers and periods: same number → error (e.g.
-  after resetting the counter); loading by number; all files of a customer and month or of a month for the
-  checks for double billing and earlier cancellations (see Double billing). After a change of a template, older
+  after resetting the counter); loading by number; all files of a month for the checks for double billing and
+  earlier cancellations (see Double billing), which then compare the customer number in the XML. After a change of a template, older
   files are no longer recognized.
 - Dry runs get the suffix `-dry-run` before the extension (keeping its case) and replace an earlier dry
   run of the same name (`REPLACE_EXISTING`). Both checks skip files ending in `-dry-run.pdf` (in any case)
@@ -783,7 +799,7 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - Java 17 is the minimum version (compiler `release` 17, enforcer, CI). JLine is used in its `jdk11`
   variant, without the FFM terminal classes for Java 22, so every class in the JAR runs on Java 17.
 - Name, version and project URL are defined only in `pom.xml`. Maven filters them into
-  `app.properties` (own directory `src/main/resources-filtered/`, because filtering would damage the
+  `app.properties` next to `AppInfo` in `app` (own directory `src/main/resources-filtered/`, because filtering would damage the
   fonts and the `${…}` expressions of the templates); `AppInfo` reads them. The manifest is not used,
   because it exists only in the finished JAR, not in tests or `exec:java`.
 - The JAR contains only the tool's own classes and resources (`maven-jar-plugin`). It is named like an
