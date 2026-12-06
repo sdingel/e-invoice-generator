@@ -97,6 +97,20 @@ class InvoiceModelTest {
         }
 
         @Test
+        void mayHaveNoBankDetailsButNoBicWithoutIban() {
+            Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", null, " ", null, "m@example.com",
+                    null);
+
+            assertThat(seller.iban()).isNull();
+            assertThat(TestData.seller().withoutBankDetails()).isEqualTo(new Seller("Max Mustermann",
+                    TestData.sellerAddress(), "DE123456789", null, null, null, "max@example.com", "+49 000 0000000"));
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Seller("Max", TestData.sellerAddress(), "DE123456789", null, null,
+                            "COBADEFFXXX", "m@example.com", null))
+                    .withMessage("a bic requires an iban");
+        }
+
+        @Test
         void normalizesIbanAndBlankOptionalValues() {
             Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
                     "DE89 3704 0044 0532 0130 00", " ", "m@example.com", " ");
@@ -427,6 +441,13 @@ class InvoiceModelTest {
         }
 
         @Test
+        void requiresBankDetailsOfTheSeller() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> with().seller(TestData.seller().withoutBankDetails()).build())
+                    .withMessage("the seller of an invoice must have an iban");
+        }
+
+        @Test
         void requiresAPositiveQuantity() {
             LineItem negative = TestData.negated(TestData.item());
 
@@ -512,6 +533,12 @@ class InvoiceModelTest {
         }
 
         @Test
+        void hasNoBankDetailsOfTheSeller() {
+            assertThatIllegalArgumentException().isThrownBy(() -> with().seller(TestData.seller()).build())
+                    .withMessage("the seller of a cancellation has no bank details");
+        }
+
+        @Test
         void requiresTheCalculatedTotals() {
             assertThatIllegalArgumentException().isThrownBy(() -> with().totals(TestData.invoice().totals()).build())
                     .withMessage("netAmount must be quantity × unitPrice = -3562.50, but is 3562.50");
@@ -530,7 +557,7 @@ class InvoiceModelTest {
         private final LocalDate invoiceDate;
         private LocalDate dueDate;
         private final BillingPeriod period;
-        private final Seller seller;
+        private Seller seller;
         private Buyer buyer;
         private References references;
         private LineItem item;
@@ -571,6 +598,11 @@ class InvoiceModelTest {
 
         Builder dueDate(LocalDate value) {
             dueDate = value;
+            return this;
+        }
+
+        Builder seller(Seller value) {
+            seller = value;
             return this;
         }
 

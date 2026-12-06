@@ -68,12 +68,17 @@ public final class TestData {
 
     /** The full cancellation of the example invoice: number 310, without reason. */
     public static Invoice cancellation() {
+        return cancellation(null);
+    }
+
+    /** The full cancellation of the example invoice: number 310, with a reason or {@code null}. */
+    public static Invoice cancellation(String reason) {
         Invoice original = invoice();
         LineItem item = negated(original.item());
-        return new Invoice(InvoiceType.CANCELLATION, "310", CANCELLATION_DATE, null, original.period(), seller(),
-                buyer(), original.references(), item, original.currency(), Totals.calculate(item),
-                "Wird mit der korrigierten Rechnung verrechnet.",
-                new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate()), null, List.of());
+        return new Invoice(InvoiceType.CANCELLATION, "310", CANCELLATION_DATE, null, original.period(),
+                seller().withoutBankDetails(), buyer(), original.references(), item, original.currency(),
+                Totals.calculate(item), "Wird mit der korrigierten Rechnung verrechnet.",
+                new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate()), reason, List.of());
     }
 
     /** The line item with the negated quantity, as in a cancellation. */

@@ -51,6 +51,10 @@ public record Settings(Seller seller, Path outputDir, Path logo, Path template, 
 
     public Settings {
         Objects.requireNonNull(seller, "seller must not be null");
+        if (seller.iban() == null) {
+            // optional in the model only because a cancellation has no bank details
+            throw new IllegalArgumentException("seller.iban is missing");
+        }
         Objects.requireNonNull(outputDir, "outputDir must not be null");
         Objects.requireNonNull(counterFile, "counterFile must not be null");
         fileNameTemplate = fileNameTemplate == null || fileNameTemplate.isBlank() ? null : fileNameTemplate;
