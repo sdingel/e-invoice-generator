@@ -1,0 +1,36 @@
+Where to get the source code
+============================
+
+Some bundled libraries and resources are licensed under the Mozilla Public License 2.0 (MPL-2.0.txt),
+the GNU Lesser General Public License 2.1 or later (LGPL-2.1.txt) or the GNU General Public License 3.0
+or later (GPL-3.0.txt). They are included unchanged. Their source code is available here:
+
+Library                             JAR in lib/                      License             Source code
+----------------------------------  -------------------------------  ------------------  --------------
+Openhtmltopdf                       openhtmltopdf-core-*.jar,        LGPL-2.1-or-later   https://github.com/openhtmltopdf/openhtmltopdf
+                                    openhtmltopdf-pdfbox-*.jar
+Saxon-HE                            Saxon-HE-*.jar                   MPL-2.0             https://github.com/Saxonica/Saxon-HE
+Rhino                               rhino-*.jar                      MPL-2.0             https://github.com/mozilla/rhino
+veraPDF                             core-jakarta-*.jar,              MPL-2.0 (or         https://github.com/veraPDF/veraPDF-library
+                                    feature-reporting-jakarta-*.jar, GPL-3.0-or-later;   https://github.com/veraPDF/veraPDF-validation
+                                    metadata-fixer-jakarta-*.jar,    used under          https://github.com/veraPDF/veraPDF-parser
+                                    parser-*.jar, pdf-model-*.jar,   MPL-2.0)            https://github.com/veraPDF/veraPDF-model
+                                    validation-model-jakarta-*.jar,
+                                    verapdf-xmp-core-jakarta-*.jar
+GNU FreeFont (FreeSans.ttf,         library-*.jar (Mustang)          GPL-3.0-or-later    https://www.gnu.org/software/freefont/
+inside the Mustang library)                                          with font           (source files: https://ftp.gnu.org/gnu/freefont/)
+                                                                     exception
+
+The exact versions are listed in THIRD-PARTY.txt. For every library, Maven Central also has the source
+code of exactly the version included here, as a sources JAR:
+
+  https://repo.maven.apache.org/maven2/<groupId with / for .>/<artifactId>/<version>/<artifactId>-<version>-sources.jar
+
+for example
+
+  https://repo.maven.apache.org/maven2/io/github/openhtmltopdf/openhtmltopdf-core/1.1.119/openhtmltopdf-core-1.1.119-sources.jar
+
+The library JARs in lib/ are the unchanged JARs from Maven Central. To use a modified version of a
+library (e.g. Openhtmltopdf), replace its JAR in lib/ with the modified one under the same file name. The
+source code of the E-Invoice Generator itself is at https://github.com/sdingel/e-invoice-generator, with
+build instructions in its README.
