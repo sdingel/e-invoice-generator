@@ -70,27 +70,27 @@ class ConfigLoaderTest {
         void exampleSettingsAreValid() throws Exception {
             Settings settings = loader().loadSettings(EXAMPLES.resolve("settings.yaml"));
 
-            Seller seller = settings.seller();
+            Seller seller = settings.invoiceFactory().seller();
             assertThat(seller.name()).isEqualTo("Max Mustermann");
             assertThat(seller.address().zip()).isEqualTo("12345");
             assertThat(seller.vatId()).isEqualTo("DE123456789");
             assertThat(seller.taxNumber()).isNull();
             assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
             assertThat(seller.phone()).isEqualTo("+49 000 0000000");
-            assertThat(settings.outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
-            assertThat(settings.logoFile()).isEmpty();
-            assertThat(settings.templateFile()).isEmpty();
-            assertThat(settings.fileNameTemplate())
+            assertThat(settings.archive().directory()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+            assertThat(settings.zugferd().logo()).isNull();
+            assertThat(settings.zugferd().template()).isNull();
+            assertThat(settings.archive().fileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
-            assertThat(settings.cancellationFileNameTemplate())
+            assertThat(settings.archive().cancellationFileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
             assertThat(settings.displayFormat()).hasToString(DisplayFormat.defaults().toString());
-            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
-            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
-            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
-            assertThat(settings.vatRate()).isEqualByComparingTo("19");
-            assertThat(settings.currency()).isEqualTo("EUR");
-            assertThat(settings.counterFile()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
+            assertThat(settings.invoiceFactory().paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.invoiceFactory().cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
+            assertThat(settings.invoiceFactory().timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
+            assertThat(settings.invoiceNumbers().file()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
         }
 
         @Test
@@ -129,9 +129,9 @@ class ConfigLoaderTest {
 
             Settings settings = loader().loadSettings(file);
 
-            assertThat(settings.outputDir()).isEqualTo(configDir.resolve("out").toAbsolutePath());
-            assertThat(settings.logoFile()).contains(configDir.resolve("logo.svg").toAbsolutePath());
-            assertThat(settings.seller().phone()).isNull(); // optional, SELLER has none
+            assertThat(settings.archive().directory()).isEqualTo(configDir.resolve("out").toAbsolutePath());
+            assertThat(settings.zugferd().logo()).isEqualTo(configDir.resolve("logo.svg").toAbsolutePath());
+            assertThat(settings.invoiceFactory().seller().phone()).isNull(); // optional, SELLER has none
         }
 
         @Test
@@ -143,32 +143,48 @@ class ConfigLoaderTest {
 
             Settings settings = loader().loadSettings(file);
 
-            assertThat(settings.outputDir()).isEqualTo(home.toAbsolutePath());
-            assertThat(settings.templateFile()).contains(home.resolve("config/invoice.ftlh").toAbsolutePath());
+            assertThat(settings.archive().directory()).isEqualTo(home.toAbsolutePath());
+            assertThat(settings.zugferd().template()).isEqualTo(home.resolve("config/invoice.ftlh").toAbsolutePath());
         }
 
         @Test
         void resolvesTheWindowsSpellingOfTheTildeOnEverySystem() throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: ~\\rechnungen\n");
 
-            assertThat(loader().loadSettings(file).outputDir()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+            assertThat(loader().loadSettings(file).archive().directory()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
         }
 
         @Test
-        void fileNameTemplateIsOptionalAndCounterFileIsNextToTheSettings() throws Exception {
+        void fileNameTemplatesAreOptionalAndCounterFileIsNextToTheSettings() throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\n");
 
             Settings settings = loader().loadSettings(file);
 
-            assertThat(settings.fileNameTemplate()).isNull();
-            assertThat(settings.cancellationFileNameTemplate()).isNull();
-            assertThat(settings.cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
+            assertThat(settings.archive().fileNameTemplate())
+                    .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
+            assertThat(settings.archive().cancellationFileNameTemplate())
+                    .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
+            assertThat(settings.invoiceFactory().cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
             assertThat(settings.displayFormat()).isSameAs(DisplayFormat.defaults());
-            assertThat(settings.paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
-            assertThat(settings.timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
-            assertThat(settings.vatRate()).isEqualByComparingTo("19");
-            assertThat(settings.currency()).isEqualTo("EUR");
-            assertThat(settings.counterFile()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
+            assertThat(settings.invoiceFactory().paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.invoiceFactory().timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
+            assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
+            assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
+            assertThat(settings.invoiceNumbers().file()).isEqualTo(configDir.resolve("invoice-counter").toAbsolutePath());
+        }
+
+        @Test
+        void reportsAnOutputDirThatIsAFileAndAnInvalidFileNameTemplate() throws IOException {
+            Files.writeString(configDir.resolve("out"), "a file");
+            Path outputDirIsAFile = write("file.yaml", SELLER + "outputDir: out\n");
+            Path invalidTemplate = write("template.yaml", SELLER + "outputDir: dir\nfileName: \"Rechnung.pdf\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(outputDirIsAFile))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("file.yaml: the invoice directory is a file, not a directory");
+            assertThatThrownBy(() -> loader().loadSettings(invalidTemplate))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("template.yaml: file name template must contain {number}");
         }
 
         @Test
@@ -214,7 +230,7 @@ class ConfigLoaderTest {
         void readsTheTimesheetLabel() throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\ntimesheetLabel: \"Nachweis {period}\"\n");
 
-            assertThat(loader().loadSettings(file).timesheetLabel()).hasToString("Nachweis {period}");
+            assertThat(loader().loadSettings(file).invoiceFactory().timesheetLabel()).hasToString("Nachweis {period}");
         }
 
         @Test
@@ -225,8 +241,8 @@ class ConfigLoaderTest {
 
             Settings settings = loader().loadSettings(file);
 
-            assertThat(settings.cancellationNote()).hasToString("Storno zu Rechnung {precedingInvoiceNumber}.");
-            assertThat(settings.cancellationFileNameTemplate()).isEqualTo("Storno {number}.pdf");
+            assertThat(settings.invoiceFactory().cancellationNote()).hasToString("Storno zu Rechnung {precedingInvoiceNumber}.");
+            assertThat(settings.archive().cancellationFileNameTemplate()).isEqualTo("Storno {number}.pdf");
         }
 
         @Test
@@ -251,7 +267,7 @@ class ConfigLoaderTest {
 
             Settings settings = loader().loadSettings(file);
 
-            assertThat(settings.paymentNote()).hasToString("Payable by {dueDate} ({paymentTermDays} days).");
+            assertThat(settings.invoiceFactory().paymentNote()).hasToString("Payable by {dueDate} ({paymentTermDays} days).");
             DisplayFormat format = settings.displayFormat();
             assertThat(format.date(LocalDate.of(2026, 11, 2))).isEqualTo("2026-11-02");
             assertThat(format.money(new BigDecimal("3562.50"))).isEqualTo("€ 3,562.50");
@@ -276,8 +292,8 @@ class ConfigLoaderTest {
             Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
             Path empty = write("empty.yaml", SELLER + "outputDir: out\nvatRate:\n");
 
-            assertThat(loader().loadSettings(missing).vatRate()).isEqualTo(new BigDecimal("19"));
-            assertThat(loader().loadSettings(empty).vatRate()).isEqualTo(new BigDecimal("19"));
+            assertThat(loader().loadSettings(missing).invoiceFactory().vatRate()).isEqualTo(new BigDecimal("19"));
+            assertThat(loader().loadSettings(empty).invoiceFactory().vatRate()).isEqualTo(new BigDecimal("19"));
         }
 
         @ParameterizedTest(name = "vatRate: {0} → {1}")
@@ -293,7 +309,7 @@ class ConfigLoaderTest {
         void readsTheVatRate(String value, String expected) throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\nvatRate: " + value + "\n");
 
-            assertThat(loader().loadSettings(file).vatRate()).isEqualTo(new BigDecimal(expected));
+            assertThat(loader().loadSettings(file).invoiceFactory().vatRate()).isEqualTo(new BigDecimal(expected));
         }
 
         @ParameterizedTest(name = "vatRate: {0}")
@@ -318,9 +334,9 @@ class ConfigLoaderTest {
             Path empty = write("empty.yaml", SELLER + "outputDir: out\ncurrency:\n");
             Path blank = write("blank.yaml", SELLER + "outputDir: out\ncurrency: \" \"\n");
 
-            assertThat(loader().loadSettings(missing).currency()).isEqualTo(InvoiceFactory.DEFAULT_CURRENCY).isEqualTo("EUR");
-            assertThat(loader().loadSettings(empty).currency()).isEqualTo("EUR");
-            assertThat(loader().loadSettings(blank).currency()).isEqualTo("EUR");
+            assertThat(loader().loadSettings(missing).invoiceFactory().currency()).isEqualTo(InvoiceFactory.DEFAULT_CURRENCY).isEqualTo("EUR");
+            assertThat(loader().loadSettings(empty).invoiceFactory().currency()).isEqualTo("EUR");
+            assertThat(loader().loadSettings(blank).invoiceFactory().currency()).isEqualTo("EUR");
         }
 
         @ParameterizedTest(name = "currency: {0}")
@@ -334,7 +350,7 @@ class ConfigLoaderTest {
         void readsTheCurrency(String value, String expected) throws Exception {
             Path file = write("settings.yaml", SELLER + "outputDir: out\ncurrency: " + value + "\n");
 
-            assertThat(loader().loadSettings(file).currency()).isEqualTo(expected);
+            assertThat(loader().loadSettings(file).invoiceFactory().currency()).isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "currency: {0}")
@@ -371,7 +387,7 @@ class ConfigLoaderTest {
                     .hasMessageContaining("precise.yaml: vatRate 7.5 cannot be shown with displayFormat.vatRate:"
                             + " VAT rate 7.5 has more decimals than the pattern \"0 %\" shows");
             Settings settings = loader().loadSettings(fits);
-            assertThat(settings.displayFormat().vatRate(settings.vatRate())).isEqualTo("7 %");
+            assertThat(settings.displayFormat().vatRate(settings.invoiceFactory().vatRate())).isEqualTo("7 %");
         }
 
         @Test

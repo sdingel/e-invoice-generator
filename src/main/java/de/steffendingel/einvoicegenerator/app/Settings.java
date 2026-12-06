@@ -1,74 +1,32 @@
 package de.steffendingel.einvoicegenerator.app;
 
-import de.steffendingel.einvoicegenerator.api.Checks;
-import de.steffendingel.einvoicegenerator.api.Seller;
-import de.steffendingel.einvoicegenerator.business.CancellationNote;
+import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
+import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
-import de.steffendingel.einvoicegenerator.business.PaymentNote;
-import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 
-import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
- * Contents of {@code settings.yaml}. Paths are absolute ("~" and relative paths are resolved by
- * {@link ConfigLoader}).
+ * The loaded {@code settings.yaml}: the objects that {@link ConfigLoader} has built from its values, each of them
+ * checked by its constructor. {@link App} wires them to the layers.
  *
- * @param outputDir        directory for the generated invoices
- * @param logo             logo for the template, {@code null} if none is configured
- * @param template         own invoice template, {@code null} to use the built-in one
- * @param fileNameTemplate template for the file names of invoices, {@code null} for the default
- * @param cancellationFileNameTemplate template for the file names of cancellations, {@code null} for the
- *                         default
- * @param displayFormat    number and date formats of the invoice ({@code null} for the defaults)
- * @param paymentNote      payment note on the invoice and in the XML ({@code null} for the default)
- * @param cancellationNote payment note of a cancellation, on the cancellation and in the XML ({@code null}
- *                         for the default)
- * @param timesheetLabel   label of the timesheet on the invoice and in the XML ({@code null} for the
- *                         default)
- * @param vatRate          VAT rate in percent for all invoices, greater than 0 and less than 100, at most
- *                         two decimals ({@code null} for {@link InvoiceFactory#DEFAULT_VAT_RATE}); trailing zeros are
- *                         removed (19.00 becomes 19)
- * @param currency         ISO 4217 code of the currency of all invoices, e.g. "DKK" ({@code null} or empty
- *                         for {@link InvoiceFactory#DEFAULT_CURRENCY}): three uppercase letters, known to
- *                         {@link java.util.Currency} and with exactly two decimals. It is the seller's national
- *                         currency, the one the VAT is declared in.
- * @param counterFile      file with the next invoice number ({@code invoice-counter} next to
- *                         {@code settings.yaml})
+ * @param displayFormat  number and date formats of the invoice, also of the dialog
+ * @param invoiceFactory seller, texts, VAT rate and currency of the invoices
+ * @param archive        the directory of the invoices ({@code outputDir}) and the file name templates
+ * @param invoiceNumbers the invoice counter ({@value ConfigLoader#COUNTER_FILE_NAME} next to
+ *                       {@code settings.yaml}); not read yet, so it may not exist
+ * @param zugferd        invoice template, logo and formats of the ZUGFeRD layer
  */
-public record Settings(Seller seller, Path outputDir, Path logo, Path template, String fileNameTemplate,
-                       String cancellationFileNameTemplate, DisplayFormat displayFormat, PaymentNote paymentNote,
-                       CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
-                       String currency, Path counterFile) {
+public record Settings(DisplayFormat displayFormat, InvoiceFactory invoiceFactory, FileInvoiceArchive archive,
+                       FileInvoiceNumberSource invoiceNumbers, ZugferdConfiguration zugferd) {
 
     public Settings {
-        Objects.requireNonNull(seller, "seller must not be null");
-        if (seller.iban() == null) {
-            // optional in the model only because a cancellation has no bank details
-            throw new IllegalArgumentException("seller.iban is missing");
-        }
-        Objects.requireNonNull(outputDir, "outputDir must not be null");
-        Objects.requireNonNull(counterFile, "counterFile must not be null");
-        fileNameTemplate = fileNameTemplate == null || fileNameTemplate.isBlank() ? null : fileNameTemplate;
-        cancellationFileNameTemplate = cancellationFileNameTemplate == null || cancellationFileNameTemplate.isBlank()
-                ? null : cancellationFileNameTemplate;
-        displayFormat = displayFormat == null ? DisplayFormat.defaults() : displayFormat;
-        paymentNote = paymentNote == null ? new PaymentNote(null) : paymentNote;
-        cancellationNote = cancellationNote == null ? new CancellationNote(null) : cancellationNote;
-        timesheetLabel = timesheetLabel == null ? new TimesheetLabel(null) : timesheetLabel;
-        vatRate = vatRate == null ? InvoiceFactory.DEFAULT_VAT_RATE : Checks.requireVatRate(vatRate, "vatRate");
-        currency = currency == null || currency.isBlank() ? InvoiceFactory.DEFAULT_CURRENCY : currency;
-        Checks.requireCurrency(currency, "currency");
-    }
-
-    public Optional<Path> logoFile() {
-        return Optional.ofNullable(logo);
-    }
-
-    public Optional<Path> templateFile() {
-        return Optional.ofNullable(template);
+        Objects.requireNonNull(displayFormat, "displayFormat must not be null");
+        Objects.requireNonNull(invoiceFactory, "invoiceFactory must not be null");
+        Objects.requireNonNull(archive, "archive must not be null");
+        Objects.requireNonNull(invoiceNumbers, "invoiceNumbers must not be null");
+        Objects.requireNonNull(zugferd, "zugferd must not be null");
     }
 }

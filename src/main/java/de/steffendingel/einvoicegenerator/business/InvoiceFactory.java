@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.business;
 import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Checks;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceType;
 import de.steffendingel.einvoicegenerator.api.LineItem;
@@ -56,19 +57,57 @@ public final class InvoiceFactory {
 
     /**
      * @param seller   the seller with bank details
-     * @param vatRate  VAT rate in percent, e.g. 19 (validated by the configuration)
-     * @param currency ISO 4217 code, e.g. "EUR" (validated by the configuration)
+     * @param vatRate  VAT rate in percent for all invoices, greater than 0 and less than 100, at most two decimals
+     *                 ({@code null} for {@link #DEFAULT_VAT_RATE}); trailing zeros are removed (19.00 becomes 19)
+     * @param currency ISO 4217 code of the currency of all invoices, e.g. "DKK" ({@code null} or blank for
+     *                 {@link #DEFAULT_CURRENCY}): three uppercase letters, known to {@link java.util.Currency} and
+     *                 with exactly two decimals. It is the seller's national currency, the one the VAT is declared
+     *                 in.
+     * @throws IllegalArgumentException if the seller has no IBAN, or the VAT rate or the currency is invalid; the
+     *                                  message starts with the name of the value, e.g. "vatRate must ..."
      */
     public InvoiceFactory(Seller seller, DisplayFormat format, PaymentNote paymentNote,
                           CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
                           String currency) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
+        if (seller.iban() == null) {
+            // optional in the model only because a cancellation has no bank details
+            throw new IllegalArgumentException("seller.iban is missing");
+        }
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
         this.cancellationNote = Objects.requireNonNull(cancellationNote, "cancellationNote must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
-        this.vatRate = Objects.requireNonNull(vatRate, "vatRate must not be null");
-        this.currency = Objects.requireNonNull(currency, "currency must not be null");
+        this.vatRate = vatRate == null ? DEFAULT_VAT_RATE : Checks.requireVatRate(vatRate, "vatRate");
+        this.currency = currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency;
+        Checks.requireCurrency(this.currency, "currency");
+    }
+
+    /** The seller of the invoices, with bank details. */
+    public Seller seller() {
+        return seller;
+    }
+
+    public PaymentNote paymentNote() {
+        return paymentNote;
+    }
+
+    public CancellationNote cancellationNote() {
+        return cancellationNote;
+    }
+
+    public TimesheetLabel timesheetLabel() {
+        return timesheetLabel;
+    }
+
+    /** The VAT rate in percent of all invoices. */
+    public BigDecimal vatRate() {
+        return vatRate;
+    }
+
+    /** The ISO 4217 code of the currency of all invoices. */
+    public String currency() {
+        return currency;
     }
 
     /**

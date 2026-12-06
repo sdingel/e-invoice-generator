@@ -40,16 +40,35 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     /**
+     * @param directory                    the directory of the invoices; created when the first invoice is stored
      * @param fileNameTemplate             template for the file names of invoices, or {@code null} for the default
      * @param cancellationFileNameTemplate template for the file names of cancellations, or {@code null} for the
      *                                     default
-     * @throws IllegalArgumentException if a template is invalid
+     * @throws IllegalArgumentException if the directory is a file or a template is invalid
      */
     public FileInvoiceArchive(Path directory, String fileNameTemplate, String cancellationFileNameTemplate) {
         this.directory = Objects.requireNonNull(directory, "directory must not be null").toAbsolutePath();
+        if (Files.isRegularFile(this.directory)) {
+            throw new IllegalArgumentException("the invoice directory is a file, not a directory: " + this.directory);
+        }
         this.fileNameTemplate = new FileNameTemplate(fileNameTemplate);
         this.cancellationFileNameTemplate = new FileNameTemplate(cancellationFileNameTemplate,
                 FileNameTemplate.CANCELLATION_DEFAULT, "cancellation file name template");
+    }
+
+    /** The directory of the invoices, absolute. */
+    public Path directory() {
+        return directory;
+    }
+
+    /** The template for the file names of invoices, with the default applied. */
+    public String fileNameTemplate() {
+        return fileNameTemplate.toString();
+    }
+
+    /** The template for the file names of cancellations, with the default applied. */
+    public String cancellationFileNameTemplate() {
+        return cancellationFileNameTemplate.toString();
     }
 
     private FileNameTemplate templateFor(PreparedInvoice invoice) {

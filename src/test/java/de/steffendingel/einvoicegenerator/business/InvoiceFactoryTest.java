@@ -176,9 +176,26 @@ class InvoiceFactoryTest {
     @Test
     void requiresSellerAndRequest() {
         assertThatNullPointerException().isThrownBy(() -> new InvoiceFactory(null));
-        assertThatNullPointerException().isThrownBy(() -> factory(null, InvoiceFactory.DEFAULT_CURRENCY));
-        assertThatNullPointerException().isThrownBy(() -> factory(InvoiceFactory.DEFAULT_VAT_RATE, null));
         assertThatNullPointerException().isThrownBy(() -> factory.create(null, "1"));
+    }
+
+    @Test
+    void usesTheDefaultsForAMissingVatRateOrCurrency() {
+        InvoiceFactory defaults = factory(null, " ");
+
+        assertThat(defaults.vatRate()).isEqualTo(InvoiceFactory.DEFAULT_VAT_RATE);
+        assertThat(defaults.currency()).isEqualTo(InvoiceFactory.DEFAULT_CURRENCY);
+        assertThat(factory(new BigDecimal("19.00"), "DKK").vatRate()).isEqualTo(new BigDecimal("19"));
+    }
+
+    @Test
+    void checksVatRateCurrencyAndBankDetails() {
+        assertThatIllegalArgumentException().isThrownBy(() -> factory(new BigDecimal("100"), null))
+                .withMessageStartingWith("vatRate must be greater than 0 and less than 100");
+        assertThatIllegalArgumentException().isThrownBy(() -> factory(null, "dkk"))
+                .withMessageStartingWith("currency");
+        assertThatIllegalArgumentException().isThrownBy(() -> new InvoiceFactory(TestData.seller().withoutBankDetails()))
+                .withMessage("seller.iban is missing");
     }
 
     @Nested

@@ -24,6 +24,11 @@ public final class FileInvoiceNumberSource implements InvoiceNumberSource {
         this.file = Objects.requireNonNull(file, "file must not be null").toAbsolutePath();
     }
 
+    /** The file with the next invoice number, absolute. */
+    public Path file() {
+        return file;
+    }
+
     @Override
     public String peekNext() throws IOException {
         return String.valueOf(read());

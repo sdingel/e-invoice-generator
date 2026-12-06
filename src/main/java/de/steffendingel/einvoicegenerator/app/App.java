@@ -1,12 +1,8 @@
 package de.steffendingel.einvoicegenerator.app;
 
 import de.steffendingel.einvoicegenerator.business.Customer;
-import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
-import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
-import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
-import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
 import com.openhtmltopdf.util.XRLog;
@@ -137,7 +133,7 @@ public final class App {
         } catch (ConfigException e) {
             err.println("Configuration: " + e.getMessage());
             return EXIT_ERROR;
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException e) {
             err.println("Cannot start: " + e.getMessage());
             return EXIT_ERROR;
         }
@@ -160,22 +156,12 @@ public final class App {
 
     /**
      * Wires the layers: the business flow, the ZUGFeRD layer and the XML layer as its delegate. Fails early, e.g. on
-     * a missing template, logo, font or counter file.
+     * a missing counter file.
      */
     static InvoiceService createService(Settings settings) throws IOException {
-        FileInvoiceNumberSource numbers = new FileInvoiceNumberSource(settings.counterFile());
-        numbers.peekNext(); // missing or invalid counter file: report now, not after all the questions
-        ZugferdConfiguration zugferd = new ZugferdConfiguration(settings.template(), settings.logo(),
-                settings.displayFormat(), AppInfo.nameAndVersion(),
-                AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
-        return new InvoiceService(
-                numbers,
-                new InvoiceFactory(settings.seller(), settings.displayFormat(), settings.paymentNote(),
-                        settings.cancellationNote(), settings.timesheetLabel(), settings.vatRate(),
-                        settings.currency()),
-                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), zugferd),
-                new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate(),
-                        settings.cancellationFileNameTemplate()));
+        settings.invoiceNumbers().peekNext(); // missing or invalid counter file: report now, not after the questions
+        return new InvoiceService(settings.invoiceNumbers(), settings.invoiceFactory(),
+                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), settings.zugferd()), settings.archive());
     }
 
     /**

@@ -3,9 +3,13 @@ package de.steffendingel.einvoicegenerator.app;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
+import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
+import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -72,6 +76,11 @@ public final class ConfigLoader {
 
     private record CustomersFile(List<Customer> customers) {}
 
+    /**
+     * Reads {@code settings.yaml} and builds the objects of {@link Settings} from its values. Required keys and
+     * paths are checked here, single values by the constructors of the objects that use them; what spans several
+     * keys is checked afterwards.
+     */
     public Settings loadSettings(Path file) throws ConfigException {
         SettingsFile raw = read(file, SettingsFile.class);
         if (raw.seller() == null) {
@@ -81,50 +90,53 @@ public final class ConfigLoader {
             throw new ConfigException(file + ": \"outputDir\" is missing");
         }
         Path baseDir = file.toAbsolutePath().getParent();
-        Path outputDir = resolve(raw.outputDir(), baseDir);
-        if (Files.isRegularFile(outputDir)) {
-            throw new ConfigException(file + ": outputDir is a file, not a directory: " + outputDir);
-        }
         DisplayFormat displayFormat = displayFormat(raw.displayFormat(), file);
-        PaymentNote paymentNote;
-        try {
-            paymentNote = new PaymentNote(raw.paymentNote());
-        } catch (IllegalArgumentException e) {
-            throw new ConfigException(file + ": paymentNote: " + e.getMessage(), e);
-        }
-        CancellationNote cancellationNote;
-        try {
-            cancellationNote = new CancellationNote(raw.cancellationNote());
-        } catch (IllegalArgumentException e) {
-            throw new ConfigException(file + ": cancellationNote: " + e.getMessage(), e);
-        }
-        TimesheetLabel timesheetLabel;
-        try {
-            timesheetLabel = new TimesheetLabel(raw.timesheetLabel());
-        } catch (IllegalArgumentException e) {
-            throw new ConfigException(file + ": timesheetLabel: " + e.getMessage(), e);
-        }
+        PaymentNote paymentNote = create(file, "paymentNote: ", () -> new PaymentNote(raw.paymentNote()));
+        CancellationNote cancellationNote = create(file, "cancellationNote: ",
+                () -> new CancellationNote(raw.cancellationNote()));
+        TimesheetLabel timesheetLabel = create(file, "timesheetLabel: ",
+                () -> new TimesheetLabel(raw.timesheetLabel()));
+        // the messages start with the key, e.g. "vatRate must ..."
+        InvoiceFactory invoiceFactory = create(file, "", () -> new InvoiceFactory(raw.seller(), displayFormat,
+                paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
+        checkVatRateFitsFormat(invoiceFactory.vatRate(), displayFormat, file);
+        Path outputDir = resolve(raw.outputDir(), baseDir);
+        FileInvoiceArchive archive = create(file, "", () -> new FileInvoiceArchive(outputDir, raw.fileName(),
+                raw.cancellationFileName()));
         Path logo = existingFile(raw.logo(), "logo", baseDir, file);
         Path template = existingFile(raw.template(), "template", baseDir, file);
-        Settings settings;
+        ZugferdConfiguration zugferd = new ZugferdConfiguration(template, logo, displayFormat,
+                AppInfo.nameAndVersion(), AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
+        return new Settings(displayFormat, invoiceFactory, archive,
+                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd);
+    }
+
+    /** Builds a value whose constructor checks it, e.g. a text template. */
+    private interface Creator<T> {
+        T create();
+    }
+
+    /**
+     * Builds the value; a failed check of its constructor becomes a {@link ConfigException} that names the file.
+     *
+     * @param key the key that the message of the constructor is about, e.g. "paymentNote: ", or empty if the
+     *            message names it itself
+     */
+    private static <T> T create(Path file, String key, Creator<T> creator) throws ConfigException {
         try {
-            settings = new Settings(raw.seller(), outputDir, logo, template, raw.fileName(), raw.cancellationFileName(),
-                    displayFormat, paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency(),
-                    baseDir.resolve(COUNTER_FILE_NAME));
+            return creator.create();
         } catch (IllegalArgumentException e) {
-            // the message starts with the key, e.g. "vatRate must ..."
-            throw new ConfigException(file + ": " + e.getMessage(), e);
+            throw new ConfigException(file + ": " + key + e.getMessage(), e);
         }
-        checkVatRateFitsFormat(settings, file);
-        return settings;
     }
 
     /** E.g. {@code vatRate: 7.5} with {@code displayFormat.vatRate: "0 %"}: report now, not when generating. */
-    private static void checkVatRateFitsFormat(Settings settings, Path file) throws ConfigException {
+    private static void checkVatRateFitsFormat(BigDecimal vatRate, DisplayFormat format, Path file)
+            throws ConfigException {
         try {
-            settings.displayFormat().vatRate(settings.vatRate());
+            format.vatRate(vatRate);
         } catch (IllegalArgumentException e) {
-            throw new ConfigException(file + ": vatRate " + settings.vatRate().toPlainString()
+            throw new ConfigException(file + ": vatRate " + vatRate.toPlainString()
                     + " cannot be shown with displayFormat.vatRate: " + e.getMessage(), e);
         }
     }

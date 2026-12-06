@@ -45,6 +45,18 @@ class FileInvoiceArchiveTest {
         return new FileInvoiceArchive(invoicesDir, null);
     }
 
+    @Test
+    void refusesAFileAsDirectoryAndShowsTheTemplatesWithTheDefaults() throws IOException {
+        Path file = Files.writeString(invoicesDir, "not a directory");
+
+        assertThatIllegalArgumentException().isThrownBy(() -> new FileInvoiceArchive(file, null, null))
+                .withMessageContaining("the invoice directory is a file");
+        FileInvoiceArchive defaults = new FileInvoiceArchive(tempDir.resolve("new"), null, null);
+        assertThat(defaults.directory()).isEqualTo(tempDir.resolve("new").toAbsolutePath());
+        assertThat(defaults.fileNameTemplate()).isEqualTo(FileNameTemplate.DEFAULT);
+        assertThat(defaults.cancellationFileNameTemplate()).isEqualTo(FileNameTemplate.CANCELLATION_DEFAULT);
+    }
+
     @Nested
     class Store {
 
