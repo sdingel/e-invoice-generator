@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
+import de.steffendingel.einvoicegenerator.model.Customer;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,10 +40,8 @@ class FileInvoiceArchiveTest {
         invoicesDir = tempDir.resolve("invoices");
     }
 
-    private static Invoice invoice(String number, LocalDate invoiceDate, YearMonth period) {
-        InvoiceRequest request = new InvoiceRequest(TestData.customer(), BillingPeriod.of(period), BigDecimal.ONE, invoiceDate,
-                null);
-        return new InvoiceCalculator(TestData.seller()).calculate(request, number);
+    private static PreparedInvoice invoice(String number, LocalDate invoiceDate, YearMonth period) {
+        return TestData.prepared(TestData.request(TestData.customer(), BillingPeriod.of(period), invoiceDate), number);
     }
 
     private FileInvoiceArchive archive() {
@@ -57,7 +53,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void writesTheFileUnderTheTemplateName() throws IOException {
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
 
             Path file = invoicesDir.resolve(FILE_NAME);
             assertThat(stored).isEqualTo(file.toString());
@@ -66,9 +62,9 @@ class FileInvoiceArchiveTest {
 
         @Test
         void neverOverwritesAnExistingInvoice() throws IOException {
-            archive().store(TestData.invoice(), CONTENT);
+            archive().store(TestData.prepared(), CONTENT);
 
-            assertThatThrownBy(() -> archive().store(TestData.invoice(), "other".getBytes()))
+            assertThatThrownBy(() -> archive().store(TestData.prepared(), "other".getBytes()))
                     .isInstanceOf(FileAlreadyExistsException.class)
                     .hasMessageContaining("not overwritten");
             assertThat(invoicesDir.resolve(FILE_NAME)).hasBinaryContent(CONTENT);
@@ -76,9 +72,9 @@ class FileInvoiceArchiveTest {
 
         @Test
         void refusesAnInvoiceNumberThatIsAlreadyUsed() throws IOException {
-            String first = archive().store(TestData.invoice(), CONTENT);
+            String first = archive().store(TestData.prepared(), CONTENT);
             // e.g. after the counter file was reset: same number, other date → other file name
-            Invoice sameNumber = invoice("302", LocalDate.of(2026, 12, 1), YearMonth.of(2026, 11));
+            PreparedInvoice sameNumber = invoice("302", LocalDate.of(2026, 12, 1), YearMonth.of(2026, 11));
 
             assertThatThrownBy(() -> archive().store(sameNumber, CONTENT))
                     .isInstanceOf(IOException.class)
@@ -88,7 +84,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void acceptsOtherNumbersEvenIfOneIsAPrefixOfTheOther() throws IOException {
-            archive().store(TestData.invoice(), CONTENT);
+            archive().store(TestData.prepared(), CONTENT);
 
             archive().store(invoice("30", LocalDate.of(2026, 12, 1), YearMonth.of(2026, 11)), CONTENT);
             archive().store(invoice("3020", LocalDate.of(2026, 12, 2), YearMonth.of(2026, 11)), CONTENT);
@@ -100,7 +96,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void leavesNoTemporaryFiles() throws IOException {
-            archive().store(TestData.invoice(), CONTENT);
+            archive().store(TestData.prepared(), CONTENT);
 
             try (Stream<Path> files = Files.list(invoicesDir)) {
                 assertThat(files).extracting(file -> file.getFileName().toString()).containsExactly(FILE_NAME);
@@ -118,7 +114,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void writesTheFileWithTheSuffixBeforeTheExtension() throws IOException {
-            String stored = archive().storeDryRun(TestData.invoice(), CONTENT);
+            String stored = archive().storeDryRun(TestData.prepared(), CONTENT);
 
             assertThat(stored).isEqualTo(invoicesDir.resolve(DRY_RUN_NAME).toString());
             assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent(CONTENT);
@@ -130,25 +126,25 @@ class FileInvoiceArchiveTest {
         @Test
         void keepsAnUppercaseExtension() throws IOException {
             String stored = new FileInvoiceArchive(invoicesDir, "Rechnung {number}.PDF")
-                    .storeDryRun(TestData.invoice(), CONTENT);
+                    .storeDryRun(TestData.prepared(), CONTENT);
 
             assertThat(stored).isEqualTo(invoicesDir.resolve("Rechnung 302-dry-run.PDF").toString());
         }
 
         @Test
         void replacesAnEarlierDryRun() throws IOException {
-            archive().storeDryRun(TestData.invoice(), "earlier".getBytes());
+            archive().storeDryRun(TestData.prepared(), "earlier".getBytes());
 
-            archive().storeDryRun(TestData.invoice(), CONTENT);
+            archive().storeDryRun(TestData.prepared(), CONTENT);
 
             assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent(CONTENT);
         }
 
         @Test
         void isAllowedAfterTheRealInvoice() throws IOException {
-            archive().store(TestData.invoice(), CONTENT);
+            archive().store(TestData.prepared(), CONTENT);
 
-            archive().storeDryRun(TestData.invoice(), CONTENT);
+            archive().storeDryRun(TestData.prepared(), CONTENT);
 
             assertThat(invoicesDir.resolve(DRY_RUN_NAME)).exists();
             assertThat(invoicesDir.resolve(FILE_NAME)).exists();
@@ -156,11 +152,11 @@ class FileInvoiceArchiveTest {
 
         @Test
         void doesNotBlockTheRealInvoice() throws IOException {
-            archive().storeDryRun(TestData.invoice(), "dry run".getBytes());
+            archive().storeDryRun(TestData.prepared(), "dry run".getBytes());
 
             assertThat(archive().find(TestData.customer(), TestData.invoice().period())).isEmpty();
             assertThat(archive().find(TestData.invoice().period())).isEmpty();
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
 
             assertThat(Path.of(stored)).hasBinaryContent(CONTENT);
             assertThat(invoicesDir.resolve(DRY_RUN_NAME)).hasBinaryContent("dry run".getBytes());
@@ -169,26 +165,23 @@ class FileInvoiceArchiveTest {
         @Test
         void doesNotBlockTheRealInvoiceWithAnUppercaseExtension() throws IOException {
             FileInvoiceArchive archive = new FileInvoiceArchive(invoicesDir, "{number} {customerId} {period}.PDF");
-            archive.storeDryRun(TestData.invoice(), CONTENT);
+            archive.storeDryRun(TestData.prepared(), CONTENT);
 
             assertThat(archive.find(TestData.customer(), TestData.invoice().period())).isEmpty();
-            assertThat(archive.store(TestData.invoice(), CONTENT)).endsWith("302 beispiel 2026-10.PDF");
+            assertThat(archive.store(TestData.prepared(), CONTENT)).endsWith("302 beispiel 2026-10.PDF");
         }
     }
 
     @Nested
     class Find {
 
-        private final de.steffendingel.einvoicegenerator.model.Customer otherCustomer =
-                new de.steffendingel.einvoicegenerator.model.Customer("muster", "Muster AG", null,
-                        TestData.customer().address(), null, null, TestData.customer().hourlyRate(), 14,
-                        TestData.customer().itemText(), null, null);
+        private final Customer otherCustomer = new Customer("muster", "Muster AG", null,
+                TestData.customer().address(), "K-0815", null, null, TestData.customer().hourlyRate(), 14,
+                TestData.customer().itemName(), null);
 
-        private Invoice invoiceFor(de.steffendingel.einvoicegenerator.model.Customer customer, String number,
-                                   YearMonth period) {
-            InvoiceRequest request = new InvoiceRequest(customer, BillingPeriod.of(period), BigDecimal.ONE,
-                    LocalDate.of(2026, 11, 2), null);
-            return new InvoiceCalculator(TestData.seller()).calculate(request, number);
+        private PreparedInvoice invoiceFor(Customer customer, String number, YearMonth period) {
+            return TestData.prepared(TestData.request(customer, BillingPeriod.of(period), LocalDate.of(2026, 11, 2)),
+                    number);
         }
 
         @Test
@@ -202,7 +195,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void findsAnInvoiceForTheSameCustomerAndPeriod() throws IOException {
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
 
             assertThat(archive().find(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10))))
                     .containsExactly(stored);
@@ -210,7 +203,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void ignoresOtherPeriodsAndCustomers() throws IOException {
-            archive().store(TestData.invoice(), CONTENT);
+            archive().store(TestData.prepared(), CONTENT);
 
             assertThat(archive().find(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 9)))).isEmpty();
             assertThat(archive().find(otherCustomer, BillingPeriod.of(YearMonth.of(2026, 10)))).isEmpty();
@@ -219,11 +212,9 @@ class FileInvoiceArchiveTest {
 
         @Test
         void findsAllInvoicesAndCancellationsSortedByName() throws IOException {
-            String first = archive().store(TestData.invoice(), CONTENT);
-            String cancellation = archive().store(TestData.cancellation(), CONTENT);
-            InvoiceRequest later = new InvoiceRequest(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10)),
-                    BigDecimal.ONE, LocalDate.of(2026, 12, 1), null);
-            String correction = archive().store(new InvoiceCalculator(TestData.seller()).calculate(later, "311"),
+            String first = archive().store(TestData.prepared(), CONTENT);
+            String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
+            String correction = archive().store(invoice("311", LocalDate.of(2026, 12, 1), YearMonth.of(2026, 10)),
                     CONTENT);
             archive().storeDryRun(invoiceFor(TestData.customer(), "312", YearMonth.of(2026, 10)), CONTENT);
 
@@ -234,9 +225,9 @@ class FileInvoiceArchiveTest {
 
         @Test
         void byPeriodFindsTheFilesOfAllCustomers() throws IOException {
-            String first = archive().store(TestData.invoice(), CONTENT);
+            String first = archive().store(TestData.prepared(), CONTENT);
             String other = archive().store(invoiceFor(otherCustomer, "303", YearMonth.of(2026, 10)), CONTENT);
-            String cancellation = archive().store(TestData.cancellation(), CONTENT);
+            String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
             archive().store(invoiceFor(otherCustomer, "304", YearMonth.of(2026, 9)), CONTENT);
 
             assertThat(archive().find(BillingPeriod.of(YearMonth.of(2026, 10))))
@@ -247,7 +238,7 @@ class FileInvoiceArchiveTest {
         void byPeriodFindsAllFilesIfTheTemplatesHaveNoPeriod() throws IOException {
             FileInvoiceArchive archive = new FileInvoiceArchive(invoicesDir, "Rechnung {number}", "Storno {number}");
             String september = archive.store(invoiceFor(TestData.customer(), "301", YearMonth.of(2026, 9)), CONTENT);
-            String cancellation = archive.store(TestData.cancellation(), CONTENT);
+            String cancellation = archive.store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(archive.find(BillingPeriod.of(YearMonth.of(2026, 10))))
                     .containsExactlyInAnyOrder(september, cancellation);
@@ -255,7 +246,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void readsAFoundFile() throws IOException {
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
 
             assertThat(archive().read(stored)).isEqualTo(new InvoiceArchive.StoredFile(stored, CONTENT));
         }
@@ -273,7 +264,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void loadsTheInvoiceWithThisNumber() throws IOException {
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
             archive().store(invoice("3020", LocalDate.of(2026, 11, 2), YearMonth.of(2026, 10)), "other".getBytes());
 
             InvoiceArchive.StoredFile file = archive().load("302");
@@ -284,12 +275,12 @@ class FileInvoiceArchiveTest {
 
         @Test
         void ignoresDryRuns() throws IOException {
-            archive().storeDryRun(TestData.invoice(), "dry run".getBytes());
+            archive().storeDryRun(TestData.prepared(), "dry run".getBytes());
             assertThatThrownBy(() -> archive().load("302"))
                     .isInstanceOf(NoSuchInvoiceException.class)
                     .hasMessageStartingWith("no invoice with number 302 found");
 
-            String stored = archive().store(TestData.invoice(), CONTENT);
+            String stored = archive().store(TestData.prepared(), CONTENT);
             assertThat(archive().load("302").location()).isEqualTo(stored);
         }
 
@@ -314,7 +305,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void namesAllFilesIfThereIsMoreThanOne() throws IOException {
-            String first = archive().store(TestData.invoice(), CONTENT);
+            String first = archive().store(TestData.prepared(), CONTENT);
             // written by hand, e.g. after the counter file was reset: same number, other date
             Path second = invoicesDir.resolve("2026-12-01 Max Mustermann Beispielkunde Rechnung 302 für 2026-11.pdf");
             Files.write(second, CONTENT);
@@ -333,7 +324,7 @@ class FileInvoiceArchiveTest {
 
         @Test
         void areStoredUnderTheirOwnTemplate() throws IOException {
-            String stored = archive().store(TestData.cancellation(), CONTENT);
+            String stored = archive().store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(stored).isEqualTo(invoicesDir.resolve(CANCELLATION_NAME).toString());
         }
@@ -341,14 +332,14 @@ class FileInvoiceArchiveTest {
         @Test
         void useTheConfiguredTemplate() throws IOException {
             String stored = new FileInvoiceArchive(invoicesDir, null, "Storno {number} {customerId}")
-                    .store(TestData.cancellation(), CONTENT);
+                    .store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(stored).isEqualTo(invoicesDir.resolve("Storno 310 beispiel.pdf").toString());
         }
 
         @Test
         void haveDryRunsWithTheSuffix() throws IOException {
-            String dryRun = archive().storeDryRun(TestData.cancellation(), CONTENT);
+            String dryRun = archive().storeDryRun(TestData.preparedCancellation(), CONTENT);
 
             assertThat(dryRun).isEqualTo(invoicesDir.resolve(
                     "2026-12-01 Max Mustermann Beispielkunde Stornorechnung 310 für 2026-10-dry-run.pdf").toString());
@@ -359,14 +350,14 @@ class FileInvoiceArchiveTest {
             String invoice = archive().store(invoice("310", LocalDate.of(2026, 11, 30), YearMonth.of(2026, 11)),
                     CONTENT);
 
-            assertThatThrownBy(() -> archive().store(TestData.cancellation(), CONTENT))
+            assertThatThrownBy(() -> archive().store(TestData.preparedCancellation(), CONTENT))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining("invoice number 310 is already used: " + invoice);
         }
 
         @Test
         void blockAnInvoiceWithTheSameNumber() throws IOException {
-            String cancellation = archive().store(TestData.cancellation(), CONTENT);
+            String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
 
             assertThatThrownBy(() -> archive().store(invoice("310", LocalDate.of(2026, 12, 2), YearMonth.of(2026, 11)),
                     CONTENT))
@@ -376,8 +367,8 @@ class FileInvoiceArchiveTest {
 
         @Test
         void areLoadedByTheirNumber() throws IOException {
-            archive().store(TestData.invoice(), "invoice".getBytes());
-            String stored = archive().store(TestData.cancellation(), CONTENT);
+            archive().store(TestData.prepared(), "invoice".getBytes());
+            String stored = archive().store(TestData.preparedCancellation(), CONTENT);
 
             InvoiceArchive.StoredFile file = archive().load("310");
 
@@ -389,14 +380,14 @@ class FileInvoiceArchiveTest {
         @Test
         void areFoundOnceIfBothTemplatesAreTheSame() throws IOException {
             FileInvoiceArchive same = new FileInvoiceArchive(invoicesDir, "{number}", "{number}");
-            String stored = same.store(TestData.cancellation(), CONTENT);
+            String stored = same.store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(same.load("310").location()).isEqualTo(stored);
         }
 
         @Test
         void areFoundWithTheInvoicesOfTheSamePeriod() throws IOException {
-            String cancellation = archive().store(TestData.cancellation(), CONTENT);
+            String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(archive().find(TestData.customer(), TestData.invoice().period())).containsExactly(cancellation);
             assertThat(archive().find(TestData.invoice().period())).containsExactly(cancellation);
@@ -405,7 +396,7 @@ class FileInvoiceArchiveTest {
         @Test
         void areFoundOnceIfBothTemplatesMatchTheSameFile() throws IOException {
             FileInvoiceArchive same = new FileInvoiceArchive(invoicesDir, "{number} {period}", "{number} {period}");
-            String stored = same.store(TestData.cancellation(), CONTENT);
+            String stored = same.store(TestData.preparedCancellation(), CONTENT);
 
             assertThat(same.find(TestData.customer(), TestData.invoice().period())).containsExactly(stored);
         }

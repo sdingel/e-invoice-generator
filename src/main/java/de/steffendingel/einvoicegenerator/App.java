@@ -9,17 +9,11 @@ import de.steffendingel.einvoicegenerator.config.ConfigException;
 import de.steffendingel.einvoicegenerator.config.ConfigLoader;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
 import de.steffendingel.einvoicegenerator.config.Settings;
-import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
-import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
 import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.numbering.FileInvoiceNumberSource;
-import de.steffendingel.einvoicegenerator.pdf.OpenHtmlToPdfConverter;
-import de.steffendingel.einvoicegenerator.pdf.PdfBoxPageAppender;
-import de.steffendingel.einvoicegenerator.pdf.PdfBoxTextVerifier;
-import de.steffendingel.einvoicegenerator.pdf.VeraPdfValidator;
+import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
 import com.openhtmltopdf.util.XRLog;
 
@@ -33,7 +27,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Entry point: reads the configuration, creates the implementations of the steps and starts the dialog.
+ * Entry point: reads the configuration, wires the layers and starts the dialog.
  *
  * <p>Usage: {@code e-invoice-generator [cancel [<number>]] [--config <directory>] [--dry-run] [--help]
  * [--version]}; without {@code cancel} the invoice dialog starts, with it the cancellation dialog. The default
@@ -158,7 +152,7 @@ public final class App {
                     options.invoiceNumber(), options.dryRun()).run());
         }
         return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
-                settings.displayFormat(), settings.timesheetLabel(), options.dryRun()).run());
+                settings.displayFormat(), options.dryRun()).run());
     }
 
     /** The exit code for how the dialog ended. */
@@ -170,27 +164,24 @@ public final class App {
         };
     }
 
-    /** Creates the implementations of all steps; fails early, e.g. on a missing font or counter file. */
+    /**
+     * Wires the layers: the business flow, the ZUGFeRD layer and the XML layer as its delegate. Fails early, e.g. on
+     * a missing template, logo, font or counter file.
+     */
     static InvoiceService createService(Settings settings) throws IOException {
         FileInvoiceNumberSource numbers = new FileInvoiceNumberSource(settings.counterFile());
         numbers.peekNext(); // missing or invalid counter file: report now, not after all the questions
-        Path templateDirectory = settings.templateFile().map(Path::getParent).orElse(null);
+        ZugferdConfiguration zugferd = new ZugferdConfiguration(settings.template(), settings.logo(),
+                settings.displayFormat(), AppInfo.nameAndVersion(),
+                AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
         return new InvoiceService(
                 numbers,
                 new InvoiceCalculator(settings.seller(), settings.displayFormat(), settings.paymentNote(),
-                        settings.cancellationNote(), settings.vatRate(), settings.currency()),
-                new FreemarkerHtmlRenderer(settings.template(), settings.logo(), settings.displayFormat()),
-                new OpenHtmlToPdfConverter(templateDirectory),
-                new PdfBoxTextVerifier(),
-                settings.displayFormat(),
-                new PdfBoxPageAppender(),
-                new VeraPdfValidator(),
-                new ZugferdXmlGenerator(),
-                new ZugferdXmlEmbedder(),
-                new MustangValidator(),
+                        settings.cancellationNote(), settings.timesheetLabel(), settings.vatRate(),
+                        settings.currency()),
+                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), zugferd),
                 new FileInvoiceArchive(settings.outputDir(), settings.fileNameTemplate(),
-                        settings.cancellationFileNameTemplate()),
-                new ZugferdInvoiceReader());
+                        settings.cancellationFileNameTemplate()));
     }
 
     /**

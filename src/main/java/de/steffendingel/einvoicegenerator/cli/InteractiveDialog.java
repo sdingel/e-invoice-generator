@@ -1,21 +1,20 @@
 package de.steffendingel.einvoicegenerator.cli;
 
-import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
-import de.steffendingel.einvoicegenerator.Step;
+import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.config.HomePaths;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
-import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.Timesheet;
-import de.steffendingel.einvoicegenerator.model.ValidationResult;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -75,7 +74,6 @@ public final class InteractiveDialog {
     private final Path workingDirectory;
     private final Path homeDirectory;
     private final DisplayFormat format;
-    private final TimesheetLabel timesheetLabel;
     /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
     private final Pattern hoursInput;
     private final int hoursDecimals;
@@ -86,12 +84,10 @@ public final class InteractiveDialog {
      * @param workingDirectory relative paths of the timesheet refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory
      * @param format           formats of the invoice, also for the input and the summary
-     * @param timesheetLabel   label of the timesheet on the invoice and in the XML
      * @param dryRun           whether to create the invoice as a dry run (see {@link InvoiceService#generateDryRun})
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                             Path workingDirectory, Path homeDirectory, DisplayFormat format,
-                             TimesheetLabel timesheetLabel, boolean dryRun) {
+                             Path workingDirectory, Path homeDirectory, DisplayFormat format, boolean dryRun) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
@@ -99,7 +95,6 @@ public final class InteractiveDialog {
         this.workingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory must not be null");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
-        this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         this.dryRun = dryRun;
         this.support = new DialogSupport(console, format);
         this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
@@ -139,15 +134,16 @@ public final class InteractiveDialog {
         }
 
         BigDecimal hours = askHours();
-        Timesheet timesheet = askTimesheet(period);
-        References references = askReferences(customer.references());
-        Invoice invoice = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate, references));
+        TimesheetFile timesheet = askTimesheet();
+        de.steffendingel.einvoicegenerator.api.References references = askReferences(customer.references());
+        PreparedInvoice prepared = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate,
+                references, timesheet.fileName(), timesheet.content()));
 
-        printSummary(invoice, timesheet);
+        printSummary(prepared.invoice());
         if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
             return abort();
         }
-        return generate(invoice, timesheet);
+        return generate(prepared);
     }
 
     private Customer askCustomer() {
@@ -249,8 +245,11 @@ public final class InteractiveDialog {
         }
     }
 
-    private Timesheet askTimesheet(BillingPeriod period) throws IOException {
-        String label = timesheetLabel.format(period.from(), format);
+    /**
+     * Asks for the timesheet until a readable PDF file is given. Whether its pages can be appended (e.g. not
+     * password-protected, PDF/A-compatible) is checked when the invoice is created.
+     */
+    private TimesheetFile askTimesheet() {
         while (true) {
             String answer = console.readPath("Timesheet (PDF): ").trim();
             Optional<Path> file = resolve(answer);
@@ -258,28 +257,31 @@ public final class InteractiveDialog {
             if (content.isEmpty()) {
                 continue;
             }
-            Timesheet timesheet = new Timesheet(file.get().getFileName().toString(), label, content.get());
-            ValidationResult check = service.checkTimesheet(timesheet);
-            if (check.valid()) {
-                console.println("✔ Timesheet is suitable");
-                return timesheet;
+            if (!isPdf(content.get())) {
+                console.println("  Not a PDF file: " + file.get());
+                continue;
             }
-            console.println("✘ The timesheet cannot be used: " + check.summary());
-            check.problems().forEach(problem -> console.println("  - " + problem));
-            console.println("  Please choose another file (e.g. exported as PDF/A).");
+            return new TimesheetFile(file.get().getFileName().toString(), content.get());
         }
+    }
+
+    /** The timesheet as read in the dialog. */
+    private record TimesheetFile(String fileName, byte[] content) {}
+
+    private static boolean isPdf(byte[] content) {
+        return content.length >= 5 && new String(content, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-");
     }
 
     /**
      * Asks every configured reference: a configured value is the default ("-" leaves it out),
      * {@link References#ASK} is asked without a default. References that are not configured are not asked.
      */
-    private References askReferences(References configured) {
+    private de.steffendingel.einvoicegenerator.api.References askReferences(References configured) {
         if (configured.equals(References.NONE)) {
-            return References.NONE;
+            return de.steffendingel.einvoicegenerator.api.References.NONE;
         }
         console.println("References (Enter keeps the value in brackets, " + NO_REFERENCE + " leaves the reference out):");
-        return new References(
+        return new de.steffendingel.einvoicegenerator.api.References(
                 askReference("Contract", configured.contract()),
                 askReference("Order number", configured.orderNumber()),
                 askReference("Buyer reference", configured.buyerReference()),
@@ -356,20 +358,17 @@ public final class InteractiveDialog {
         return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    private void printSummary(Invoice invoice, Timesheet timesheet) {
+    private void printSummary(Invoice invoice) {
         console.println(DialogSupport.LINE);
-        console.println("Invoice no. " + invoice.number() + " to " + invoice.customer().name());
+        console.println("Invoice no. " + invoice.invoiceNumber() + " to " + invoice.buyer().name());
         console.println(row("Invoice date", format.date(invoice.invoiceDate())));
-        console.println(row("Billing period", format.date(invoice.period().from()) + " – "
-                + format.date(invoice.period().to())));
-        console.println(row(format.hours(invoice.hours()) + " h × " + format.money(invoice.hourlyRate()),
-                support.amount(invoice.netAmount())));
-        console.println(row("plus " + format.vatRate(invoice.vatRate()) + " VAT", support.amount(invoice.vatAmount())));
-        console.println(row("Total", support.amount(invoice.grossAmount())));
+        support.printAmounts(invoice);
         console.println(row("Due date", format.date(invoice.dueDate())));
-        console.println(row("Payment note", invoice.paymentNote()));
+        console.println(row("Payment note", invoice.paymentTerms()));
         support.printReferences(invoice.references());
-        console.println(row("Attachment", timesheet.label() + " (" + timesheet.fileName() + ")"));
+        for (Attachment attachment : invoice.attachments()) {
+            console.println(row("Attachment", attachment.description() + " (" + attachment.fileName() + ")"));
+        }
         console.println(DialogSupport.LINE);
     }
 
@@ -377,24 +376,26 @@ public final class InteractiveDialog {
         return DialogSupport.row(label, value);
     }
 
-    private Outcome generate(Invoice invoice, Timesheet timesheet) {
-        InvoiceService.ProgressListener progress = support.progress("Invoice");
+    private Outcome generate(PreparedInvoice prepared) {
+        console.println("Creating the invoice …");
         try {
             if (dryRun) {
-                String stored = service.generateDryRun(invoice, List.of(timesheet), progress);
-                console.println("– " + Step.INCREMENT_NUMBER.number() + " Invoice number not incremented (dry run)");
+                String stored = service.generateDryRun(prepared);
                 console.println();
                 console.println("Dry run created: " + stored);
-                console.println("The invoice counter was not changed; the next invoice gets number " + invoice.number()
-                        + " again.");
+                console.println("The invoice counter was not changed; the next invoice gets number "
+                        + prepared.invoice().invoiceNumber() + " again.");
                 return Outcome.CREATED;
             }
-            String stored = service.generate(invoice, List.of(timesheet), progress);
+            String stored = service.generate(prepared);
             console.println();
             console.println("Invoice created: " + stored);
             return Outcome.CREATED;
-        } catch (InvoiceGenerationException e) {
-            support.printFailure(e, "invoice");
+        } catch (InvoiceValidationException e) {
+            support.printFindings(e, "invoice");
+            return Outcome.FAILED;
+        } catch (IOException e) {
+            support.printError(e);
             return Outcome.FAILED;
         }
     }

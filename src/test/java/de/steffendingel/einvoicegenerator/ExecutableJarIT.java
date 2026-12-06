@@ -2,8 +2,7 @@ package de.steffendingel.einvoicegenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
-import de.steffendingel.einvoicegenerator.pdf.OpenHtmlToPdfConverter;
+import de.steffendingel.einvoicegenerator.model.TestData;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -129,9 +128,7 @@ class ExecutableJarIT {
         Files.copy(Path.of("examples/config/settings.yaml"), configDir.resolve("settings.yaml"));
         Files.copy(Path.of("examples/config/customers.yaml"), configDir.resolve("customers.yaml"));
         Files.writeString(configDir.resolve("invoice-counter"), "302\n");
-        Files.write(workDir.resolve("nachweis.pdf"), new OpenHtmlToPdfConverter(null).convert(
-                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
-                        + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
+        Files.write(workDir.resolve("nachweis.pdf"), TestData.timesheet());
         return configDir;
     }
 
@@ -153,11 +150,11 @@ class ExecutableJarIT {
         assertThat(result.output())
                 .contains("Contract [Vertrag vom 15.01.2026]: ")
                 .contains("Order number             4500012345")
-                .contains("✔ ⑨ E-invoice validated")
+                .contains("Creating the invoice …")
                 .contains("Invoice created:");
         Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
-        assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(invoice), "invoice.pdf")).isEmpty();
         assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("303");
     }
 
@@ -175,14 +172,14 @@ class ExecutableJarIT {
                 .contains("Invoice no. 302 of 02.11.2026 to Beispiel GmbH")
                 .contains("Cancels invoice          302 of 02.11.2026")
                 .contains("Reason                   Falscher Stundensatz")
-                .contains("✔ ⑩ Cancellation stored")
+                .contains("Creating the cancellation …")
                 .contains("Cancellation created:");
         Path cancellation;
         try (var files = Files.list(home.resolve("rechnungen"))) {
             cancellation = files.filter(file -> file.getFileName().toString()
                     .endsWith(" Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf")).findFirst().orElseThrow();
         }
-        assertThat(new MustangValidator().validate(Files.readAllBytes(cancellation)).valid()).isTrue();
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(cancellation), "cancellation.pdf")).isEmpty();
         assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("304");
 
         // A second cancellation of the same invoice is refused

@@ -1,12 +1,15 @@
 package de.steffendingel.einvoicegenerator.cli;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
 import de.steffendingel.einvoicegenerator.archive.NoSuchInvoiceException;
-import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,17 +20,21 @@ import java.util.Map;
 
 /**
  * Archive in memory for the dialog tests: stored files are given as location → invoice; the content of a file is
- * its location, which {@link #reader()} turns back into the invoice. Finding by customer or period returns all
+ * its location, which {@link #codec()} turns back into the invoice. Finding by customer or period returns all
  * stored files.
  */
 final class StubArchive implements InvoiceArchive {
 
     /** Stored files: location → invoice, {@code null} for a file that cannot be read. */
-    final Map<String, StoredInvoice> files = new LinkedHashMap<>();
-    final List<Invoice> stored = new ArrayList<>();
-    final List<Invoice> dryRuns = new ArrayList<>();
+    final Map<String, Invoice> files = new LinkedHashMap<>();
+    final List<PreparedInvoice> stored = new ArrayList<>();
+    final List<PreparedInvoice> dryRuns = new ArrayList<>();
+    /** The invoices the codec has written. */
+    final List<Invoice> written = new ArrayList<>();
+    /** The findings the codec reports when writing (one per line), or {@code null} for none. */
+    String findings;
 
-    void put(String location, StoredInvoice invoice) {
+    void put(String location, Invoice invoice) {
         files.put(location, invoice);
     }
 
@@ -53,8 +60,8 @@ final class StubArchive implements InvoiceArchive {
 
     @Override
     public StoredFile load(String number) throws IOException {
-        for (Map.Entry<String, StoredInvoice> file : files.entrySet()) {
-            if (file.getValue() != null && file.getValue().number().equals(number)) {
+        for (Map.Entry<String, Invoice> file : files.entrySet()) {
+            if (file.getValue() != null && file.getValue().invoiceNumber().equals(number)) {
                 return read(file.getKey());
             }
         }
@@ -62,26 +69,42 @@ final class StubArchive implements InvoiceArchive {
     }
 
     @Override
-    public String store(Invoice invoice, byte[] eInvoice) {
+    public String store(PreparedInvoice invoice, byte[] eInvoice) {
         stored.add(invoice);
-        return "/invoices/" + (invoice.isCancellation() ? "Stornorechnung " : "Rechnung ") + invoice.number() + ".pdf";
+        return location(invoice.invoice(), "");
     }
 
     @Override
-    public String storeDryRun(Invoice invoice, byte[] eInvoice) {
+    public String storeDryRun(PreparedInvoice invoice, byte[] eInvoice) {
         dryRuns.add(invoice);
-        return "/invoices/" + (invoice.isCancellation() ? "Stornorechnung " : "Rechnung ") + invoice.number()
-                + "-dry-run.pdf";
+        return location(invoice.invoice(), "-dry-run");
     }
 
-    /** Reads the invoices back from the files of this archive. */
-    EInvoiceReader reader() {
-        return eInvoice -> {
-            StoredInvoice invoice = files.get(new String(eInvoice, StandardCharsets.UTF_8));
-            if (invoice == null) {
-                throw new IOException("the PDF contains no e-invoice XML");
+    private static String location(Invoice invoice, String suffix) {
+        return "/invoices/" + (invoice.isCancellation() ? "Stornorechnung " : "Rechnung ") + invoice.invoiceNumber()
+                + suffix + ".pdf";
+    }
+
+    /** Writes the invoices (or reports {@link #findings}) and reads them back from the files of this archive. */
+    InvoiceCodec codec() {
+        return new InvoiceCodec() {
+            @Override
+            public byte[] writeInvoice(InvoiceWithFormat invoiceWithFormat) throws InvoiceValidationException {
+                written.add(invoiceWithFormat.invoice());
+                if (findings != null) {
+                    throw new InvoiceValidationException(findings);
+                }
+                return "ZUGFeRD".getBytes(StandardCharsets.UTF_8);
             }
-            return invoice;
+
+            @Override
+            public InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException {
+                Invoice invoice = files.get(new String(input, StandardCharsets.UTF_8));
+                if (invoice == null) {
+                    throw new InvoiceValidationException("the PDF contains no embedded factur-x.xml");
+                }
+                return new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD);
+            }
         };
     }
 }

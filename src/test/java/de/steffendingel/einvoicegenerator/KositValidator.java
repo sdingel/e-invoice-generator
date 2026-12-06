@@ -68,7 +68,7 @@ public final class KositValidator {
         }
         return new Report(result.getProcessingErrors(),
                 evaluate(result, "/rep:report/rep:scenarioMatched/s:scenario/s:name/normalize-space()"),
-                // as in step ⑨: errors and warnings count, notices are ignored
+                // as with Mustang when an invoice is written: errors and warnings count, notices are ignored
                 evaluate(result, "/rep:report//rep:message[@level = ('error', 'warning')]"
                         + "/concat(@level, ': ', @code, ' ', normalize-space())"),
                 result.getAcceptRecommendation());

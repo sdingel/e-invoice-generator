@@ -23,7 +23,7 @@ import java.util.Set;
  * The number and date formats of the invoice, from {@code displayFormat} in {@code settings.yaml}; the
  * defaults give German formats, e.g. "3.562,50 €" and "02.11.2026".
  *
- * <p>Used by the template (step ②, as {@code format}), for the expected texts of the text check (step ④),
+ * <p>Used by the template (as {@code format}), for the expected texts of the text check of the ZUGFeRD layer,
  * for the payment note and the timesheet label, and by the dialog, so that all of them use exactly the same
  * formats. The locale plays no role: the separators come from the configuration, date patterns contain
  * only numeric fields and the number patterns may not contain the locale's currency sign {@code ¤}.

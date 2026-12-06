@@ -3,32 +3,28 @@ package de.steffendingel.einvoicegenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.kosit.validationtool.api.AcceptRecommendation;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.archive.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.config.Settings;
-import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdInvoiceReader;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlEmbedder;
-import de.steffendingel.einvoicegenerator.einvoice.ZugferdXmlGenerator;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
-import de.steffendingel.einvoicegenerator.html.FreemarkerHtmlRenderer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.References;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
-import de.steffendingel.einvoicegenerator.model.Timesheet;
 import de.steffendingel.einvoicegenerator.numbering.FileInvoiceNumberSource;
-import de.steffendingel.einvoicegenerator.pdf.OpenHtmlToPdfConverter;
-import de.steffendingel.einvoicegenerator.pdf.PdfBoxPageAppender;
-import de.steffendingel.einvoicegenerator.pdf.PdfBoxTextVerifier;
-import de.steffendingel.einvoicegenerator.pdf.VeraPdfValidator;
+import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
+import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,9 +33,9 @@ import org.mustangproject.ZUGFeRD.ZUGFeRDImporter;
 
 /**
  * Validates a generated e-invoice with the KoSIT validator ({@link KositValidator}), the reference validator in
- * Germany, in addition to Mustang in step ⑨.
+ * Germany, in addition to Mustang, which validates every invoice when it is written.
  *
- * <p>As in step ⑨, errors and warnings fail the test, notices are ignored.
+ * <p>As there, errors and warnings fail the test, notices are ignored.
  */
 class KositValidationTest {
 
@@ -52,17 +48,13 @@ class KositValidationTest {
         kosit = KositValidator.instance();
 
         Path counter = Files.writeString(tempDir.resolve("invoice-counter"), "302\n");
-        OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
         InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
-                new InvoiceCalculator(TestData.seller()), new FreemarkerHtmlRenderer(), converter,
-                new PdfBoxTextVerifier(), DisplayFormat.defaults(), new PdfBoxPageAppender(), new VeraPdfValidator(),
-                new ZugferdXmlGenerator(), new ZugferdXmlEmbedder(), new MustangValidator(),
-                new FileInvoiceArchive(tempDir.resolve("invoices"), null), new ZugferdInvoiceReader());
-        Timesheet timesheet = new Timesheet("stundennachweis-2026-10.pdf", "Stundennachweis 10/2026", converter.convert(
-                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
-                        + "<body style=\"font-family: Carlito\"><p>Stundennachweis 10/2026</p></body></html>"));
-        invoice = service.prepare(TestData.request("37.5"));
-        String stored = service.generate(invoice, List.of(timesheet), step -> { });
+                new InvoiceCalculator(TestData.seller()),
+                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults("KoSIT test")),
+                new FileInvoiceArchive(tempDir.resolve("invoices"), null));
+        PreparedInvoice prepared = service.prepare(TestData.request("37.5"));
+        invoice = prepared.invoice();
+        String stored = service.generate(prepared);
 
         // The XML as a receiving system gets it: extracted from the finished PDF
         xml = new ZUGFeRDImporter(new ByteArrayInputStream(Files.readAllBytes(Path.of(stored)))).getRawXML();
@@ -95,8 +87,8 @@ class KositValidationTest {
     @Test
     void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
         Invoice inDkk = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
-                Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
-        byte[] dkkXml = new ZugferdXmlGenerator().generateXml(inDkk, List.of());
+                new TimesheetLabel(null), Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
+        byte[] dkkXml = cii(inDkk);
         assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");
 
         KositValidator.Report report = kosit.validate(dkkXml, "invoice.xml");
@@ -107,12 +99,11 @@ class KositValidationTest {
 
     @Test
     void kositAcceptsACancellationWithNegativeAmounts() throws Exception {
-        byte[] cancellationXml = new ZugferdXmlGenerator().generateXml(TestData.cancellation("Falscher Stundensatz"),
-                List.of());
+        byte[] cancellationXml = cii(TestData.cancellation("Falscher Stundensatz"));
         // KoSIT would also accept the wrong sign (even type code 381 with negative amounts), so it is checked here
         assertThat(new String(cancellationXml, StandardCharsets.UTF_8))
                 .contains("<ram:TypeCode>384</ram:TypeCode>")
-                .contains("<ram:BilledQuantity unitCode=\"HUR\">-37.5000</ram:BilledQuantity>")
+                .contains("<ram:BilledQuantity unitCode=\"HUR\">-37.50</ram:BilledQuantity>")
                 .contains("<ram:TaxBasisTotalAmount>-3562.50</ram:TaxBasisTotalAmount>")
                 .contains("<ram:GrandTotalAmount>-4239.38</ram:GrandTotalAmount>")
                 .contains("<ram:DuePayableAmount>-4239.38</ram:DuePayableAmount>");
@@ -122,6 +113,10 @@ class KositValidationTest {
         assertThat(report.scenarios()).containsExactly("EN16931 (CII)");
         assertThat(report.problems()).isEmpty();
         assertThat(report.recommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
+    }
+
+    private static byte[] cii(Invoice invoice) throws Exception {
+        return new XmlInvoiceCodec().writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.CII));
     }
 
     @Test

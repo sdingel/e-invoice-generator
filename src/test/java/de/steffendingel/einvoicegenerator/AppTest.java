@@ -6,8 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import de.steffendingel.einvoicegenerator.cli.Console;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog;
 import de.steffendingel.einvoicegenerator.cli.ScriptedConsole;
-import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
-import de.steffendingel.einvoicegenerator.pdf.OpenHtmlToPdfConverter;
+import de.steffendingel.einvoicegenerator.model.TestData;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -54,10 +53,7 @@ class AppTest {
     }
 
     private void createTimesheet() throws IOException {
-        OpenHtmlToPdfConverter converter = new OpenHtmlToPdfConverter(null);
-        Files.write(workDir.resolve("nachweis.pdf"), converter.convert(
-                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>Nachweis</title></head>"
-                        + "<body style=\"font-family: Carlito\"><p>Tätigkeitsnachweis 10/2026</p></body></html>"));
+        Files.write(workDir.resolve("nachweis.pdf"), TestData.timesheet());
     }
 
     /**
@@ -82,7 +78,7 @@ class AppTest {
         assertThat(exitCode).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
-        assertThat(new MustangValidator().validate(Files.readAllBytes(invoice)).valid()).isTrue();
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(invoice), "invoice.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("303");
         assertThat(console.transcript())
                 .contains("Order number: 4500012345")
@@ -100,7 +96,7 @@ class AppTest {
         assertThat(exitCode).as(dryRunConsole.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path dryRun = home.resolve(
                 "rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf");
-        assertThat(new MustangValidator().validate(Files.readAllBytes(dryRun)).valid()).isTrue();
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(dryRun), "dry-run.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("302");
         assertThat(dryRunConsole.transcript()).contains("Dry run created: " + dryRun);
 
@@ -127,7 +123,7 @@ class AppTest {
         assertThat(exitCode).as(cancel.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path cancellation = home.resolve(
                 "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf");
-        assertThat(new MustangValidator().validate(Files.readAllBytes(cancellation)).valid()).isTrue();
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(cancellation), "cancellation.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("304");
         assertThat(cancel.transcript())
                 .contains("Invoice no. 302 of 02.11.2026 to Beispiel GmbH")

@@ -20,9 +20,6 @@ public final class AppInfo {
     /** Project page, for example "https://github.com/sdingel/e-invoice-generator". */
     public static final String URL;
 
-    /** Version of the Mustang library, for example "2.26.0"; written by Mustang into the PDF producer. */
-    public static final String MUSTANG_VERSION;
-
     static {
         Properties properties = new Properties();
         try (InputStream in = AppInfo.class.getResourceAsStream("app.properties")) {
@@ -36,7 +33,6 @@ public final class AppInfo {
         NAME = properties.getProperty("name");
         VERSION = properties.getProperty("version");
         URL = properties.getProperty("url");
-        MUSTANG_VERSION = properties.getProperty("mustangVersion");
     }
 
     private AppInfo() {

@@ -2,7 +2,7 @@ package de.steffendingel.einvoicegenerator.archive;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 
 import java.io.IOException;
 import java.nio.file.CopyOption;
@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Step ⑩ in a directory: one file per invoice, no subdirectories. The file name comes from a
+ * Stores the invoices in a directory: one file per invoice, no subdirectories. The file name comes from a
  * {@link FileNameTemplate}, one for invoices and one for cancellations.
  *
  * <p>Files are written to a temporary file first and then renamed, so a crash never leaves a half-written
@@ -54,8 +54,8 @@ public final class FileInvoiceArchive implements InvoiceArchive {
                 FileNameTemplate.CANCELLATION_DEFAULT, "cancellation file name template");
     }
 
-    private FileNameTemplate templateFor(Invoice invoice) {
-        return invoice.isCancellation() ? cancellationFileNameTemplate : fileNameTemplate;
+    private FileNameTemplate templateFor(PreparedInvoice invoice) {
+        return invoice.invoice().isCancellation() ? cancellationFileNameTemplate : fileNameTemplate;
     }
 
     /** The files of invoices and cancellations with this number (no dry runs), sorted by name. */
@@ -142,7 +142,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     @Override
-    public String store(Invoice invoice, byte[] eInvoice) throws IOException {
+    public String store(PreparedInvoice invoice, byte[] eInvoice) throws IOException {
         Objects.requireNonNull(invoice, "invoice must not be null");
         Objects.requireNonNull(eInvoice, "eInvoice must not be null");
         Files.createDirectories(directory);
@@ -152,9 +152,9 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         }
         // Invoice numbers must be unique; a reset counter file would otherwise create a second invoice
         // with the same number under another file name (other date)
-        Optional<String> sameNumber = findNumber(invoice.number()).stream().findFirst().map(Path::toString);
+        Optional<String> sameNumber = findNumber(invoice.invoice().invoiceNumber()).stream().findFirst().map(Path::toString);
         if (sameNumber.isPresent()) {
-            throw new IOException("invoice number " + invoice.number() + " is already used: " + sameNumber.get()
+            throw new IOException("invoice number " + invoice.invoice().invoiceNumber() + " is already used: " + sameNumber.get()
                     + ". Is the invoice counter file correct?");
         }
         // Without options, move refuses to replace an existing file (ATOMIC_MOVE would silently replace it on
@@ -163,7 +163,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     @Override
-    public String storeDryRun(Invoice invoice, byte[] eInvoice) throws IOException {
+    public String storeDryRun(PreparedInvoice invoice, byte[] eInvoice) throws IOException {
         Objects.requireNonNull(invoice, "invoice must not be null");
         Objects.requireNonNull(eInvoice, "eInvoice must not be null");
         Files.createDirectories(directory);

@@ -7,7 +7,6 @@ import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 import de.steffendingel.einvoicegenerator.api.Address;
 
 import java.math.BigDecimal;
-import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -17,19 +16,22 @@ import java.util.regex.Pattern;
  * @param id              short identifier, e.g. for selecting the customer in the dialog: lowercase letters,
  *                        digits and hyphens with at least one letter (e.g. "muster-ag"), so that it is
  *                        unique regardless of case and cannot be confused with a number in the dialog
+ * @param name            name of the customer, the buyer on the invoice (BT-44)
  * @param shortName       short name, e.g. for file names; optional, defaults to {@code name}
- * @param vatId           VAT identification number of the customer, optional
- * @param email           invoice e-mail address, optional
+ * @param address         postal address of the buyer (BG-8)
+ * @param customerNumber  the customer number on the invoice (buyer identifier, BT-46): free text, unique among
+ *                        the customers and never changed once it was used on an invoice
+ * @param contact         contact person at the customer (BT-56), e.g. "Erika Musterfrau", optional
+ * @param email           invoice e-mail address (BT-58), optional
  * @param hourlyRate      net price per hour, at most two decimals (whole cents)
  * @param paymentTermDays days between invoice date and due date, at least 1
- * @param itemText        text of the single invoice line
+ * @param itemName        name of the single invoice line (BT-153)
  * @param references      configured references (defaults for the dialog, may be {@link References#ASK}),
  *                        never {@code null}
- * @param fields          free placeholders for the template (e.g. a contact person), never {@code null}
  */
-public record Customer(String id, String name, String shortName, Address address, String vatId, String email,
-                       BigDecimal hourlyRate, int paymentTermDays, String itemText,
-                       References references, Map<String, String> fields) {
+public record Customer(String id, String name, String shortName, Address address, String customerNumber,
+                       String contact, String email, BigDecimal hourlyRate, int paymentTermDays, String itemName,
+                       References references) {
 
     private static final Pattern ID = Pattern.compile("[\\p{Ll}0-9-]*\\p{Ll}[\\p{Ll}0-9-]*");
 
@@ -42,14 +44,15 @@ public record Customer(String id, String name, String shortName, Address address
         requireText(name, "name");
         shortName = optionalText(shortName) == null ? name : shortName;
         Objects.requireNonNull(address, "address must not be null");
-        vatId = optionalText(vatId);
+        requireText(customerNumber, "customerNumber");
+        customerNumber = customerNumber.trim();
+        contact = optionalText(contact);
         email = optionalText(email);
         requirePositiveWithTwoDecimals(hourlyRate, "hourlyRate");
         if (paymentTermDays < 1) {
             throw new IllegalArgumentException("paymentTermDays must be at least 1: " + paymentTermDays);
         }
-        requireText(itemText, "itemText");
+        requireText(itemName, "itemName");
         references = references == null ? References.NONE : references;
-        fields = fields == null ? Map.of() : Map.copyOf(fields);
     }
 }

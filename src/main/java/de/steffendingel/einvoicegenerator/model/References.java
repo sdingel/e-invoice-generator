@@ -3,12 +3,12 @@ package de.steffendingel.einvoicegenerator.model;
 import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
 
 /**
- * References that some receiving systems need to assign an invoice, e.g. to an order. None of them is
- * mandatory in EN 16931. Free text without format checks; values are trimmed, a missing or blank value is
- * {@code null}.
+ * The references configured for a customer, as defaults for the dialog: some receiving systems need them to
+ * assign an invoice, e.g. to an order. None of them is mandatory in EN 16931. Free text without format checks;
+ * values are trimmed, a missing or blank value is {@code null}. A value may be {@link #ASK}.
  *
- * <p>In {@link Customer} these are the configured values, which may be {@link #ASK}; in
- * {@link InvoiceRequest} and {@link Invoice} they are the values actually used on the invoice.
+ * <p>The dialog asks every configured reference; the answers are the
+ * {@link de.steffendingel.einvoicegenerator.api.References} of the invoice.
  *
  * @param contract       contract reference (BT-12), e.g. "Vertrag vom 15.01.2026"
  * @param orderNumber    the buyer's order number (BT-13)
@@ -34,17 +34,6 @@ public record References(String contract, String orderNumber, String buyerRefere
     public boolean containsAsk() {
         return ASK.equals(contract) || ASK.equals(orderNumber) || ASK.equals(buyerReference)
                 || ASK.equals(supplierNumber);
-    }
-
-    /** The references used on an invoice: {@link #NONE} for {@code null}, never {@link #ASK}. */
-    static References requireAnswered(References references) {
-        if (references == null) {
-            return NONE;
-        }
-        if (references.containsAsk()) {
-            throw new IllegalArgumentException("references must not contain " + ASK + ": " + references);
-        }
-        return references;
     }
 
     private static String trimmed(String value) {

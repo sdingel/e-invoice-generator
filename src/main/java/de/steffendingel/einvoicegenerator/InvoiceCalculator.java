@@ -1,35 +1,40 @@
 package de.steffendingel.einvoicegenerator;
 
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceType;
+import de.steffendingel.einvoicegenerator.api.LineItem;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.api.Totals;
+import de.steffendingel.einvoicegenerator.api.Unit;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
-import de.steffendingel.einvoicegenerator.model.InvoiceType;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Step ①: calculates an invoice from the request and the invoice number.
+ * Builds the invoice model from the request, the configuration and the invoice number, with all its texts.
  *
  * <p>There is exactly one line item (hours × hourly rate) and one VAT rate for all invoices (standard rate,
  * category S), configured as {@code vatRate} in {@code settings.yaml} (default 19 %, see
  * {@link Settings#vatRate()}). The amounts follow the calculation rule of {@link Totals#calculate}: rounded
- * commercially (half up) to two decimal places,
- * in the currency configured as {@code currency} (default EUR, see {@link Settings#currency()}). The payment
- * note is formatted here, so that the template and the XML use the same text.
+ * commercially (half up) to two decimal places, in the currency configured as {@code currency} (default EUR, see
+ * {@link Settings#currency()}). The texts are formatted here, so that PDF and XML show the same: the payment note
+ * becomes the payment terms, the timesheet label the description of the attachment.
  *
- * <p>A cancellation ({@link #calculateCancellation}) repeats a stored invoice with the negated hours and is
+ * <p>A cancellation ({@link #calculateCancellation}) repeats a stored invoice with the negated quantity and is
  * calculated with the same rules; as rounding half up is symmetric, its amounts are exactly the negated amounts
- * of the original. VAT rate and currency come from the original, not from the configuration.
+ * of the original.
  */
 public final class InvoiceCalculator {
 
@@ -37,48 +42,56 @@ public final class InvoiceCalculator {
     private final DisplayFormat format;
     private final PaymentNote paymentNote;
     private final CancellationNote cancellationNote;
+    private final TimesheetLabel timesheetLabel;
     private final BigDecimal vatRate;
     private final String currency;
 
-    /** With the default formats, notes, VAT rate and currency. */
+    /** With the default formats, texts, VAT rate and currency. */
     public InvoiceCalculator(Seller seller) {
         this(seller, DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
-                Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
+                new TimesheetLabel(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
     }
 
     /**
+     * @param seller   the seller with bank details
      * @param vatRate  VAT rate in percent, e.g. 19 (validated by {@link Settings})
      * @param currency ISO 4217 code, e.g. "EUR" (validated by {@link Settings})
      */
     public InvoiceCalculator(Seller seller, DisplayFormat format, PaymentNote paymentNote,
-                             CancellationNote cancellationNote, BigDecimal vatRate, String currency) {
+                             CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
+                             String currency) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
         this.cancellationNote = Objects.requireNonNull(cancellationNote, "cancellationNote must not be null");
+        this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         this.vatRate = Objects.requireNonNull(vatRate, "vatRate must not be null");
         this.currency = Objects.requireNonNull(currency, "currency must not be null");
     }
 
+    /**
+     * Calculates an invoice: the buyer and the line item come from the customer, the timesheet is the only
+     * attachment.
+     */
     public Invoice calculate(InvoiceRequest request, String number) {
         Objects.requireNonNull(request, "request must not be null");
-        BigDecimal hourlyRate = request.customer().hourlyRate();
-
-        Totals totals = Totals.calculate(request.hours(), hourlyRate, vatRate);
-        int paymentTermDays = request.customer().paymentTermDays();
+        Customer customer = request.customer();
+        LineItem item = new LineItem(customer.itemName(), request.hours(), Unit.HOUR, customer.hourlyRate(), vatRate);
+        int paymentTermDays = customer.paymentTermDays();
         LocalDate dueDate = request.invoiceDate().plusDays(paymentTermDays);
+        Attachment timesheet = new Attachment(request.timesheetFileName(),
+                timesheetLabel.format(request.period().from(), format), request.timesheet());
 
         return new Invoice(InvoiceType.INVOICE, number, request.invoiceDate(), dueDate, request.period(), seller,
-                request.customer(), request.references(),
-                paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format),
-                request.hours(), hourlyRate, totals.netAmount(), vatRate, totals.vatAmount(), totals.grossAmount(), currency,
-                null, null);
+                buyer(customer), request.references(), item, currency, Totals.calculate(item),
+                paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format), null, null,
+                List.of(timesheet));
     }
 
     /**
-     * Calculates the full cancellation of a stored invoice: billing period, hours (negated), hourly rate, VAT
-     * rate, currency and references come from the original, the customer (address, item text) and the seller
-     * from the current configuration.
+     * Calculates the full cancellation of a stored invoice: billing period, line item (with the negated quantity),
+     * currency and references come from the original, the buyer and the seller (without bank details) from the
+     * current configuration. A cancellation has no attachments.
      *
      * @param original         the invoice to cancel, as read back from its e-invoice
      * @param customer         the customer of the original, from the current configuration
@@ -87,32 +100,38 @@ public final class InvoiceCalculator {
      * @param number           the number of the cancellation, from the same counter as invoices
      * @throws IllegalArgumentException if the original is itself a cancellation or the date is before it
      */
-    public Invoice calculateCancellation(StoredInvoice original, Customer customer, LocalDate cancellationDate,
+    public Invoice calculateCancellation(Invoice original, Customer customer, LocalDate cancellationDate,
                                          String reason, String number) {
         Objects.requireNonNull(original, "original must not be null");
         Objects.requireNonNull(customer, "customer must not be null");
         Objects.requireNonNull(cancellationDate, "cancellationDate must not be null");
         if (original.isCancellation()) {
-            throw new IllegalArgumentException("invoice " + original.number() + " is itself a cancellation"
-                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().invoiceNumber())
-                    + " and cannot be cancelled");
+            throw new IllegalArgumentException("invoice " + original.invoiceNumber() + " is itself a cancellation of"
+                    + " invoice " + original.precedingInvoice().invoiceNumber() + " and cannot be cancelled");
         }
         if (cancellationDate.isBefore(original.invoiceDate())) {
             throw new IllegalArgumentException("the cancellation date " + format.date(cancellationDate)
-                    + " must not be before the date of invoice " + original.number() + " ("
+                    + " must not be before the date of invoice " + original.invoiceNumber() + " ("
                     + format.date(original.invoiceDate()) + ")");
         }
-        BigDecimal hours = original.hours().negate();
-        Totals totals = Totals.calculate(hours, original.hourlyRate(), original.vatRate());
-        requireNegated(totals.netAmount(), original.netAmount(), "net");
-        requireNegated(totals.vatAmount(), original.vatAmount(), "VAT");
-        requireNegated(totals.grossAmount(), original.grossAmount(), "gross");
-        PrecedingInvoice preceding = new PrecedingInvoice(original.number(), original.invoiceDate());
+        LineItem originalItem = original.item();
+        LineItem item = new LineItem(originalItem.name(), originalItem.quantity().negate(), originalItem.unit(),
+                originalItem.unitPrice(), originalItem.vatRate());
+        Totals totals = Totals.calculate(item);
+        requireNegated(totals.netAmount(), original.totals().netAmount(), "net");
+        requireNegated(totals.vatAmount(), original.totals().vatAmount(), "VAT");
+        requireNegated(totals.grossAmount(), original.totals().grossAmount(), "gross");
+        PrecedingInvoice preceding = new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate());
 
-        return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(), seller,
-                customer, original.references(), cancellationNote.format(cancellationDate, preceding.invoiceNumber(), preceding.invoiceDate(), format),
-                hours, original.hourlyRate(), totals.netAmount(), original.vatRate(), totals.vatAmount(),
-                totals.grossAmount(), original.currency(), preceding, reason);
+        return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(),
+                seller.withoutBankDetails(), buyer(customer), original.references(), item, original.currency(),
+                totals, cancellationNote.format(cancellationDate, preceding.invoiceNumber(), preceding.invoiceDate(),
+                format), preceding, reason, List.of());
+    }
+
+    private static Buyer buyer(Customer customer) {
+        return new Buyer(customer.name(), customer.address(), customer.customerNumber(), customer.email(),
+                customer.contact());
     }
 
     /** Guards the promise that original and cancellation add up to 0. */
@@ -122,5 +141,4 @@ public final class InvoiceCalculator {
                     + " is not the negated amount of the original " + original.toPlainString());
         }
     }
-
 }

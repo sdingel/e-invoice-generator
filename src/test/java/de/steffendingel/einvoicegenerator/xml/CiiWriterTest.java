@@ -39,9 +39,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Checks the written XML with XPath against the CII syntax binding of EN 16931 (successor of
- * {@code ZugferdXmlGeneratorTest}). The round trip proves only that writer and reader are symmetric; these checks
- * find a mistake that both make in the same way, e.g. a value in the wrong element.
+ * Checks the written XML with XPath against the CII syntax binding of EN 16931. The round trip proves only that
+ * writer and reader are symmetric; these checks find a mistake that both make in the same way, e.g. a value in the
+ * wrong element.
  */
 class CiiWriterTest {
 

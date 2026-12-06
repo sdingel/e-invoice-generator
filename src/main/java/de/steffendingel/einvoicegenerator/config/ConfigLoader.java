@@ -156,6 +156,15 @@ public final class ConfigLoader {
         if (!duplicates.isEmpty()) {
             throw new ConfigException(file + ": duplicate customer id(s): " + String.join(", ", duplicates));
         }
+        // The customer number identifies the buyer on the invoice (BT-46), so two customers must not share it
+        Set<String> numbers = new HashSet<>();
+        Set<String> duplicateNumbers = customers.stream()
+                .map(Customer::customerNumber)
+                .filter(number -> !numbers.add(number))
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (!duplicateNumbers.isEmpty()) {
+            throw new ConfigException(file + ": duplicate customer number(s): " + String.join(", ", duplicateNumbers));
+        }
         return customers;
     }
 
