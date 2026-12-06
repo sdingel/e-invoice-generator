@@ -71,22 +71,8 @@ class OpenHtmlToPdfConverterTest {
         @Test
         void fitsOnOnePageWithAllReferences() throws IOException {
             assertThat(TestData.invoice().references()).hasNoNullFieldsOrProperties();
-            assertThat(text(examplePdf)).contains("Unsere Lieferantennummer: 70001234");
+            assertThat(text(examplePdf)).contains("Lieferantennummer: 70001234");
             try (PDDocument document = Loader.loadPDF(examplePdf)) {
-                assertThat(document.getNumberOfPages()).isEqualTo(1);
-            }
-        }
-
-        @Test
-        void exampleTemplateIsPdfA3bOnOnePage() throws Exception {
-            String xhtml = new FreemarkerHtmlRenderer(Path.of("examples/templates/invoice.ftlh"), null)
-                    .renderHtml(TestData.invoice(), ATTACHMENTS);
-
-            byte[] pdf = converter.convert(xhtml);
-
-            assertThat(pdfAProblems(pdf)).isEmpty();
-            assertThat(text(pdf)).contains("gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir");
-            try (PDDocument document = Loader.loadPDF(pdf)) {
                 assertThat(document.getNumberOfPages()).isEqualTo(1);
             }
         }

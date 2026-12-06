@@ -508,10 +508,10 @@ number. For such customers, `customers.yaml` takes an optional block `references
 
 | Key | Dialog | Built-in template | XML (EN 16931) |
 |---|---|---|---|
-| `contract` | Contract | Vertrag: … | BT-12, `ContractReferencedDocument` |
+| `contract` | Contract | Gemäß unserem … werden folgende Leistungen in Rechnung gestellt: | BT-12, `ContractReferencedDocument` |
 | `orderNumber` | Order number | Ihre Bestellnummer: … | BT-13, `BuyerOrderReferencedDocument` |
 | `buyerReference` | Buyer reference | Ihre Referenz: … | BT-10, `BuyerReference` |
-| `supplierNumber` | Supplier number | Unsere Lieferantennummer: … | BT-29, `SellerTradeParty/ID` |
+| `supplierNumber` | Supplier number | Lieferantennummer: … | BT-29, `SellerTradeParty/ID` |
 
 - The values are free text without format checks; leading and trailing spaces are removed. Write them in
   quotes: unquoted, YAML would read `0070001234` as a number (the tool rejects that).
@@ -553,10 +553,13 @@ the next invoice without using up its number.
 - Relative image paths in your own template are relative to the template's directory.
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
-The built-in template shows the references below the invoice date and starts with "hiermit erlaube ich
-mir, …". The example in [`examples/templates/`](examples/templates/) puts the contract into the intro
-sentence instead: "gemäß unserem Vertrag vom 15.01.2026 erlaube ich mir, …" (with the contract
-`Vertrag vom 15.01.2026`), otherwise "hiermit erlaube ich mir, …".
+The built-in template has no salutation and no closing, as usual for invoices. It shows the order number,
+buyer reference and supplier number below the invoice date; the contract is part of the intro sentence:
+"Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:" (with the contract
+`Vertrag vom 15.01.2026`). So write the contract in `customers.yaml` in a form that fits after "unserem"
+("Vertrag", "Rahmenvertrag", "Angebot", but not "Vereinbarung"). Without a contract there is no intro
+sentence. A cancellation starts with "Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig
+storniert."
 
 ## Fonts and logo
 

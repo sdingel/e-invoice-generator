@@ -18,7 +18,10 @@ customers:
     references:                       # optional, each entry optional: only for customers whose receiving
                                       # system needs them (none is mandatory in EN 16931). Free text, quoted.
                                       # The dialog asks each configured one with this value as default.
-      contract: "Vertrag vom 15.01.2026"   # contract reference (BT-12)
+      contract: "Vertrag vom 15.01.2026"   # contract reference (BT-12); the built-in template writes
+                                      # "Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in
+                                      # Rechnung gestellt:", so it must fit after "unserem" (e.g. "Vertrag",
+                                      # "Rahmenvertrag", "Angebot"; not "Vereinbarung")
       orderNumber: "<ask>"            # order number (BT-13); "<ask>": asked for each invoice, no default
       buyerReference: "ABC-123"       # buyer reference (BT-10), e.g. a cost centre
       supplierNumber: "70001234"      # your supplier number at the customer (BT-29)

@@ -15,7 +15,9 @@
                  hourlyRate, netAmount, vatRate (in percent, e.g. 19), vatAmount, grossAmount,
                  paymentNote (formatted, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; also in the XML),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
-                 invoice as confirmed in the dialog, each may be missing; also in the XML),
+                 invoice as confirmed in the dialog, each may be missing; also in the XML; the contract
+                 is used in the intro sentence "Gemäß unserem ${references.contract} werden ...", so it
+                 must fit after "unserem", e.g. "Vertrag vom 15.01.2026"),
                  cancellation (true for a cancellation, see below)
 
   Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
@@ -175,21 +177,18 @@
   <#assign references = invoice.references>
   <div class="invoice-details">
     <div>Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
-    <#if references.contract??><div>Vertrag: ${references.contract}</div></#if>
     <#if references.orderNumber??><div>Ihre Bestellnummer: ${references.orderNumber}</div></#if>
     <#if references.buyerReference??><div>Ihre Referenz: ${references.buyerReference}</div></#if>
-    <#if references.supplierNumber??><div>Unsere Lieferantennummer: ${references.supplierNumber}</div></#if>
+    <#if references.supplierNumber??><div>Lieferantennummer: ${references.supplierNumber}</div></#if>
   </div>
 
   <p class="title">${documentTitle} Nr. ${invoice.number}</p>
 
-  <p>Sehr geehrte Damen und Herren,</p>
-
   <#if invoice.cancellation>
-  <p>hiermit storniere ich meine Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} vollständig.</p>
+  <p>Die Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} wird hiermit vollständig storniert.</p>
   <#if invoice.cancellationReason??><p>Grund der Stornierung: ${invoice.cancellationReason}</p></#if>
-  <#else>
-  <p>hiermit erlaube ich mir, folgende Leistungen zu berechnen:</p>
+  <#elseif references.contract??>
+  <p>Gemäß unserem ${references.contract} werden folgende Leistungen in Rechnung gestellt:</p>
   </#if>
 
   <table class="items">
@@ -233,8 +232,6 @@
   <p>${invoice.paymentNote}<br/>
   Vielen Dank für Ihren Auftrag!</p>
   </#if>
-
-  <p>Mit freundlichen Grüßen</p>
 
   <#if attachments?has_content>
   <div class="attachments">
