@@ -2,20 +2,20 @@ package de.steffendingel.einvoicegenerator.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
-import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.DisplayFormat;
-import de.steffendingel.einvoicegenerator.business.PaymentNote;
-import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
-import de.steffendingel.einvoicegenerator.business.Customer;
-import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
-import de.steffendingel.einvoicegenerator.business.TestData;
+import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceNumberSource;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
+import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
+import de.steffendingel.einvoicegenerator.business.TestData;
+import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
 import java.math.BigDecimal;

@@ -1,11 +1,11 @@
 package de.steffendingel.einvoicegenerator.business;
 
-import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.io.IOException;

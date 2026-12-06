@@ -1,12 +1,12 @@
 package de.steffendingel.einvoicegenerator.app;
 
-import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.References;
-import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
 import java.math.BigDecimal;

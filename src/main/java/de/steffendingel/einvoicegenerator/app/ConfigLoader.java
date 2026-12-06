@@ -2,10 +2,10 @@ package de.steffendingel.einvoicegenerator.app;
 
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
-import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
-import de.steffendingel.einvoicegenerator.business.Customer;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
 import java.math.BigDecimal;
