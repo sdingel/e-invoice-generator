@@ -3,97 +3,175 @@
 How the E-Invoice Generator is built and why. For users, see the [README](../README.md); planning
 happens in [GitHub issues](https://github.com/sdingel/e-invoice-generator/issues).
 
-## Processing steps
+## Layers
 
-Each step of the diagram in the README has a number and exactly one interface with a defined input
-and output, so the steps can be implemented, tested and replaced one by one.
+The tool is built in layers (#82) that exchange the invoice model of `api` through one interface,
+`InvoiceCodec` (see Invoice model and interface):
 
-| No. | Step | Interface (implementation) | Input | Output |
-|---|---|---|---|---|
-| ① | Calculate invoice | – (class `InvoiceCalculator`) | `InvoiceRequest`, invoice number | `Invoice` |
-| ② | Fill template | `InvoiceHtmlRenderer` (FreeMarker) | `Invoice`, attachment labels | XHTML |
-| ③ | Render to PDF/A | `HtmlToPdfConverter` (openhtmltopdf) | XHTML | invoice PDF (PDF/A-3b) |
-| ④ | Read text back | `PdfTextVerifier` (PDFBox) | PDF, expected texts | `ValidationResult` |
-| ⑤ | Append timesheet pages | `PdfPageAppender` (PDFBox) | invoice PDF, timesheet PDFs | merged PDF |
-| ⑥ | Check PDF/A | `PdfAValidator` (veraPDF) | PDF | `ValidationResult` |
-| ⑦ | Create XML | `EInvoiceXmlGenerator` (Mustang) | `Invoice`, timesheets | CII XML (EN 16931, timesheets as BG-24) |
-| ⑧ | Embed XML | `EInvoiceXmlEmbedder` (Mustang) | merged PDF, XML | hybrid e-invoice (PDF/A-3b) |
-| ⑨ | Validate e-invoice | `EInvoiceValidator` (Mustang validator) | e-invoice | `ValidationResult` |
-| ⑩ | Store invoice | `InvoiceArchive` (file system) | `Invoice`, e-invoice | stored file |
-| ⑪ | Increment invoice number | `InvoiceNumberSource` (counter file) | used number | – |
+| Layer | Package | Task |
+|---|---|---|
+| XML layer | `xml` | invoice model ↔ CII XML (EN 16931); `XmlInvoiceCodec` for `InvoiceFormat.CII` |
+| ZUGFeRD layer | `zugferd` | invoice model ↔ PDF/A-3b with embedded CII XML; `ZugferdInvoiceCodec` for `InvoiceFormat.ZUGFERD`, delegates the XML to any `InvoiceCodec` |
+| Business side | root package, `model`, `config`, `format`, `archive`, `numbering`, `cli` | configuration, dialogs, calculation, numbering, storage; moves into a package `business` in sub-issue 4 of #82 |
 
-`InvoiceService` runs the steps and knows only the interfaces:
+- `api` is the contract only and depends on no other package. The layers know `api`, not each other: the
+  ZUGFeRD layer gets its delegate through the constructor, and `App` wires `new ZugferdInvoiceCodec(new
+  XmlInvoiceCodec(), configuration)`. So the ZUGFeRD layer can be tested with a stand-in delegate, and a
+  further format (e.g. XRechnung) would be another implementation of the same interface.
+- The business side builds the complete invoice model, including all its texts (payment terms, description of
+  the timesheet), and knows the layers only through `InvoiceCodec`. It never sees HTML, PDF pages or XML.
+- The layers get their configuration (layout only) and read template, logo, images and fonts in their
+  constructors, so writing and reading do no file I/O and a missing file is noticed at start-up.
 
-- `checkTimesheet`: runs ⑤ and ⑥ on trial right after the timesheet is entered (the timesheet is
-  appended to an empty PDF/A-3b page), so problems show up before the invoice is created. No own
-  interface is needed for this.
+## Business flow
+
+`InvoiceService` runs the process with stand-ins for its four collaborators: `InvoiceNumberSource` (counter
+file), `InvoiceCalculator` (pure calculation, no other dependency), `InvoiceCodec` (the ZUGFeRD layer) and
+`InvoiceArchive` (file system).
+
 - `findExisting`: warning about double billing (same customer and month): reads the stored files and sorts
   out cancelled invoices (see Double billing).
 - `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
-- `prepare`: takes the next number (`peekNext`) and runs ①; the dialog shows the result as summary.
-- `prepareCancellation`: ① for a cancellation (see Cancellations): takes the next number from the same
-  counter and calculates the cancellation of a stored invoice; `generate` and `generateDryRun` then create it
-  like an invoice.
-- `generate`: after confirmation ② → ⑪. Every check aborts. The service reports each finished step
-  (`Step`) to a `ProgressListener`; failures are `InvoiceGenerationException`s with step and problems.
-- `generateDryRun` (`--dry-run`): the same as `generate` up to ⑨, then ⑩ with `InvoiceArchive.storeDryRun`;
-  ⑪ is skipped and not reported, the dialog shows it as not done. The invoice is the one the next real
-  run would create (same number, content and metadata), so a template can be tested on the finished PDF.
-- `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices), outside the steps.
+- `prepare`: takes the next number (`peekNext`, without using it up) and builds the invoice with the
+  calculator; the dialog shows it as summary.
+- `prepareCancellation`: the same for the full cancellation of a stored invoice (see Cancellations), with a
+  number from the same counter.
+- `generate`: after confirmation, checks that the number is still the next one, writes the invoice with the
+  codec as ZUGFeRD, stores it and uses up the number (`markUsed`).
+- `generateDryRun` (`--dry-run`): the same up to storing, then `InvoiceArchive.storeDryRun`; the number stays
+  unused. The invoice is the one the next real run would create (same number, content and metadata), so a
+  template can be tested on the finished PDF.
+- `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices).
+
+`prepare` and `prepareCancellation` return a `PreparedInvoice`: the invoice together with the configured
+customer it is for. The archive needs the customer for the file name (`{customerShortName}`, `{customerId}`),
+which the invoice model does not contain; the constructor checks that the customer number of the buyer is the
+customer's.
 
 Rules for the order and for failures:
 
-- The number is used up only in ⑪, so an abort loses no number. `generate` first checks that the
-  number is still the next one.
-- Nothing is written before ⑩, after all checks; a failure leaves no file behind.
-- ⑤ must run before ⑧: appending pages after embedding the XML breaks the XMP metadata and the
-  PDF/A conformance.
-- If ⑪ fails after ⑩, the message names the stored file and asks to set the counter by hand; the
-  duplicate number check in ⑩ catches a forgotten counter later.
-- A dry run is chosen on the command line, not in the dialog. It is a separate method of the service and
-  of the archive rather than a flag, so that a real run cannot skip ⑪ by mistake.
+- The number is used up last, so an abort or a failure loses no number. Another invoice may have been
+  created between `prepare` and the confirmation, so the number is checked again before writing.
+- Nothing is written before storing, after all checks; a failure leaves no file behind. The codec validates
+  every invoice it writes: its findings are an `InvoiceValidationException`, nothing is stored and the number
+  stays free. The dialogs show the findings one per line.
+- If using up the number fails after storing, the message names the stored file and asks to set the counter
+  by hand; the duplicate number check of the archive catches a forgotten counter later.
+- A dry run is chosen on the command line, not in the dialog. It is a separate method of the service and of
+  the archive rather than a flag, so that a real run cannot skip using up the number by mistake.
+- **No progress of single steps:** the service does not see the steps of the ZUGFeRD layer, so the dialogs
+  show only "Creating the invoice …" and the result.
+- **Timesheet:** the dialog checks only that the file can be read and is a PDF (`%PDF-`). Everything else
+  (damaged, encrypted, fonts not embedded, CMYK colors, see Timesheets) is found when the invoice is written,
+  as findings of the ZUGFeRD layer; the dialog then aborts without storing anything and the invoice can be
+  created again with a corrected timesheet.
+- **Errors:** findings and invoices that cannot be read are `InvoiceValidationException`s, whose message names
+  no file; the service adds the location. Real file I/O errors are `IOException`s. An unexpected internal
+  `IOException` of a layer is an `UncheckedIOException`, which `App` reports as a bug.
 
-**⑦ and ⑧ are separate** (unlike the usual single Mustang call): Mustang creates the XML on its own
-(`ZUGFeRD2PullProvider`) and embeds a finished XML (`setXML`); the embedded XML is byte-identical. So ⑦
-can be tested without a PDF (e.g. the dates in the XML), and a pure XML format would only need ⑦. The
-ZUGFeRD profile (EN 16931) is one shared constant for ⑦ and ⑧.
+## ZUGFeRD layer (`zugferd`)
+
+`ZugferdInvoiceCodec` implements `InvoiceCodec` for `InvoiceFormat.ZUGFERD`: a PDF/A-3b invoice with the CII XML
+embedded as `factur-x.xml`, ZUGFeRD profile EN 16931 (#87). All XML work is done by the delegate, any
+`InvoiceCodec` for `InvoiceFormat.CII`; CII calls are passed through to it unchanged. Mustang is used only to
+embed and to validate, not to create or read the XML.
+
+**Configuration** (`ZugferdConfiguration`): template, logo, `DisplayFormat`, producer and creator, all layout.
+`App` sets producer and creator from `AppInfo` (name, version, project URL); the layer reads the version of
+Mustang itself. The XML is determined by the invoice alone.
+
+**Writing** has four steps, one package-private class each, which the facade runs in this order:
+
+1. **Create HTML** (`HtmlCreator`): fills the template with FreeMarker. The template gets only `invoice` (the
+   model), `format` (`DisplayFormat`) and `logo` (only if configured). It is read and parsed in the
+   constructor, so a syntax error is noticed at start-up; `?new` is disabled, so a template cannot create Java
+   objects.
+2. **Create PDF** (`PdfCreator`): renders the XHTML as PDF/A-3b (openhtmltopdf), reads the text back, appends
+   the pages of the attachments (PDFBox) and checks PDF/A-3b (veraPDF). Each part is a method of its own and is
+   tested directly.
+3. **Create and embed XML** (`XmlEmbedder`): gets the CII XML from the delegate and embeds it with Mustang,
+   with the ZUGFeRD and PDF/A metadata.
+4. **Validate** (`ZugferdValidator`): Mustang's validator on the finished invoice.
+
+- **Order:** the pages are appended (step 2) before the XML is embedded (step 3), because appending pages
+  afterwards breaks the XMP metadata and the PDF/A conformance. The facade guarantees the order; it is no rule
+  for the caller anymore.
+- **Findings:** step 2 collects the findings of the text check and of veraPDF (e.g. fonts not embedded or CMYK
+  colors in a timesheet) before it stops; an attachment that is not a readable PDF (damaged, password-protected)
+  stops at once. Step 4 reports errors and warnings of the validator (notices, e.g. XRechnung rules, are
+  ignored). Each finding becomes one line of the `InvoiceValidationException`, so that the problems can be fixed
+  in one go.
+- **Text check:** in PDF/A mode, openhtmltopdf silently drops text in a font family that is not registered,
+  and veraPDF still reports the empty page as compliant. So step 2 looks for the invoice number and the gross
+  amount (for a cancellation also the number of the cancelled invoice), formatted with the `DisplayFormat`.
+  An own template without a part for cancellations fails here, and the message hints at it.
+- **Profile:** the layer writes the profile EN 16931, a fixed value, so the delegate must write exactly the
+  specification identifier `urn:cen.eu:en16931:2017` (BT-24). Mustang neither checks this when embedding nor
+  does its validator notice a mismatch between the XMP metadata and the XML, so step 3 checks it itself. The
+  XML layer already reads every XML it writes back, so the ZUGFeRD layer does not repeat that.
+- **Images:** the template may use the logo and every image (PDF, PNG, JPEG) in the directory of an own
+  template, not in its subdirectories. They are read in the constructor (`Images`); the rendering gets
+  resources only from there and reads no files and no URLs. Any other resource (another file, a URL, a style
+  sheet) is a finding, because openhtmltopdf would leave it out silently. Data URIs are allowed.
+- **Several attachments** cannot be written yet: the validator reports the two false warnings CII-SR-475 and
+  CII-SR-476 (see Tests of the XML layer), and warnings are findings. They are not ignored at runtime; a test
+  expects exactly these two warnings, so it notices when the rules are fixed. The dialog asks for exactly one
+  timesheet.
+
+**Reading** a PDF extracts the embedded XML (`XmlExtractor`, own PDFBox code) and reads it with the delegate;
+the facade returns the delegate's model with `InvoiceFormat.ZUGFERD`. The data come only from the XML, never from
+the visible PDF. Anything that is not a PDF (`%PDF-`) goes to the delegate directly. The extraction is strict:
+the PDF must contain exactly one embedded file `factur-x.xml`; older names such as `zugferd-invoice.xml` or
+`xrechnung.xml` are not accepted, and everything else in the PDF (pages, XMP, other files) is ignored. There is
+no validation when reading: the invoice was validated when it was written.
+
+### Tests of the ZUGFeRD layer
+
+- One test class per step (`HtmlCreatorTest`, `PdfCreatorTest`, `XmlEmbedderTest`, `ZugferdValidatorTest`) and
+  for the extraction (`XmlExtractorTest`); they test the parts directly, e.g. veraPDF with a PDF that is not
+  PDF/A or the embedding with a wrong specification identifier.
+- **Round trip** model → ZUGFeRD → model with the real XML layer, with the models of the XML layer tests that
+  have at most one attachment (`ZugferdInvoiceCodecTest`): every written invoice is validated, so writing needs
+  real, valid CII. A stand-in delegate shows that CII calls and input that is not a PDF go through unchanged and
+  that the data come only from the XML.
+- `EInvoiceChainTest` checks the whole chain from the outside: Mustang's validator, Mustang's importer as a
+  receiving system would use it, the pages and the read-back.
+- **Golden files** (`ZugferdGoldenFileTest`, `src/test/resources/golden/zugferd/`), as for CII (see Golden
+  files): `invoice-01.pdf` (with the checked-in one-page timesheet as attachment), `cancellation-01.pdf`, from
+  fixed models in the test. The guard compares only the XML embedded in a newly written invoice with the XML
+  embedded in the newest golden PDF of its kind; the PDFs themselves are never compared, because every PDF has
+  its own timestamps and document ID, and its bytes depend on the versions of openhtmltopdf, PDFBox and
+  Mustang. A change of the PDF alone (layout, metadata) therefore triggers nothing; a new golden PDF is added
+  by hand when it seems useful. Every golden PDF must read back to its fixed model. A golden file is never
+  changed or deleted.
 
 ## Reading stored invoices
 
-A cancellation (issue #45) takes the data of the original invoice from the XML embedded in the stored
-e-invoice instead of entering it again. Every invoice the tool has created contains its XML, so this also
-works for earlier invoices. Reading is not one of the steps ①–⑪:
+A cancellation (issue #45) takes the data of the original invoice from the XML embedded in the stored invoice
+instead of entering it again, and the checks for double billing read the stored invoices of a month. Reading
+goes through the layers:
 
-| Interface (implementation) | Input | Output |
-|---|---|---|
-| `InvoiceArchive.load` (file system) | invoice number | `StoredFile` (location and bytes) |
-| `InvoiceArchive.find` (file system) | customer and billing period, or billing period | locations of the stored files |
-| `InvoiceArchive.read` (file system) | location | `StoredFile` |
-| `EInvoiceReader` (Mustang `ZUGFeRDInvoiceImporter`) | e-invoice | `StoredInvoice` |
+| Step | Interface (implementation) | Input | Output |
+|---|---|---|---|
+| Find | `InvoiceArchive.load` (file system) | invoice number | `StoredFile` (location and bytes) |
+| Find | `InvoiceArchive.find` (file system) | customer and billing period, or billing period | locations of the stored files |
+| Read the file | `InvoiceArchive.read` (file system) | location | `StoredFile` |
+| Read the invoice | `InvoiceCodec.readInvoice` (ZUGFeRD layer → XML layer) | bytes | `InvoiceWithFormat` |
 
-`InvoiceService.loadInvoice` runs both and checks that the number in the XML is the requested one, so a file
-that matches only by its name is an error. All errors are `IOException`s whose message names the file.
+`InvoiceService.loadInvoice` runs them and checks that the file is a ZUGFeRD invoice (the codec would also read
+plain CII) and that the number in the XML is the requested one, so a file that matches only by its name is an
+error. An invoice that cannot be read is an `InvoiceValidationException` whose message names the file.
 
 - **Finding the file:** `load` matches the file names against the file name template with
-  `patternForNumber`, like the duplicate number check of ⑩, and ignores dry runs. No match is a
+  `patternForNumber`, like the duplicate number check when storing, and ignores dry runs. No match is a
   `NoSuchInvoiceException` (an `IOException`, so that the dialog can ask again) that says that only files
   matching the current template are found; more than one match names all of them.
-- **`StoredInvoice`** (`model`) holds only what the XML says about the invoice: type code, number, invoice
-  date, billing period, hours, hourly rate, VAT rate, currency, net, VAT and gross amount, the references,
-  buyer name and address, and the preceding invoice (`PrecedingInvoice`, BT-25 and BT-26) or `null`. Due
-  date, payment note, item text, seller and the buyer's VAT ID and e-mail are not included; a cancellation
-  takes them from the current configuration. Quantity, price and VAT rate are read without trailing zeros
-  (the XML has `37.5000`, `95.0000`, `19.00`).
-- **Checks:** the constructor of `StoredInvoice` checks the calculation rule of `Totals.calculate` (net =
-  hours × hourly rate and VAT = net × VAT rate / 100, both rounded half up to two decimals; gross = net + VAT;
-  all amounts with exactly two decimals). The reader checks that the XML fits the invoices of the tool: a
-  readable PDF with CII XML, type code 380 without preceding invoice and with hours greater than 0, or type
-  code 384 with exactly one preceding invoice (BT-25 and BT-26) and hours less than 0 (a cancellation, so that
-  a cancellation of a cancellation can be refused with a clear message), exactly one line item in hours (`HUR`) with the price per hour, exactly one VAT category `S`, no
-  rounding amount, amount due = gross and an hourly rate with at most two decimals. `StoredInvoice` allows
-  negative amounts; its calculation checks are the same for both type codes. Mustang's own check of the totals stays on; its runtime exceptions (e.g.
-  `ArithmeticException` for wrong totals) are wrapped.
-- **No validation:** step ⑨ is not run again when loading; the file was validated when it was created.
+- **What is read:** the complete invoice model, with all checks of the XML layer and of the model (see XML
+  layer). A cancellation takes period, line item, currency and references from it, and buyer and seller from
+  the current configuration.
+- **Older invoices:** invoices created before #87 (with Mustang's generator) cannot be read, e.g. because the
+  customer number (BT-46) is missing, so they cannot be cancelled. Accepted: before 1.0 there are no real
+  invoices (#82). From 1.0 on, the golden files keep every written invoice readable.
 
 ## Cancellations
 
@@ -111,23 +189,23 @@ advice.)
   with negative amounts is accepted, so the validators do not catch a wrong sign: tests check it.
 - **XML:** BT-25 and BT-26 refer to the original, the optional reason is an invoice note (BT-22). There is no
   due date (BT-9) and there are no bank details (BG-16), which would ask for a transfer to the seller's
-  account; the IBAN in the footer of the PDF stays (letterhead, not a payment instruction). The payment note
-  (BT-20) is `cancellationNote` from `settings.yaml`, because Mustang needs a text (see Mustang). No timesheets
+  account, and the seller has none in the model either (`Seller.withoutBankDetails()`), so the template leaves
+  out the whole block "Bankverbindung" of the footer. The payment terms (BT-20) are `cancellationNote` from
+  `settings.yaml`, because the model requires them for every invoice (see Texts in the model). No attachments
   (BG-24).
 - **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice
   and the optional reason (both only for cancellations); its due date is `null` exactly for cancellations, and
-  its hours and amounts are negative exactly for cancellations. `InvoiceCalculator.calculateCancellation`
-  takes billing period, hours (negated), hourly rate, VAT rate, currency and references from the read original
-  (`StoredInvoice`), even if `settings.yaml` has changed since, and customer and seller from the current
-  configuration. It recalculates the amounts with the same rules and checks that they are the negated amounts
+  its quantity and amounts are negative exactly for cancellations. `InvoiceCalculator.calculateCancellation`
+  takes billing period, line item (quantity negated), currency and references from the read original, even if
+  `settings.yaml` has changed since, and buyer and seller from the current configuration. It recalculates the amounts with the same rules and checks that they are the negated amounts
   of the original; rounding half up is symmetric (`BigDecimal` rounds away from zero). The cancellation date
   must not be before the date of the original, and an original that is itself a cancellation is refused.
-- **Steps:** the same as for an invoice; ⑤ is skipped and not reported. Timesheets with a cancellation are an
-  `IllegalArgumentException`. The text check ④ also expects the number of the original and finds the negative
-  gross amount; an own template without a part for cancellations fails there, and the message hints at it.
+- **Writing:** the same as for an invoice, without attachments. The text check of the ZUGFeRD layer also
+  expects the number of the original and finds the negative gross amount; an own template without a part for
+  cancellations fails there, and the message hints at it.
 - **Template:** one shared template with `<#if invoice.cancellation>` for the differences (title
   "Stornorechnung", also in `<title>` and the subject of the metadata; the sentence that cancels the original;
-  the reason; no "Vielen Dank"), so that the layout exists only once. FreeMarker exposes `isCancellation()` of
+  the reason; no "Vielen Dank"; no bank details), so that the layout exists only once. FreeMarker exposes `isCancellation()` of
   the record as `invoice.cancellation`.
 - **File name:** a separate setting `cancellationFileName` with the same rules as `fileName` (see Storage and
   numbering), so that "Rechnung" and "Stornorechnung" are only defaults of the configuration, not fixed in the
@@ -145,7 +223,8 @@ advice.)
   or if it was already cancelled. Then it finds the customer, asks for date and reason, shows a summary and
   generates after confirmation; declining or Ctrl+C is exit code 2. The invoice dialog and the cancellation
   dialog share questions and outputs through the package-private `DialogSupport`.
-- **Customer:** the buyer name (BT-44) is compared exactly, after trimming, with the names in
+- **Customer:** the buyer name (BT-44) is compared exactly (the switch to the customer number, BT-46, is part of
+  sub-issue 4 of #82), after trimming, with the names in
   `customers.yaml`; exactly one match is used, otherwise the customer is chosen (no default, after showing name
   and address of the original). An address that differs from the original (compared exactly) has to be
   confirmed: declined for a matched customer, the dialog aborts; declined for a chosen one, the customer is
@@ -159,8 +238,8 @@ advice.)
 ### Double billing
 
 The archive returns all stored files that match a pattern, not only the first one, with both file name
-templates (`InvoiceArchive.find`), and the service reads each of them with `EInvoiceReader` to get type code,
-number and preceding invoice. A file that cannot be read (also one that disappears or was not created by the
+templates (`InvoiceArchive.find`), and the service reads each of them through the codec to get type, number
+and preceding invoice. A file that cannot be read (also one that disappears or was not created by the
 tool) becomes an `UnreadableFile` with its location and reason instead of an error, because one foreign file in
 the output directory must not block the tool; the dialogs name it in a warning and ask whether to continue,
 because it could be the invoice or cancellation that is looked for. Dry runs are never read.
@@ -174,17 +253,13 @@ because it could be the invoice or cancellation that is looked for. Dry runs are
   the invoice number. Looking by month only also finds the cancellation if the customer's short name has
   changed since or another customer was chosen in the dialog. A template without `{period}` matches all files,
   so all of them are read.
-- Reading every file of a month with Mustang takes a moment per file, but there are only a few invoices per
+- Reading every file of a month takes a moment per file, but there are only a few invoices per
   month; an index file would be another source of truth next to the stored invoices.
 
 ## Invoice model and interface (`api`)
 
-The tool is being rebuilt in three layers (#82): an XML layer (`xml`, model ↔ CII XML), a ZUGFeRD layer
-(`zugferd`, additionally PDF/A-3 with embedded XML) and a business layer (`business`). They exchange the invoice
-model in `api` through one interface. `api` is the contract only and depends on no other package; the layers
-know `api`, not each other. Until the layers exist (#82, sub-issues 2 to 4), the old code above keeps working
-and shares `Address`, `Seller`, `BillingPeriod`, `PrecedingInvoice`, `Checks` and the calculation rule with
-the new model.
+The layers (see Layers) exchange the invoice model in `api` through one interface. `api` is the contract only
+and depends on no other package; the business side builds the model, the layers write and read it.
 
 ### Model
 
@@ -229,14 +304,14 @@ record Attachment(String fileName, String description, byte[] content)
   its seller has none in the model either (`Seller.withoutBankDetails()`, built by the business layer):
   otherwise the IBAN could not be read back and the round trip of a cancellation would be impossible (#86).
   Therefore `Seller.iban` is optional in the model (the BIC only with an IBAN), and `Settings` checks that the
-  configured seller has one. From sub-issue 3 on, the footer of a cancellation PDF has no IBAN, unless the
-  template writes it as fixed text.
+  configured seller has one. The footer of a cancellation PDF therefore has no IBAN, unless an own template
+  writes it as fixed text.
 - **One record with a type**, not a sealed interface with one record per type: only three fields differ
   (due date; preceding invoice and reason), Java 17 has no pattern matching in `switch`, and one record is
   simpler for the template. `InvoiceType` and `Unit` have no codes (380/384, `HUR`); they are details of the
   CII mapping.
-- **Line item and totals as records of their own,** so that the old `InvoiceCalculator` and `StoredInvoice`
-  can use `Totals.calculate` before a complete `Invoice` can be built. There is exactly one line item; going
+- **Line item and totals as records of their own,** so that `InvoiceCalculator` can use `Totals.calculate`
+  before a complete `Invoice` can be built. There is exactly one line item; going
   from one to n items later is a compatible extension, but brings another unit, VAT category, calculation and
   reading rule, so it waits for a real case. The VAT rate is part of the line item, as in EN 16931 (BT-152),
   so the line item holds all inputs of the calculation. With the general names `quantity` and `unitPrice`
@@ -280,8 +355,8 @@ read from a document, is an invoice the tool can have written:
 
 `Totals.calculate(quantity, unitPrice, vatRate)` (or `Totals.calculate(LineItem)`): net = quantity × unit
 price, VAT = net × VAT rate / 100, each rounded half up to two decimals, gross = net + VAT. It exists only
-here: the business layer uses it to build an invoice, the constructor of `Invoice` checks against it, and the
-old `InvoiceCalculator` and `StoredInvoice` use it too. Amounts of cancellations are negative (#45); rounding
+here: the business side (`InvoiceCalculator`) uses it to build an invoice, and the constructor of `Invoice`
+checks against it, also for every invoice that is read. Amounts of cancellations are negative (#45); rounding
 half up is symmetric, so a cancellation has exactly the negated amounts of its original.
 
 ### Interface
@@ -302,9 +377,9 @@ enum InvoiceFormat { CII, ZUGFERD }
   implementation does not support (e.g. `ZUGFERD` for the XML layer) is an `IllegalArgumentException`. The
   number and date formats of the PDF are therefore called `DisplayFormat` (`displayFormat` in
   `settings.yaml`): they concern only the display, while CII and ZUGFeRD are formats of the invoice.
-- **No file I/O in the interface:** the layers get their configuration and load template, logo and fonts in
-  their constructors, so a missing file is noticed at start-up. The XML layer needs no configuration; the
-  ZUGFeRD layer gets template, logo, `DisplayFormat` and producer.
+- **No file I/O in the interface:** the layers get their configuration and load template, logo, images and
+  fonts in their constructors, so a missing file is noticed at start-up. The XML layer needs no configuration;
+  the ZUGFeRD layer gets template, logo, `DisplayFormat`, producer and creator.
 - **`InvoiceValidationException`:** input that cannot be processed (an unreadable invoice when reading, an
   attachment that is not a usable PDF when writing) is a checked exception of its own, not an `IOException`,
   because no real I/O happens. It has a message only, no list of problems: reading stops at the first
@@ -319,7 +394,7 @@ enum InvoiceFormat { CII, ZUGFERD }
 `XmlInvoiceCodec` implements `InvoiceCodec` for `InvoiceFormat.CII`: UN/CEFACT Cross Industry Invoice (CII D16B)
 according to EN 16931, specification identifier `urn:cen.eu:en16931:2017`, which is also the ZUGFeRD profile
 EN 16931 (#86). It writes and reads the XML with own code; Mustang only embeds and validates (#82). It needs no
-configuration, knows only `api` and is not yet used by the application (sub-issue 3 of #82).
+configuration, knows only `api` and is the delegate of the ZUGFeRD layer in the application.
 
 - **Own code instead of Mustang:** Mustang's generator and importer caused the problems described under
   Mustang: `java.util.Date` in the default time zone, own content (an English payment note, an empty delivery
@@ -387,7 +462,7 @@ configuration, knows only `api` and is not yet used by the application (sub-issu
   ([eInvoicing-EN16931#508](https://github.com/ConnectingEurope/eInvoicing-EN16931/issues/508)). The XRechnung
   scenarios of KoSIT lower them to notices, the scenario EN16931 (CII) and Mustang do not. The test expects exactly
   these two warnings, so it notices when the rules are fixed. Until then the ZUGFeRD layer cannot write an invoice
-  with several attachments; the dialog asks for exactly one.
+  with several attachments (see ZUGFeRD layer); the dialog asks for exactly one.
 - **Golden files** (`CiiGoldenFileTest`, `src/test/resources/golden/cii/`): see below.
 
 ### Golden files
@@ -408,45 +483,46 @@ From the first real invoice on (e.g. release 1.0), every invoice the tool has cr
 - Golden files are compared and read byte for byte (`-text` in `.gitattributes`).
 - Before 1.0 model, XML and golden files may still change freely (#82); a change of the model that makes an old
   golden file read differently is then decided case by case (e.g. an expected model per golden file).
-- The ZUGFeRD layer adds golden files of complete PDFs (sub-issue 3).
+- The ZUGFeRD layer has golden files of complete PDFs, guarded by their embedded XML (see Tests of the ZUGFeRD
+  layer).
 
 ## Packages
 
 ```
 de.steffendingel.einvoicegenerator
-├── App, AppInfo                # entry point, wiring; name and version from pom.xml
-├── InvoiceService, Step, ...   # process ①–⑪, knows only the interfaces
-├── InvoiceCalculator           # ① pure calculation
-├── api/                        # invoice model and InvoiceCodec (see below); Address, Seller,
-│                               # BillingPeriod, PrecedingInvoice and Checks are shared with the old code
-├── xml/                        # XML layer: XmlInvoiceCodec (CII), not yet used by the application
-├── model/                      # records of the old code: Customer, References, InvoiceRequest, Invoice,
-│                               # Timesheet, ValidationResult, StoredInvoice, InvoiceType
+├── App, AppInfo                # entry point, wiring of the layers; name and version from pom.xml
+├── InvoiceService              # business flow, knows the layers only through InvoiceCodec
+├── InvoiceCalculator           # builds the invoice model with its texts, pure calculation
+├── api/                        # invoice model and InvoiceCodec, the contract between the layers
+├── xml/                        # XML layer: XmlInvoiceCodec (CII)
+├── zugferd/                    # ZUGFeRD layer: ZugferdInvoiceCodec, delegates the XML
+├── model/                      # business records: Customer, References (with <ask>), InvoiceRequest,
+│                               # PreparedInvoice
 ├── config/                     # Settings, ConfigLoader (YAML)
 ├── format/                     # DisplayFormat, PaymentNote, CancellationNote, TimesheetLabel, TextTemplate
-├── html/                       # ②
-├── pdf/                        # ③–⑥
-├── einvoice/                   # ⑦–⑨ and reading stored invoices (format-neutral interfaces, ZUGFeRD
-│                               # implementations)
-├── archive/                    # ⑩ and loading stored invoices
-├── numbering/                  # ① number, ⑪
+├── archive/                    # storing, finding and loading stored invoices
+├── numbering/                  # invoice number counter
 └── cli/                        # invoice and cancellation dialogs (JLine)
 ```
 
-- **Every interface lives next to its implementation**, so everything about one topic (e.g. PDF) is in
-  one package.
+The business side (root package, `model`, `config`, `archive`, `numbering`, `cli`; `format` is shared with the
+ZUGFeRD layer) moves into a package `business` in sub-issue 4 of #82.
+
+- **Every interface lives next to its implementation**, so everything about one topic is in one package.
 - `Seller` (`api`) and `Customer` (`model`) are domain terms, although they are read from the
   configuration; `config` holds only pure configuration.
 - Dependencies:
-  - `api` and `format` depend on no other package; `model` depends only on `api`.
-  - `config`, `html`, `pdf`, `einvoice`, `archive` and `numbering` depend only on `model` and `api` (and
-    `config` and `html` on `format`), not on each other.
-  - `InvoiceService` and `InvoiceCalculator` know `model`, `format` and the interfaces of the step
-    packages, not their implementations.
+  - `api`, `format` and `numbering` depend on no other package.
+  - `xml` depends only on `api`, `zugferd` on `api` and `format`; neither knows the other or the business
+    side.
+  - `model` and `archive` depend only on `api` (and `archive` on `model`), `config` on `api`, `model` and
+    `format`.
+  - `InvoiceService` knows `InvoiceCodec`, not its implementations; `InvoiceCalculator` knows `model`,
+    `format` and the defaults of `config`.
   - `cli` and `App` know everything and connect it.
 - `App` and `InvoiceService` are separate so that the process can be tested with stand-ins (e.g. an
-  archive in memory); `InvoiceCalculator` is separate so that the calculation (rounding, due date) can be
-  tested without any other dependency.
+  archive and a codec in memory); `InvoiceCalculator` is separate so that the calculation (rounding, due date,
+  texts) can be tested without any other dependency.
 
 Further design decisions:
 
@@ -455,7 +531,8 @@ Further design decisions:
   files.
 - **Invoice number as `String`**, because it goes into the XML and the file name like that; the counter
   itself is numeric.
-- **Errors:** technical errors are `IOException`s, check results are `ValidationResult`s.
+- **Errors:** file I/O errors are `IOException`s; findings of the layers and invoices that cannot be read are
+  `InvoiceValidationException`s (see Interface).
 - **Configuration:** Jackson reads the YAML files directly into the records (no annotations).
   `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is expected (e.g. a
   postcode with a leading zero written without quotes) and floating-point numbers where an integer is
@@ -466,8 +543,9 @@ Further design decisions:
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
 - **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
   `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
-  start-up and passed to the calculator (payment note), the template (`format`), the service (expected
-  texts of ④) and the dialog, so all of them format the same way. The locale plays no role anywhere:
+  start-up and passed to the calculator (payment terms, description of the timesheet), the ZUGFeRD layer
+  (`format` in the template, expected texts of the text check) and the dialog, so all of them format the same
+  way. The locale plays no role anywhere:
   the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
   separators), date patterns may contain only the numeric fields `d`, `M` and `y` (parsed by
   `DisplayFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
@@ -475,15 +553,14 @@ Further design decisions:
   only from the template and the texts in the configuration.
 - **One VAT rate:** `vatRate` in `settings.yaml` (default 19) is validated by `Settings` (greater than 0,
   less than 100, at most two decimals) and passed to `InvoiceCalculator`; everything downstream (XML,
-  template, dialog) takes it from `Invoice.vatRate()`. The category is always `S`. `ConfigLoader` formats
+  template, dialog) takes it from the line item (`invoice.item.vatRate`). The category is always `S`. `ConfigLoader` formats
   the rate once with `displayFormat.vatRate`, so a pattern that cannot show it fails at start-up, not
   when an invoice is generated.
 - **One currency:** `currency` in `settings.yaml` (default EUR) is validated by `Settings` (three
   uppercase letters, known to `java.util.Currency`, exactly two decimals) and passed to
   `InvoiceCalculator`; the XML (BT-5) and the template take it from `Invoice.currency()`. Only currencies
-  with two decimals are accepted because the amounts are always rounded to two decimals (in
-  `InvoiceCalculator` and in Mustang) and `money` has exactly two decimals; rounding to other minor units
-  would make our totals differ from Mustang's. The currency symbol comes only from the `money` pattern and
+  with two decimals are accepted because the amounts are always rounded to two decimals (`Totals.calculate`)
+  and `money` has exactly two decimals; other minor units would need another calculation rule. The currency symbol comes only from the `money` pattern and
   is not checked against the currency. There is no VAT accounting currency (BT-6).
 - **No rounding when formatting:** a format that rounded would make the PDF show another value than the
   XML. `money` must have exactly two decimals (checked at start-up); formatting hours or a VAT rate with
@@ -494,17 +571,18 @@ Further design decisions:
   and decimal separator; the output characters are `decimalSeparator` and `groupingSeparator`. A pattern
   with grouping that is not by three digits (e.g. `0,00`, a swapped pattern) is rejected.
 - **Text templates:** `TextTemplate` parses, checks and fills the texts with placeholders
-  (`paymentNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
+  (`paymentNote`, `cancellationNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
   and format their values. Placeholders never take a pattern: the format always comes from
   `DisplayFormat`. They are checked when the configuration is loaded; the file name template
   (`FileNameTemplate` in `archive`) is separate and stays ISO, so that the archive keeps recognizing earlier
   invoices.
-- **Payment note:** `InvoiceCalculator` formats it into `Invoice.paymentNote`, like the references, so the
-  template and ⑦ (BT-20) read the same text.
+- **Payment note and timesheet label:** `InvoiceCalculator` formats them into the model
+  (`Invoice.paymentTerms`, the description of the attachment), so the template and the XML (BT-20, BT-123)
+  read the same text.
 - **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
   the configured values, which are only defaults for the dialog and may be `<ask>`; `InvoiceRequest` and
-  `Invoice` hold the values actually used (never `<ask>`). The template and ⑦ both read
-  `invoice.references`, so PDF and XML cannot disagree.
+  `Invoice` (`api.References`) hold the values actually used (never `<ask>`). The template and the XML layer
+  both read `invoice.references`, so PDF and XML cannot disagree.
 - **No prefilled input in the dialog:** JLine can prefill the input line with a default (`readLine` with a
   buffer), but with piped input (no terminal, e.g. `ExecutableJarIT`) typed characters are only appended
   to it, and Backspace or Ctrl+U have no effect. Defaults are therefore shown in brackets: Enter keeps
@@ -521,7 +599,7 @@ Further design decisions:
 
 | Area | Library |
 |---|---|
-| ZUGFeRD XML, embedding, validation | [Mustang](https://github.com/ZUGFeRD/mustangproject) (`library`, `validator`) |
+| ZUGFeRD embedding, validation | [Mustang](https://github.com/ZUGFeRD/mustangproject) (`library`, `validator`) |
 | Template, CII XML (XML layer) | [FreeMarker](https://freemarker.apache.org/) |
 | XHTML → PDF/A | [openhtmltopdf](https://github.com/openhtmltopdf/openhtmltopdf) (fork `io.github.openhtmltopdf`) |
 | PDF manipulation, text check | [PDFBox](https://pdfbox.apache.org/) |
@@ -566,7 +644,7 @@ from Mustang, which `requireUpperBoundDeps` allows.
   - Carlito is registered as "Carlito", "Calibri" and "SansSerif" (openhtmltopdf's internal name for
     `sans-serif`); there are no other fonts.
   - Missing font files are an error when the converter is created.
-  - Step ④ reads the text back and requires invoice number and total amount.
+  - The text check of the ZUGFeRD layer reads the text back and requires invoice number and total amount.
 - Without PDF/A mode, openhtmltopdf would fall back to a non-embedded Times-Roman; it never uses system
   fonts.
 - The sRGB color profile comes from the JDK (`ICC_Profile.getInstance(ColorSpace.CS_sRGB)`).
@@ -581,7 +659,7 @@ from Mustang, which `requireUpperBoundDeps` allows.
   identification of the invoice apply to the whole document.
 - Pages are imported one by one (size and orientation are kept); metadata and color profile of the
   invoice apply to the whole document, those of the timesheet are dropped.
-- Typical problems found by ⑥: fonts not embedded, CMYK colors (only one output intent, sRGB, is
+- Typical problems found by veraPDF: fonts not embedded, CMYK colors (only one output intent, sRGB, is
   allowed), encryption. Password-protected or damaged files give a clear error.
 - veraPDF always checks against PDF/A-3b, not against the level a file declares.
 - The timesheet is both visible pages and BG-24 in the XML ("additional supporting documents", type code
@@ -590,74 +668,50 @@ from Mustang, which `requireUpperBoundDeps` allows.
 
 ### Mustang
 
+Mustang is used only in the ZUGFeRD layer, to embed the XML (`ZUGFeRDExporterFromA3`) and to validate the
+finished invoice (`ZUGFeRDValidator`). Its generator and importer were replaced by the XML layer (#86, #87):
+
+- **Problems of the generator and importer** (the reasons for the XML layer): Mustang takes `java.util.Date`
+  and formats it with the time zone that was the default when its per-thread formatter was created, so midnight
+  in another zone shifted every date in the XML by a day without any validator noticing; the importer parsed
+  some dates with another formatter, and a date it could not parse silently became `null`. Mustang wrote own
+  content (without a payment note its English "Please remit until …", without a delivery date an empty element
+  that gives warning PEPPOL-EN16931-R008), and its object model had to be mapped in both directions. The
+  importer also ignores a PDF it cannot load (it only logs the error) and takes any file that does not start with
+  `%PDF` for XML. The own extraction (`XmlExtractor`) and the XML layer avoid all of this.
+- **Embedding a finished XML:** `setXML` accepts only an XML that contains `<rsm:CrossIndustry`; it does not
+  check the profile against the specification identifier (BT-24), and neither does the validator, so the layer
+  checks it (see ZUGFeRD layer).
 - **Conformance level:** Mustang declares PDF/A-3**u** by default. That failed in veraPDF (rule
   6.2.11.7.2, missing Unicode mapping of single characters), although Mustang's own validator reported
   "valid". The embedder sets `PDFAConformanceLevel.BASIC` → 3b.
-- **Dates:** Mustang takes `java.util.Date` and formats it with the time zone that was the default when
-  its formatter was created, once per thread. Midnight in another zone shifts every date in the XML by
-  a day without any validator noticing. Dates are therefore passed as noon in the default zone
-  (`Zugferd.date`); a test checks the dates in the XML with several time zones.
-- **Dates when reading:** `ZUGFeRDInvoiceImporter` parses the invoice date and the due date with a new
-  `SimpleDateFormat` (the default zone at the time of reading), but the billing period and BT-26 with the
-  per-thread formatter used for writing (the zone that was the default when it was created), both as
-  midnight. If the default zone changes in between, some dates shift by a day and others do not; a date that
-  cannot be parsed silently becomes `null`. The reader therefore reads the dates itself from the XML (format
-  102, `yyyyMMdd`, as `LocalDate`, without any time zone); everything else comes from Mustang. A test reads
-  the dates with several time zones and after a change of the zone at runtime.
-- **Reading a damaged file:** the importer ignores a PDF it cannot load (it only logs the error) and takes any
-  file that does not start with `%PDF` for XML. The reader therefore checks first that the file is a PDF and
-  that PDFBox can load it, so that a damaged file, a PDF without XML and other content give different
-  messages.
-- **Delivery date (BT-72)** is set to the last day of the billing period: it is optional, but without it
-  Mustang writes an empty element, which gives warning PEPPOL-EN16931-R008.
-- **Payment note (BT-20)** cannot be left out: without a text, Mustang writes its own "Please remit until
-  02.12.2026", and an empty text gives an empty element and warning PEPPOL-EN16931-R008. A blank
-  `paymentNote` is therefore rejected.
-- **References:** contract (BT-12, `ContractReferencedDocument`), order number (BT-13,
-  `BuyerOrderReferencedDocument`), buyer reference (BT-10, `BuyerReference`, Mustang's `referenceNumber`)
-  and supplier number (BT-29, `SellerTradeParty/ID`) are written only if present. None is mandatory in
-  EN 16931; the XML with and without them is valid without warnings.
-- **Seller contact (BG-6)** is always written: for a freelancer, the contact is the seller, so name
-  (BT-41) and email (BT-43) are the seller's, the phone (BT-42) is written only if `phone` is set. BG-6
-  is optional in EN 16931 and mandatory in XRechnung. Without a phone Mustang writes no empty element;
-  the XML with and without phone is valid without warnings.
-- **Totals:** Mustang calculates the totals itself; ⑦ compares them with the `Invoice`, so PDF and XML
-  cannot disagree.
-- **Expected XML:** two tests compare the XML as text with files in `src/test/resources/expected-xml/`,
-  so that a change by our code or by a Mustang update shows up as a concrete diff:
-  `invoice-without-references.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦, timesheet of fixed example bytes),
-  `cancellation.xml` (`ZugferdXmlGeneratorTest`, XML of ⑦ for a cancellation with reason) and `einvoice-chain.xml` (`EInvoiceChainTest`, XML extracted from the finished e-invoice, all references).
-  The complete files are compared as one string, with line endings normalized to LF on both sides, so
-  the result does not depend on how Git checks them out; IDEs show the difference as a diff. Every run writes the actual XML to `target/actual-xml/`; an intended change is accepted by
-  copying it over the expected file. The XML contains no timestamps, only the dates of the invoice;
-  timestamps exist only in the PDF metadata, which is not compared. A timesheet PDF, however, contains its
-  creation date and a random document ID and is embedded as Base64, so the chain test uses a checked-in
-  example timesheet (`src/test/resources/timesheet/`) instead of creating one.
 - **Validation:** warnings count as errors; notices (e.g. XRechnung rules such as buyer reference or
   electronic address) are ignored, they do not apply to ZUGFeRD EN 16931.
-- **Metadata:** producer and creator name the tool and version, the creator and the XMP creator tool also
-  the project URL. Mustang 2.26.0 appends "(via mustangproject.org ${project.version})" to the producer
-  in the document information with an unreplaced placeholder; the embedder fills in the Mustang version
-  from `pom.xml`. That producer differs from the XMP producer, which PDF/A-3 allows.
+- **Metadata:** producer and creator come from the configuration of the layer (`App` sets the tool name and
+  version, the creator also the project URL); the creator is also the XMP creator tool. Mustang 2.26.0 appends
+  "(via mustangproject.org ${project.version})" to the producer in the document information with an
+  unreplaced placeholder; the embedder fills in the version of the Mustang library, which it reads from the
+  Maven properties in Mustang's JAR. That producer differs from the XMP producer, which PDF/A-3 allows.
   Title, author and subject come only from the template (`<title>`, `<meta name="author">`,
   `<meta name="subject">`); openhtmltopdf writes them into the document information and Mustang leaves
   them unchanged. Mustang would write new XMP metadata without a title and with the tool as `dc:creator`,
-  so the embedder overrides `writeDublinCoreSchema` and copies them as `dc:title`, `dc:creator` and
+  so a subclass of the exporter overrides `writeDublinCoreSchema` and `writeDocumentInformation` (extension
+  points Mustang provides; it has no setters for these) and copies them as `dc:title`, `dc:creator` and
   `dc:description`. A value the template does not set (or sets empty) is left out of both, never replaced
   by the tool name; this keeps the Java code free of invoice text and the two metadata sets equal.
 
 ### KoSIT validator (tests only)
 
-Step ⑨ validates with Mustang. The reference in Germany is the KoSIT validator; it is used only in tests
+The ZUGFeRD layer validates every invoice with Mustang. The reference in Germany is the KoSIT validator; it is used only in tests
 (`KositValidationTest` and `CiiValidationTest` of the XML layer, through the shared helper `KositValidator`,
 which loads the configuration once), so the delivered tool does not grow (`org.kosit:validator`, scope `test`,
 from Maven Central).
 
 - **Test:** runs in `mvn test` (not against the JAR). It creates a complete e-invoice with `InvoiceService`
   (all references, seller contact, timesheet), extracts the XML from the PDF as a receiving system would and
-  validates it. As in ⑨, errors and warnings fail the test, notices are ignored. The test also checks that
+  validates it. As in the ZUGFeRD layer, errors and warnings fail the test, notices are ignored. The test also checks that
   the scenario "EN16931 (CII)" was applied and that a manipulated total is rejected, so that it cannot pass
-  without validating anything. A cancellation (XML of ⑦) is validated as well, and its negative amounts are
+  without validating anything. A cancellation (XML of the XML layer) is validated as well, and its negative amounts are
   checked, because KoSIT would also accept a wrong sign.
 - **Configuration:** the validator needs a configuration of scenarios, schemas and Schematron rules. The
   configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release; it is
@@ -694,11 +748,13 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - Set `verapdf.version` by hand to the version Mustang brings in (`mvn dependency:tree
   -Dincludes=org.verapdf`). A Mustang version that raises veraPDF, Jackson or slf4j beyond ours shows up
   as a failing `requireUpperBoundDeps`.
-- `ZugferdXmlEmbedder` overrides the protected `writeDocumentInformation()` and uses the protected fields
-  `doc` and `creatorTool` (see Metadata under Mustang). Changes there show up as compile errors or in
-  `EInvoiceChainTest`; check whether the unreplaced placeholder in the producer is still there.
-- A change of the XML output fails the expected XML tests; review the difference and accept it if it is
-  intended (see Expected XML under Mustang).
+- The subclass of the exporter in `XmlEmbedder` overrides the protected `writeDublinCoreSchema` and
+  `writeDocumentInformation` and uses protected fields (see Metadata under Mustang). Changes there show up as
+  compile errors or in `XmlEmbedderTest`; check whether the unreplaced placeholder in the producer is still
+  there.
+- Mustang no longer writes the XML, so its updates cannot change it; a change of the validator's rules shows up
+  in `ZugferdValidatorTest`, `CiiValidationTest` and the round trip tests (e.g. when the false warnings for
+  several attachments are fixed).
 
 ## Storage and numbering
 

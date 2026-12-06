@@ -5,7 +5,7 @@
 Command-line tool for freelancers that creates monthly invoices as hybrid **ZUGFeRD e-invoices**
 (PDF/A-3 with embedded XML, profile EN16931), including a timesheet.
 
-> **Status:** usable from the command line (dialog), steps ① to ⑪ implemented. Planning happens in
+> **Status:** usable from the command line (dialog), for invoices and cancellations. Planning happens in
 > [GitHub issues](https://github.com/sdingel/e-invoice-generator/issues); how the tool is built and why:
 > [`docs/architecture.md`](docs/architecture.md).
 
@@ -22,7 +22,7 @@ hour, once a month.
 - **Currency:** one currency for all invoices, **EUR** by default (configurable as
   [`currency`](#currency)); only currencies with two decimals.
 - **One line item** per invoice: quantity = hours (unit `HUR`), price = the customer's hourly rate, a
-  fixed text per customer. Hours and hourly rate have at most two decimals (e.g. quarter hours, whole
+  fixed name per customer. Hours and hourly rate have at most two decimals (e.g. quarter hours, whole
   cents), so the PDF and the XML show exactly the same values.
 - **Billing period:** one month, by default the month before the invoice date; it is required on the
   invoice and in the XML.
@@ -37,9 +37,10 @@ hour, once a month.
 
 ## How an invoice is generated
 
-Each numbered processing step has one interface with a defined input and output (details in
-[`docs/architecture.md`](docs/architecture.md)). The diagram shows the data flow; `InvoiceService` runs
-the steps.
+The tool is built in layers that exchange one invoice model (details in
+[`docs/architecture.md`](docs/architecture.md)): the **business side** asks the questions, builds the complete
+invoice (amounts and texts), stores it and counts the numbers; the **ZUGFeRD layer** turns the invoice into a
+PDF/A-3b with embedded XML and gets the XML from the **XML layer**. The diagram shows the data flow.
 
 Legend: blue parallelograms are inputs, grey parallelograms are intermediate results and output,
 rectangles are processing steps, hexagons are checks that abort on failure.
@@ -47,91 +48,83 @@ rectangles are processing steps, hexagons are checks that abort on failure.
 ```mermaid
 flowchart TD
     %% Inputs
-    request[/"Invoice request<br/>customer, period, hours, date"/]
+    request[/"Dialog: customer, date, period,<br/>hours, timesheet PDF, references"/]
+    config[/"settings.yaml, customers.yaml"/]
     number[/"Next invoice number<br/>counter file"/]
-    template[/"FreeMarker template<br/>invoice.ftlh"/]
-    fonts[/"Fonts (Carlito TTF)<br/>sRGB color profile"/]
-    timesheet[/"Timesheet PDF<br/>PDF/A or plain PDF"/]
+    layout[/"Template invoice.ftlh, logo,<br/>fonts (Carlito), sRGB profile"/]
 
-    %% Steps and results
-    s1["① Calculate invoice"]
-    invoice[/"Invoice"/]
-    s2["② Fill template"]
-    xhtml[/"XHTML"/]
-    s3["③ Render to PDF/A"]
-    invoicePdf[/"Invoice PDF<br/>PDF/A-3b"/]
-    s4{{"④ Read text back"}}
-    s5["⑤ Append timesheet pages"]
-    mergedPdf[/"Invoice + timesheet<br/>PDF/A-3b"/]
-    s6{{"⑥ Check PDF/A"}}
-    s7["⑦ Create XML"]
-    xml[/"CII XML (EN16931)<br/>timesheet as BG-24"/]
-    s8["⑧ Embed XML"]
-    hybrid[/"Hybrid e-invoice<br/>PDF/A-3b + factur-x.xml"/]
-    s9{{"⑨ Validate e-invoice"}}
-    s10["⑩ Store invoice"]
-    file[/"2026-11-02 Max Mustermann Beispielkunde<br/>Rechnung 302 für 2026-10.pdf"/]
-    s11["⑪ Increment invoice number"]
+    subgraph business ["Business side"]
+        calculate["Calculate invoice"]
+        invoice[/"Invoice model<br/>amounts, texts, timesheet as attachment"/]
+        store["Store invoice"]
+        file[/"2026-11-02 Max Mustermann Beispielkunde<br/>Rechnung 302 für 2026-10.pdf"/]
+        increment["Increment invoice number"]
+    end
 
-    request --> s1
-    number --> s1
-    s1 --> invoice
+    subgraph zugferd ["ZUGFeRD layer"]
+        html["1 Create HTML<br/>fill the template"]
+        pdf["2 Create PDF<br/>render PDF/A-3b, append timesheet pages"]
+        pdfChecks{{"2 Read text back,<br/>check PDF/A (veraPDF)"}}
+        embed["3 Embed XML"]
+        validate{{"4 Validate e-invoice (Mustang)"}}
+        hybrid[/"Hybrid e-invoice<br/>PDF/A-3b + factur-x.xml"/]
+    end
 
-    invoice --> s2
-    template --> s2
-    s2 --> xhtml --> s3
-    fonts --> s3
-    s3 --> invoicePdf --> s4
+    subgraph xmlLayer ["XML layer"]
+        writeXml["Write CII XML"]
+        readBack{{"Read back and compare"}}
+        xml[/"CII XML (EN 16931)<br/>timesheet as BG-24"/]
+    end
 
-    s4 --> s5
-    timesheet --> s5
-    s5 --> mergedPdf --> s6
+    request --> calculate
+    config --> calculate
+    number --> calculate
+    calculate --> invoice
 
-    invoice --> s7
-    timesheet --> s7
-    s7 --> xml
+    invoice --> html
+    layout --> html
+    html --> pdf --> pdfChecks --> embed
 
-    s6 --> s8
-    xml --> s8
-    s8 --> hybrid --> s9 --> s10 --> file
-    s10 --> s11
+    invoice --> writeXml --> readBack --> xml --> embed
+    embed --> validate --> hybrid
+
+    hybrid --> store --> file
+    store --> increment
 
     %% Styles
     classDef input fill:#e8f1fb,stroke:#4a7ab5,color:#000
     classDef artifact fill:#f4f4f4,stroke:#888,color:#000
     classDef check fill:#fff4e0,stroke:#c98a1b,color:#000
-    class request,number,template,fonts,timesheet input
-    class invoice,xhtml,invoicePdf,mergedPdf,xml,hybrid,file artifact
-    class s4,s6,s9 check
+    class request,config,number,layout input
+    class invoice,file,hybrid,xml artifact
+    class pdfChecks,validate,readBack check
 ```
 
-| Step | Interface | Library | Input → output |
-|---|---|---|---|
-| ① Calculate invoice | – (class `InvoiceCalculator`) | – | invoice request, invoice number → invoice |
-| ② Fill template | `InvoiceHtmlRenderer` | [FreeMarker](https://github.com/apache/freemarker) | invoice, attachment labels → XHTML |
-| ③ Render to PDF/A | `HtmlToPdfConverter` | [openhtmltopdf](https://github.com/openhtmltopdf/openhtmltopdf) | XHTML → invoice PDF (PDF/A-3b, fonts embedded) |
-| ④ Read text back | `PdfTextVerifier` | [PDFBox](https://github.com/apache/pdfbox) | PDF, expected texts → valid / problems |
-| ⑤ Append timesheet pages | `PdfPageAppender` | [PDFBox](https://github.com/apache/pdfbox) | invoice PDF, timesheet PDFs → merged PDF |
-| ⑥ Check PDF/A | `PdfAValidator` | [veraPDF](https://github.com/veraPDF/veraPDF-library) | PDF → valid / problems |
-| ⑦ Create XML | `EInvoiceXmlGenerator` | [Mustang](https://github.com/ZUGFeRD/mustangproject) | invoice, timesheets → CII XML |
-| ⑧ Embed XML | `EInvoiceXmlEmbedder` | [Mustang](https://github.com/ZUGFeRD/mustangproject) | merged PDF, XML → hybrid e-invoice |
-| ⑨ Validate e-invoice | `EInvoiceValidator` | [Mustang](https://github.com/ZUGFeRD/mustangproject) validator (incl. veraPDF) | e-invoice → valid / problems |
-| ⑩ Store invoice | `InvoiceArchive` | – | invoice, e-invoice → file in the output directory |
-| ⑪ Increment invoice number | `InvoiceNumberSource` | – | used number → counter file |
+| Layer | Step | Library |
+|---|---|---|
+| Business side | calculate the invoice (amounts, payment terms, timesheet label), store it, increment the number | – |
+| ZUGFeRD layer | 1 create HTML: fill the template | [FreeMarker](https://github.com/apache/freemarker) |
+| | 2 create PDF: render PDF/A-3b, read the text back, append the timesheet pages, check PDF/A-3b | [openhtmltopdf](https://github.com/openhtmltopdf/openhtmltopdf), [PDFBox](https://github.com/apache/pdfbox), [veraPDF](https://github.com/veraPDF/veraPDF-library) |
+| | 3 embed the XML of the XML layer | [Mustang](https://github.com/ZUGFeRD/mustangproject) |
+| | 4 validate the e-invoice | [Mustang](https://github.com/ZUGFeRD/mustangproject) validator (incl. veraPDF) |
+| XML layer | write the CII XML and read it back | [FreeMarker](https://github.com/apache/freemarker), Java XPath |
 
-`InvoiceService` runs the steps in this order and aborts at the first failed check. A
-[dry run](#dry-run) runs the same steps, but stores the file as a dry run in ⑩ and skips ⑪. A
-[cancellation](#cancelling-an-invoice) runs the same steps without ⑤.
+Every check aborts: nothing is stored and the invoice number stays free. The dialog then lists all findings,
+one per line. A [dry run](#dry-run) runs the same steps, but stores the file as a dry run and does not
+increment the number. A [cancellation](#cancelling-an-invoice) runs the same steps without a timesheet.
 
 Notes:
 
-- The timesheet does **not** have to be PDF/A itself; what counts is the merged PDF (⑥). Right after
-  the timesheet is entered, ⑤ and ⑥ run on trial to report problems early.
-- The timesheet appears twice: as visible pages (⑤) and as an attachment in the XML (⑦, BG-24), so it
+- The timesheet does **not** have to be PDF/A itself; what counts is the merged PDF (step 2). The dialog checks
+  only that it is a PDF; anything else that is wrong with it is reported when the invoice is created.
+- The timesheet appears twice: as visible pages (step 2) and as an attachment in the XML (BG-24), so it
   also reaches recipients that only process the XML.
-- ④ exists because openhtmltopdf silently drops all text in PDF/A mode when no font is available, and
-  veraPDF still reports the empty page as compliant.
-- ⑤ must run before ⑧: appending pages after embedding the XML would break the PDF/A metadata.
+- The text is read back because openhtmltopdf silently drops all text in PDF/A mode when no font is
+  available, and veraPDF still reports the empty page as compliant.
+- The timesheet pages are appended before the XML is embedded: appending pages afterwards would break the
+  PDF/A metadata.
+- Stored invoices are read back from their embedded XML (to cancel an invoice and to warn about double
+  billing), through the same layers.
 
 ## Installation
 
@@ -160,7 +153,7 @@ e-invoice-generator --version             # show the version
 
 The dialog asks for customer, invoice date, billing period (month), hours, the timesheet (Tab completes
 file names) and the references configured for the customer, shows a summary and creates the e-invoice after
-confirmation, reporting each step ① to ⑪:
+confirmation:
 
 ```
 Customer:
@@ -171,7 +164,6 @@ Invoice date [14.11.2026]:
 Billing period [10/2026]:
 Hours: 37,5
 Timesheet (PDF): ~/Downloads/Tätigkeitsnachweis 2026-10.pdf
-✔ Timesheet is suitable
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
 Order number: 4500012345
@@ -193,9 +185,7 @@ Supplier number          70001234
 Attachment               Tätigkeitsnachweis 10/2026 (Tätigkeitsnachweis 2026-10.pdf)
 ────────────────────────────────────────────────────
 Create the invoice? [Y/n]:
-✔ ① Invoice number checked
-…
-✔ ⑪ Invoice number incremented
+Creating the invoice …
 
 Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf
 ```
@@ -207,8 +197,18 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   no grouping separators, signs or exponents.
 - The customer can be chosen by its number in the list or by its ID (in any case).
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
-  changed) and is checked right after it is entered (see [Timesheet](#timesheet)). Paths may start with
-  `~/` or `~\` (home directory); a missing, empty or unreadable file is reported and asked for again.
+  changed). Paths may start with `~/` or `~\` (home directory); a missing, empty or unreadable file, or one
+  that is not a PDF, is reported and asked for again. Everything else is checked when the invoice is created
+  (see [Timesheet](#timesheet)).
+- If the invoice cannot be created, e.g. because the timesheet is not suitable, the dialog lists all
+  findings and stores nothing; the invoice number is still free:
+
+  ```
+  Creating the invoice …
+  ✘ The invoice cannot be created:
+    - not PDF/A-3b: rule 6.2.4.3-4: DeviceCMYK …
+  No invoice was stored; the invoice number is still free.
+  ```
 - An implausible invoice date or billing period is warned about with the question whether to continue
   (default: no, which asks for the value again): an invoice date other than today, a billing period that
   ends after the invoice date (the service is not complete yet) and a billing period that starts more than
@@ -236,13 +236,13 @@ into the document information and the XMP metadata; a value the template does no
 `--dry-run` creates exactly the invoice that the next real run would create, e.g. to test an own
 [template](#invoice-template) or new settings on the finished PDF, without using up the invoice number:
 
-- The dialog runs as usual and says at the start that this is a dry run; all steps up to ⑨ run with all
+- The dialog runs as usual and says at the start that this is a dry run; the invoice is created with all
   checks. The invoice gets the next invoice number, the same content and metadata; nothing in the PDF marks
   it as a dry run.
-- ⑩ stores the file in the output directory with the suffix `-dry-run` before the extension, e.g.
+- It is stored in the output directory with the suffix `-dry-run` before the extension, e.g.
   `2026-11-09 Max Mustermann Beispielkunde Rechnung 304 für 2026-10-dry-run.pdf`. A dry run file of the same
   name from an earlier dry run is replaced.
-- ⑪ is skipped: the invoice counter is not changed, so the next real invoice gets the same number.
+- The invoice counter is not changed, so the next real invoice gets the same number.
 - There is no warning about an existing invoice for the customer and month, and no check whether the
   invoice number is already used. In a real run, dry run files are ignored by both checks.
 - Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
@@ -294,10 +294,7 @@ Buyer reference          ABC-123
 Supplier number          70001234
 ────────────────────────────────────────────────────
 Create the cancellation? [Y/n]:
-✔ ① Invoice number checked
-…
-✔ ⑩ Cancellation stored
-✔ ⑪ Invoice number incremented
+Creating the cancellation …
 
 Cancellation created: /home/max/rechnungen/2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf
 Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and send both to the customer.
@@ -305,9 +302,11 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
 
 - The invoice is found by its number in the output directory (only files whose names match the current
   [file name templates](#storage-and-file-names); dry runs are ignored), and its data is read from the XML
-  embedded in it: billing period, hours, hourly rate, VAT rate, currency and references come from the invoice,
-  even if the configuration has changed since. Seller, customer address and line item text come from the
-  current configuration.
+  embedded in it: billing period, hours, hourly rate, VAT rate, line item name, currency and references come
+  from the invoice, even if the configuration has changed since. Seller and customer data (name, address,
+  customer number, contact, e-mail) come from the current configuration. The cancellation has no bank details
+  and no timesheet. Invoices created with a version before the customer number was introduced cannot be read
+  and therefore not cancelled.
 - A number given on the command line that is not found is an error; a number entered in the dialog is asked
   for again.
 - The dialog stops with an error if the invoice is itself a cancellation, or if it was already cancelled (a
@@ -325,7 +324,7 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
 - In the configuration, `cancellationNote` (see [Payment note](#payment-note)) is the note on the cancellation
   in place of the payment note, and `cancellationFileName` (see [Storage and file names](#storage-and-file-names))
   its file name. An own [template](#invoice-template) needs a part for cancellations, like the built-in one
-  (`<#if invoice.cancellation>`); otherwise the text check ④ fails with a hint.
+  (`<#if invoice.cancellation>`); otherwise the text check fails with a hint.
 
 ## Build
 
@@ -341,10 +340,12 @@ mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.App
 
 Tests named `*IT` run against the finished JAR after packaging (`mvn verify`, not `mvn test`).
 
-Two tests compare the generated XML with checked-in files in `src/test/resources/expected-xml/`, so every
-change to the XML shows up as a diff. Every run writes the actual XML to `target/actual-xml/` under the same
-file name. If a change is intended, copy the actual file over the expected one (the failure message names
-the command), review it with `git diff` and commit it.
+Golden files in `src/test/resources/golden/` keep invoices of earlier versions in the tests: the CII XML
+(`golden/cii/`) and complete ZUGFeRD invoices (`golden/zugferd/`, compared by their embedded XML). Every golden
+file must still be read correctly, and the newest one of each kind must match what the tool writes now. If the
+output changes, the test fails and writes the new output to `target/golden-candidates/`; if the change is
+intended, add it as the next golden file (the failure message names the `cp` command). A golden file is never
+changed or deleted.
 
 ## Configuration
 
@@ -360,11 +361,15 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
   website or bank name belong in the template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
-  optional VAT ID and email, hourly rate (net, in the configured [currency](#currency), at most two decimals), payment term in days (a whole
-  number, at least 1), line item text, optional [references](#references) (`references`) and optional free
-  placeholders for the template (`fields`).
+  customer number, optional contact person and invoice e-mail address, hourly rate (net, in the configured
+  [currency](#currency), at most two decimals), payment term in days (a whole number, at least 1), the name of
+  the line item (`itemName`) and optional [references](#references) (`references`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
+  The **customer number** (`customerNumber`, text in quotes) is your number for the customer and is on every
+  invoice and in the XML (BT-46). Choose it freely, e.g. with several digits and not consecutive, so that it
+  does not tell how many customers you have. It must be unique and must not be changed once it was used on an
+  invoice. The contact person (`contact`) appears in the address as "z. Hd. …" and in the XML (BT-56).
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
   an invoice was stored (not in a [dry run](#dry-run)).
 
@@ -375,11 +380,6 @@ Notes:
 - Unknown keys (typos) are reported with their path.
 - Paths: `~/` (or `~\` on Windows) is the home directory, relative paths are relative to the
   configuration file. A bare `~` means "empty" in YAML.
-
-**Free placeholders (`fields`):** any key-value pairs (text) that the template uses as
-`customer.fields.<key>`, e.g. `${customer.fields.ansprechpartner!}` (prints nothing if the value is missing)
-or `<#if customer.fields.ansprechpartner??>…</#if>`. The values are used
-as they are, so write dates already in the desired format. They appear only in the PDF, not in the XML.
 
 ### VAT rate
 
@@ -534,23 +534,30 @@ the next invoice without using up its number.
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
-- Available data: `invoice` (including the formatted `invoice.paymentNote` and the ISO code of the
-  [currency](#currency) `invoice.currency`, e.g. "EUR"), `seller`, `customer`
-  (including `customer.fields`), `attachments` (labels of the timesheets), `logo` (only if set) and
-  `format` for amounts, hours and dates in the [formats of the invoice](#display-formats):
-  `format.money()` ("3.562,50 €", with the symbol), `format.hours()` ("37,50"), `format.vatRate()`
-  ("19 %", for `invoice.vatRate`, which is in percent), `format.date()` ("02.11.2026"),
+- Available data: only three variables. `invoice` is the invoice with exactly the data of the XML: number,
+  dates, billing period, `invoice.seller`, `invoice.buyer` (with customer number and the optional contact
+  and e-mail), the line item `invoice.item` (name, quantity in hours, unit price, VAT rate in percent), the
+  totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
+  formatted `invoice.paymentTerms`, the references and the attachments (file name and description, e.g.
+  "Tätigkeitsnachweis 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
+  in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
+  `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),
   `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
-  e.g. `${format.money(invoice.grossAmount)}`. The template writes no symbols itself. A number printed
-  without `format` (e.g. `${invoice.hours}`) is "37.5", independent of the configuration and of the
-  system.
+  e.g. `${format.money(invoice.totals.grossAmount)}`. The template writes no symbols itself. A number
+  printed without `format` (e.g. `${invoice.item.quantity}`) is "37.5", independent of the configuration and
+  of the system. The comment at the top of the built-in template lists all values.
+- The unit is fixed in the template ("Stunden"); all invoices are billed by the hour.
 - The [references](#references) on the invoice are `invoice.references.contract`, `.orderNumber`,
   `.buyerReference` and `.supplierNumber`, each only if present (`<#if invoice.references.orderNumber??>`).
-  `customer.references` are only the configured defaults.
 - **Rule:** everything that is also in the XML (names, addresses, email, phone, VAT ID, tax number,
   IBAN, BIC, invoice and customer data, references) comes from the data; only display-only details are
   fixed in the template. Then the PDF and the XML cannot disagree.
-- Relative image paths in your own template are relative to the template's directory.
+- **Images:** besides the logo, your own template can use every image (PDF, PNG, JPEG) in its own directory
+  (not in subdirectories), by its file name, e.g. `<img src="signature.png"/>`. The images are read at
+  start-up. Other files, URLs and style sheets cannot be used; the invoice is then rejected, because the
+  resource would otherwise be left out silently.
+- A cancellation has no bank details (`invoice.seller.iban` is missing): the built-in template leaves out the
+  whole block "Bankverbindung".
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template has no salutation and no closing, as usual for invoices. It shows the order number,
@@ -568,8 +575,8 @@ Calibri and licensed under the SIL Open Font License (see
 [`src/main/resources/fonts/OFL-Carlito.txt`](src/main/resources/fonts/OFL-Carlito.txt)).
 
 Carlito is the only font available for templates; it is also registered under the names `Calibri` and
-`sans-serif`. Text in any other font family would be left out of the PDF, so step ④ rejects the invoice
-in that case.
+`sans-serif`. Text in any other font family would be left out of the PDF, so the text check rejects the
+invoice in that case.
 
 A logo (optional, `logo:` in `settings.yaml`) can be a PDF (stays a vector graphic), PNG or JPEG; SVG is
 not supported. The template fixes only its height; the width follows the aspect ratio. An EPS logo can be
@@ -584,9 +591,10 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
 - It does **not** have to be PDF/A. An Excel export, for example, works: appended to the invoice, the
   result is valid PDF/A-3b. A timesheet in PDF/A (e.g. via a PDF/A printer driver) is still recommended,
   because the copy in the XML is then archivable on its own.
-- Right after it is entered, the tool appends it on trial and checks the result. Typical problems: fonts
-  not embedded, CMYK colors (export in RGB instead), password protection. Then the dialog shows the
-  problems and asks for another file.
+- The dialog only checks that it is a PDF. Everything else is checked when the invoice is created, with
+  the appended pages. Typical problems: fonts not embedded, CMYK colors (export in RGB instead), password
+  protection. Then the dialog shows the problems, nothing is stored and the invoice number stays free;
+  create the invoice again with a corrected timesheet.
 - The hours in the timesheet must match the invoice; the tool does not check that.
 - What the customer sees of it: the **file name** goes unchanged into the XML (attribute `filename` of
   the attachment), and the PDF is embedded unchanged, **including its metadata** (title, author, …). So

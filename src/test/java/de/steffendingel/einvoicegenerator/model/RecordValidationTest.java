@@ -3,19 +3,8 @@ package de.steffendingel.einvoicegenerator.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import de.steffendingel.einvoicegenerator.api.Address;
-import de.steffendingel.einvoicegenerator.api.BillingPeriod;
-import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
-import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -29,14 +18,24 @@ class RecordValidationTest {
     class CustomerTest {
 
         @Test
-        void fieldsAreNeverNullAndCannotBeChangedFromOutside() {
-            Map<String, String> fields = new HashMap<>(Map.of("vertragsdatum", "15.01.2026"));
-            Customer customer = customerWithFields(fields);
-            fields.put("ansprechpartner", "z. Hd. Erika Musterfrau");
+        void requiresACustomerNumberAndTrimsIt() {
+            assertThat(customerWithNumber(" K-1 ").customerNumber()).isEqualTo("K-1");
+            assertThatIllegalArgumentException().isThrownBy(() -> customerWithNumber(" "))
+                    .withMessageContaining("customerNumber");
+            assertThatNullPointerException().isThrownBy(() -> customerWithNumber(null))
+                    .withMessageContaining("customerNumber");
+        }
 
-            assertThat(customer.fields()).containsOnlyKeys("vertragsdatum");
-            assertThatThrownBy(() -> customer.fields().put("x", "y")).isInstanceOf(UnsupportedOperationException.class);
-            assertThat(customerWithFields(null).fields()).isEmpty();
+        @Test
+        void contactAndEmailAreOptional() {
+            Customer c = TestData.customer();
+            Customer customer = new Customer(c.id(), c.name(), null, c.address(), c.customerNumber(), " ", "",
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), null);
+
+            assertThat(customer.contact()).isNull();
+            assertThat(customer.email()).isNull();
+            assertThat(customer.shortName()).isEqualTo(c.name());
+            assertThat(customer.references()).isEqualTo(References.NONE);
         }
 
         @Test
@@ -72,14 +71,14 @@ class RecordValidationTest {
 
         private Customer customerWithId(String id) {
             Customer c = TestData.customer();
-            return new Customer(id, c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                    c.paymentTermDays(), c.itemText(), c.references(), c.fields());
+            return new Customer(id, c.name(), c.shortName(), c.address(), c.customerNumber(), c.contact(), c.email(),
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
         }
 
-        private Customer customerWithFields(Map<String, String> fields) {
+        private Customer customerWithNumber(String customerNumber) {
             Customer c = TestData.customer();
-            return new Customer(c.id(), c.name(), c.shortName(), c.address(), c.vatId(), c.email(), c.hourlyRate(),
-                    c.paymentTermDays(), c.itemText(), c.references(), fields);
+            return new Customer(c.id(), c.name(), c.shortName(), c.address(), customerNumber, c.contact(), c.email(),
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
         }
     }
 
@@ -103,19 +102,11 @@ class RecordValidationTest {
         }
 
         @Test
-        void customerAndInvoiceNeverHaveNullReferences() {
-            assertThat(TestData.customerWithReferences(null).references()).isEqualTo(References.NONE);
-            assertThat(TestData.invoice((References) null).references()).isEqualTo(References.NONE);
-        }
-
-        @Test
-        void customerMayAskButInvoiceRequestMustNot() {
+        void customerNeverHasNullReferencesAndMayAsk() {
             References ask = new References(null, References.ASK, null, null);
-            Customer customer = TestData.customerWithReferences(ask);
 
-            assertThat(customer.references()).isEqualTo(ask);
-            assertThatIllegalArgumentException().isThrownBy(() -> TestData.invoice(customer, ask))
-                    .withMessageContaining("references must not contain <ask>");
+            assertThat(TestData.customerWithReferences(null).references()).isEqualTo(References.NONE);
+            assertThat(TestData.customerWithReferences(ask).references()).isEqualTo(ask);
         }
     }
 
@@ -135,189 +126,55 @@ class RecordValidationTest {
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.request("37.555"))
                     .withMessageContaining("hours must have at most two decimals: 37.555");
         }
-    }
-
-    @Nested
-    class InvoiceTest {
 
         @Test
-        void rejectsInconsistentAmountsAndDates() {
-            LocalDate date = LocalDate.of(2026, 11, 2);
-            BillingPeriod period = BillingPeriod.of(YearMonth.of(2026, 10));
+        void neverHasNullReferences() {
+            InvoiceRequest r = TestData.request("37.5");
 
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> invoice(date, date, period, "100.00", "19.00", "119.01"))
-                    .withMessageContaining("grossAmount");
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> invoice(date, date.minusDays(1), period, "100.00", "19.00", "119.00"))
-                    .withMessageContaining("dueDate");
+            assertThat(new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(), null,
+                    r.timesheetFileName(), r.timesheet()).references())
+                    .isEqualTo(de.steffendingel.einvoicegenerator.api.References.NONE);
         }
 
         @Test
-        void anInvoiceHasNoPrecedingInvoiceAndNoCancellationReason() {
-            Invoice i = TestData.invoice();
+        void copiesTheTimesheetAndComparesItsContent() {
+            InvoiceRequest r = TestData.request("37.5");
+            byte[] content = {'%', 'P', 'D', 'F'};
+            InvoiceRequest request = new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(),
+                    r.references(), "t.pdf", content);
+            content[0] = 'x';
+            request.timesheet()[1] = 'x';
 
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(i.type(), i.number(), i.invoiceDate(),
-                            i.dueDate(), i.period(), i.seller(), i.customer(), i.references(), i.paymentNote(), i.hours(),
-                            i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount(), i.currency(),
-                            new PrecedingInvoice("301", i.invoiceDate()), null))
-                    .withMessage("only a cancellation has a precedingInvoice");
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(i.type(), i.number(), i.invoiceDate(),
-                            i.dueDate(), i.period(), i.seller(), i.customer(), i.references(), i.paymentNote(), i.hours(),
-                            i.hourlyRate(), i.netAmount(), i.vatRate(), i.vatAmount(), i.grossAmount(), i.currency(),
-                            null, "Grund"))
-                    .withMessage("only a cancellation has a cancellationReason");
+            assertThat(request.timesheet()).containsExactly('%', 'P', 'D', 'F');
+            InvoiceRequest same = new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(),
+                    r.references(), "t.pdf", new byte[] {'%', 'P', 'D', 'F'});
+            assertThat(request).isEqualTo(same).hasSameHashCodeAs(same);
+            assertThat(request.toString()).contains("timesheet=4 bytes");
         }
 
         @Test
-        void aCancellationHasNegativeHoursAndAmountsButAPositiveRate() {
-            Invoice c = TestData.cancellation();
+        void requiresATimesheet() {
+            InvoiceRequest r = TestData.request("37.5");
 
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(),
-                            c.hours().negate(), c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(),
-                            c.grossAmount(), c.currency(), c.precedingInvoice(), null))
-                    .withMessageContaining("hours of a cancellation must be negative");
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
-                            c.hourlyRate(), c.netAmount().negate(), c.vatRate(), c.vatAmount().negate(),
-                            c.grossAmount().negate(), c.currency(), c.precedingInvoice(), null))
-                    .withMessageContaining("netAmount of a cancellation must not be positive");
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
-                            c.hourlyRate().negate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(),
-                            c.currency(), c.precedingInvoice(), null))
-                    .withMessageContaining("hourlyRate must be positive");
-        }
-
-        @Test
-        void aCancellationHasNoDueDateButAPrecedingInvoiceThatIsNotLater() {
-            Invoice c = TestData.cancellation();
-
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            c.invoiceDate(), c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(),
-                            c.hours(), c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(),
-                            c.currency(), c.precedingInvoice(), null))
-                    .withMessage("a cancellation has no dueDate");
-            assertThatNullPointerException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
-                            c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(), c.currency(),
-                            null, null))
-                    .withMessageContaining("precedingInvoice");
-            assertThatIllegalArgumentException().isThrownBy(() -> new Invoice(c.type(), c.number(), c.invoiceDate(),
-                            null, c.period(), c.seller(), c.customer(), c.references(), c.paymentNote(), c.hours(),
-                            c.hourlyRate(), c.netAmount(), c.vatRate(), c.vatAmount(), c.grossAmount(), c.currency(),
-                            new PrecedingInvoice("302", c.invoiceDate().plusDays(1)), null))
-                    .withMessageContaining("must not be before the date of the cancelled invoice");
-        }
-
-        private Invoice invoice(LocalDate invoiceDate, LocalDate dueDate, BillingPeriod period,
-                                String net, String vat, String gross) {
-            return new Invoice(InvoiceType.INVOICE, "1", invoiceDate, dueDate, period, TestData.seller(),
-                    TestData.customer(), References.NONE, "Zahlbar sofort.", BigDecimal.ONE, new BigDecimal("100.00"),
-                    new BigDecimal(net), new BigDecimal("19"), new BigDecimal(vat), new BigDecimal(gross), "EUR", null,
-                    null);
+            assertThatIllegalArgumentException().isThrownBy(() -> new InvoiceRequest(r.customer(), r.period(),
+                    r.hours(), r.invoiceDate(), r.references(), "t.pdf", new byte[0]));
+            assertThatIllegalArgumentException().isThrownBy(() -> new InvoiceRequest(r.customer(), r.period(),
+                    r.hours(), r.invoiceDate(), r.references(), " ", r.timesheet()));
         }
     }
 
     @Nested
-    class StoredInvoiceTest {
+    class PreparedInvoiceTest {
 
         @Test
-        void acceptsTheExampleInvoice() {
-            StoredInvoice invoice = TestData.storedInvoice();
+        void theBuyerMustBeTheCustomer() {
+            Customer c = TestData.customer();
+            Customer other = new Customer(c.id(), c.name(), c.shortName(), c.address(), "K-9999", c.contact(),
+                    c.email(), c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
 
-            assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
-            assertThat(invoice.precedingInvoice()).isNull();
-        }
-
-        @Test
-        void requiresTheCalculationRulesOfTheTool() {
-            // 37.5 × 95.00 = 3562.50; 3562.50 × 19 % = 676.875 → 676.88 (half up)
-            assertThat(stored("37.5", "95.00", "3562.50", "676.88", "4239.38").netAmount()).isEqualByComparingTo("3562.50");
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> stored("37.5", "95.00", "3562.49", "676.87", "4239.36"))
-                    .withMessage("netAmount must be hours × hourlyRate = 3562.50, but is 3562.49");
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> stored("37.5", "95.00", "3562.50", "676.87", "4239.37"))
-                    .withMessage("vatAmount must be netAmount × vatRate / 100 = 676.88, but is 676.87");
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> stored("37.5", "95.00", "3562.50", "676.88", "4239.39"))
-                    .withMessage("grossAmount must be netAmount + vatAmount = 4239.38, but is 4239.39");
-        }
-
-        @Test
-        void roundsHalfUpLikeTheCalculator() {
-            // 0.25 × 10.10 = 2.525 → 2.53
-            assertThat(stored("0.25", "10.10", "2.53", "0.48", "3.01").netAmount()).isEqualByComparingTo("2.53");
-            assertThatIllegalArgumentException().isThrownBy(() -> stored("0.25", "10.10", "2.52", "0.48", "3.00"));
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"3562.5", "3562.500"})
-        void requiresAmountsWithExactlyTwoDecimals(String net) {
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> stored("37.5", "95.00", net, "676.88", "4239.38"))
-                    .withMessage("netAmount must have exactly two decimals: " + net);
-        }
-
-        @Test
-        void defaultsToNoReferences() {
-            StoredInvoice i = TestData.storedInvoice();
-            StoredInvoice withoutReferences = new StoredInvoice(i.typeCode(), i.number(), i.invoiceDate(), i.period(),
-                    i.hours(), i.hourlyRate(), i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(),
-                    null, i.buyerName(), i.buyerAddress(), new PrecedingInvoice("301", LocalDate.of(2026, 10, 1)));
-
-            assertThat(withoutReferences.references()).isEqualTo(References.NONE);
-            assertThat(withoutReferences.precedingInvoice().invoiceNumber()).isEqualTo("301");
-        }
-
-        private StoredInvoice stored(String hours, String hourlyRate, String net, String vat, String gross) {
-            StoredInvoice i = TestData.storedInvoice();
-            return new StoredInvoice(i.typeCode(), i.number(), i.invoiceDate(), i.period(), new BigDecimal(hours),
-                    new BigDecimal(hourlyRate), new BigDecimal("19"), i.currency(), new BigDecimal(net),
-                    new BigDecimal(vat), new BigDecimal(gross), i.references(), i.buyerName(), i.buyerAddress(), null);
-        }
-    }
-
-    @Nested
-    class TimesheetTest {
-
-        @Test
-        void isImmutableAndComparedByContent() {
-            byte[] content = {1, 2, 3};
-            Timesheet timesheet = new Timesheet("timesheet.pdf", "Stundennachweis 10/2026", content);
-            content[0] = 9;
-            timesheet.pdf()[1] = 9;
-
-            assertThat(timesheet.pdf()).containsExactly(1, 2, 3);
-            assertThat(timesheet).isEqualTo(new Timesheet("timesheet.pdf", "Stundennachweis 10/2026", new byte[] {1, 2, 3}));
-            assertThat(timesheet).hasSameHashCodeAs(new Timesheet("timesheet.pdf", "Stundennachweis 10/2026", new byte[] {1, 2, 3}));
-            assertThat(timesheet.toString()).contains("3 bytes");
-        }
-
-        @Test
-        void rejectsEmptyPdf() {
-            assertThatIllegalArgumentException().isThrownBy(() -> new Timesheet("t.pdf", "Nachweis", new byte[0]));
-        }
-    }
-
-    @Nested
-    class ValidationResultTest {
-
-        @Test
-        void validResultHasNoProblems() {
-            assertThat(ValidationResult.valid("PDF/A-3b compliant").problems()).isEmpty();
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> new ValidationResult(true, "ok", List.of("problem")));
-        }
-
-        @Test
-        void invalidResultKeepsProblems() {
-            ValidationResult result = ValidationResult.invalid("not PDF/A", List.of("6.2.4.3-2: DeviceRGB"));
-
-            assertThat(result.valid()).isFalse();
-            assertThat(result.problems()).containsExactly("6.2.4.3-2: DeviceRGB");
+            assertThat(TestData.prepared().customer()).isEqualTo(c);
+            assertThatIllegalArgumentException().isThrownBy(() -> new PreparedInvoice(other, TestData.invoice()))
+                    .withMessageContaining("K-4711").withMessageContaining("K-9999");
         }
     }
 }

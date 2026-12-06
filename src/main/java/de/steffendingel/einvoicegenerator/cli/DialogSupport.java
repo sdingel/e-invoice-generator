@@ -1,43 +1,30 @@
 package de.steffendingel.einvoicegenerator.cli;
 
-import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
-import de.steffendingel.einvoicegenerator.Step;
 import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.References;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 
 /**
  * Questions and output that the invoice dialog and the cancellation dialog share: yes/no questions, dates, the
- * choice of the customer, rows of the summary and the progress of the steps.
+ * choice of the customer, rows of the summary and the findings that prevent an invoice.
  */
 final class DialogSupport {
 
     static final String LINE = "─".repeat(52);
     /** Example date for the input hints, shown in the configured format. */
     private static final LocalDate EXAMPLE_DATE = LocalDate.of(2026, 11, 9);
-
-    private static final Map<Step, String> STEP_TEXTS = Map.ofEntries(
-            Map.entry(Step.CALCULATE_INVOICE, "Invoice number checked"),
-            Map.entry(Step.FILL_TEMPLATE, "Template filled"),
-            Map.entry(Step.RENDER_PDF, "PDF created"),
-            Map.entry(Step.CHECK_TEXT, "Text in the PDF checked"),
-            Map.entry(Step.APPEND_TIMESHEETS, "Timesheet appended"),
-            Map.entry(Step.CHECK_PDF_A, "PDF/A-3b checked"),
-            Map.entry(Step.CREATE_XML, "XML created"),
-            Map.entry(Step.EMBED_XML, "XML embedded"),
-            Map.entry(Step.VALIDATE_E_INVOICE, "E-invoice validated"),
-            Map.entry(Step.STORE_INVOICE, "Invoice stored"),
-            Map.entry(Step.INCREMENT_NUMBER, "Invoice number incremented"));
 
     private final Console console;
     private final DisplayFormat format;
@@ -113,6 +100,17 @@ final class DialogSupport {
         unreadable.forEach(file -> console.println("⚠ Cannot read " + file.location() + ": " + file.reason()));
     }
 
+    /** Billing period, line item, VAT and total, e.g. "37,50 h × 95,00 €   =    3.562,50 €". */
+    void printAmounts(Invoice invoice) {
+        console.println(row("Billing period", format.date(invoice.period().from()) + " – "
+                + format.date(invoice.period().to())));
+        console.println(row(format.hours(invoice.item().quantity()) + " h × " + format.money(invoice.item().unitPrice()),
+                amount(invoice.totals().netAmount())));
+        console.println(row("plus " + format.vatRate(invoice.item().vatRate()) + " VAT",
+                amount(invoice.totals().vatAmount())));
+        console.println(row("Total", amount(invoice.totals().grossAmount())));
+    }
+
     void printReferences(References references) {
         printIfPresent("Contract", references.contract());
         printIfPresent("Order number", references.orderNumber());
@@ -141,25 +139,20 @@ final class DialogSupport {
     }
 
     /**
-     * Prints each completed step, e.g. "✔ ⑥ PDF/A-3b checked".
-     *
-     * @param what "Invoice" or "Cancellation", for step ⑩
-     */
-    InvoiceService.ProgressListener progress(String what) {
-        return step -> console.println("✔ " + step.number() + " "
-                + (step == Step.STORE_INVOICE ? what + " stored" : STEP_TEXTS.get(step)));
-    }
-
-    /**
-     * Prints the failed step, its problems and whether something was stored.
+     * Prints the findings that prevent the invoice, one per line, and that nothing was stored.
      *
      * @param what "invoice" or "cancellation"
      */
-    void printFailure(InvoiceGenerationException e, String what) {
-        console.println("✘ Error in step " + e.getMessage());
-        e.problems().forEach(problem -> console.println("  - " + problem));
-        console.println(e.step() == Step.INCREMENT_NUMBER
-                ? "The " + what + " was stored, but the invoice counter was not incremented (see above)."
-                : "No " + what + " was stored; the invoice number is still free.");
+    void printFindings(InvoiceValidationException e, String what) {
+        console.println("✘ The " + what + " cannot be created:");
+        e.getMessage().lines().forEach(finding -> console.println("  - " + finding));
+        console.println("No " + what + " was stored; the invoice number is still free.");
+    }
+
+    /**
+     * Prints an error, e.g. a file that cannot be written; the message says whether something was stored.
+     */
+    void printError(IOException e) {
+        console.println("✘ Error: " + e.getMessage());
     }
 }

@@ -2,7 +2,7 @@ package de.steffendingel.einvoicegenerator.archive;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -44,14 +44,14 @@ final class FileNameTemplate {
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy-MM", Locale.ROOT);
 
     /** Placeholders and their values; the period is the month in which the billing period starts. */
-    private static final Map<String, Function<Invoice, String>> VALUES = Map.of(
-            "invoiceDate", invoice -> DATE.format(invoice.invoiceDate()),
-            "period", invoice -> MONTH.format(invoice.period().from()),
-            "number", Invoice::number,
-            "sellerName", invoice -> invoice.seller().name(),
-            "customerShortName", invoice -> invoice.customer().shortName(),
-            "customerName", invoice -> invoice.customer().name(),
-            "customerId", invoice -> invoice.customer().id());
+    private static final Map<String, Function<PreparedInvoice, String>> VALUES = Map.of(
+            "invoiceDate", prepared -> DATE.format(prepared.invoice().invoiceDate()),
+            "period", prepared -> MONTH.format(prepared.invoice().period().from()),
+            "number", prepared -> prepared.invoice().invoiceNumber(),
+            "sellerName", prepared -> prepared.invoice().seller().name(),
+            "customerShortName", prepared -> prepared.customer().shortName(),
+            "customerName", prepared -> prepared.customer().name(),
+            "customerId", prepared -> prepared.customer().id());
 
     private final String template;
 
@@ -100,13 +100,13 @@ final class FileNameTemplate {
         this.template = value;
     }
 
-    String fileName(Invoice invoice) {
+    String fileName(PreparedInvoice invoice) {
         Objects.requireNonNull(invoice, "invoice must not be null");
         return replace(placeholder -> sanitize(VALUES.get(placeholder).apply(invoice)));
     }
 
     /** The file name of a dry run: {@link #fileName} with {@value #DRY_RUN_SUFFIX} before the extension. */
-    String dryRunFileName(Invoice invoice) {
+    String dryRunFileName(PreparedInvoice invoice) {
         String fileName = fileName(invoice);
         int extension = fileName.length() - EXTENSION.length();
         return fileName.substring(0, extension) + DRY_RUN_SUFFIX + fileName.substring(extension);

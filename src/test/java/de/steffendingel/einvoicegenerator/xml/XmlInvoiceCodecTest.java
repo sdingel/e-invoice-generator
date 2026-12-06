@@ -30,12 +30,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /** The XML layer through its interface: round trip, unsupported format and the read-back check. */
-class XmlInvoiceCodecTest {
+public class XmlInvoiceCodecTest {
 
     private static final XmlInvoiceCodec CODEC = new XmlInvoiceCodec();
 
     /** Models that differ in everything optional; the names show up in the test report. */
-    static Stream<Arguments> invoices() {
+    public static Stream<Arguments> invoices() {
         return Stream.of(
                 Arguments.of("example with all references, contact, e-mail and one attachment", TestData.invoice()),
                 Arguments.of("without references", InvoiceBuilder.copyOf(TestData.invoice()).references(References.NONE)

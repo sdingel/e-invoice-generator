@@ -1,0 +1,392 @@
+package de.steffendingel.einvoicegenerator.zugferd;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.LineItem;
+import de.steffendingel.einvoicegenerator.api.References;
+import de.steffendingel.einvoicegenerator.api.Seller;
+import de.steffendingel.einvoicegenerator.api.TestData;
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.xml.sax.InputSource;
+
+/** Step 1 of writing a ZUGFeRD invoice: the HTML from the template. */
+class HtmlCreatorTest {
+
+    @TempDir
+    Path tempDir;
+
+    private static String create(Invoice invoice) throws IOException, InvoiceValidationException {
+        return new HtmlCreator(null, null, DisplayFormat.defaults()).create(invoice);
+    }
+
+    private HtmlCreator own(String template) throws IOException {
+        return new HtmlCreator(Files.writeString(tempDir.resolve("own.ftlh"), template), null,
+                DisplayFormat.defaults());
+    }
+
+    private static Invoice withBuyer(Buyer buyer) {
+        return InvoiceBuilder.copyOf(TestData.invoice()).buyer(buyer).build();
+    }
+
+    /** Parses the output as XML, as openhtmltopdf does; fails if it is not well-formed. */
+    private static void assertWellFormedXhtml(String xhtml) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.newDocumentBuilder().parse(new InputSource(new StringReader(xhtml)));
+    }
+
+    @Nested
+    class BuiltInTemplate {
+
+        @Test
+        void containsTheInvoiceDataInGermanFormat() throws Exception {
+            String html = create(TestData.invoice());
+
+            assertThat(html)
+                    .contains("Rechnung Nr. 302")
+                    .contains("Rechnungsdatum: 02.11.2026")
+                    .contains("01.10.26 – 31.10.26")
+                    .contains("37,50")
+                    .contains("Stunden")
+                    .contains("95,00 €")
+                    .contains("3.562,50 €")
+                    .contains("Umsatzsteuer 19 %")
+                    .contains("676,88 €")
+                    .contains("4.239,38 €")
+                    .contains("Zahlbar bis 02.12.2026 ohne Abzug.")
+                    .contains("Vielen Dank für Ihren Auftrag!");
+        }
+
+        @Test
+        void containsTheSeller() throws Exception {
+            assertThat(create(TestData.invoice()))
+                    .contains("Max Mustermann")
+                    .contains("Musterstraße 1")
+                    .contains("D-12345 Musterstadt")
+                    .contains("USt-IdNr.: DE123456789")
+                    .contains("Bankverbindung")
+                    .contains("IBAN: DE89 3704 0044 0532 0130 00")
+                    .contains("BIC: COBADEFFXXX")
+                    .contains("max@example.com")
+                    .contains("Tel. +49 000 0000000");
+        }
+
+        @Test
+        void showsTheTaxNumberIfThereIsNoVatId() throws Exception {
+            Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
+                    "DE89370400440532013000", null, "max@example.com", null);
+
+            String html = create(InvoiceBuilder.copyOf(TestData.invoice()).seller(seller).build());
+
+            assertThat(html).contains("Steuernummer: 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC:")
+                    .doesNotContain("Tel.");
+        }
+
+        @Test
+        void containsBuyerItemAndAttachments() throws Exception {
+            assertThat(create(TestData.invoice()))
+                    .contains("Beispiel GmbH")
+                    .contains("z. Hd. Erika Musterfrau")
+                    .contains("Beispielweg 2")
+                    .contains("54321 Beispielstadt")
+                    .contains("Beratungs- und Entwicklungsleistungen")
+                    .contains("Anlagen")
+                    .contains("Tätigkeitsnachweis 10/2026");
+        }
+
+        @Test
+        void omitsTheContactIfMissing() throws Exception {
+            Buyer buyer = TestData.buyer();
+
+            String html = create(withBuyer(new Buyer(buyer.name(), buyer.address(), buyer.customerNumber(), null,
+                    null)));
+
+            assertThat(html).doesNotContain("z. Hd.");
+        }
+
+        @Test
+        void showsTheReferencesBelowTheInvoiceDateAndTheContractInTheIntroSentence() throws Exception {
+            String html = create(TestData.invoice());
+
+            assertThat(html)
+                    .contains("Ihre Bestellnummer: 4500012345")
+                    .contains("Ihre Referenz: ABC-123")
+                    .contains("Lieferantennummer: 70001234")
+                    .doesNotContain("Unsere")
+                    .doesNotContain("Vertrag:")
+                    .contains("Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:");
+            assertThat(html.indexOf("Rechnungsdatum:")).isLessThan(html.indexOf("Ihre Bestellnummer:"));
+            assertThat(html.indexOf("Rechnung Nr. 302")).isLessThan(html.indexOf("Gemäß unserem"));
+        }
+
+        @Test
+        void hasNoSalutationAndNoClosing() throws Exception {
+            assertThat(create(TestData.invoice()))
+                    .doesNotContain("Sehr geehrte")
+                    .doesNotContain("Mit freundlichen Grüßen")
+                    .contains("Vielen Dank für Ihren Auftrag!");
+        }
+
+        @Test
+        void hasNoIntroSentenceWithoutContract() throws Exception {
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).references(References.NONE).build();
+
+            assertThat(create(invoice)).doesNotContain("Gemäß").doesNotContain("in Rechnung gestellt");
+        }
+
+        @Test
+        void showsOnlyTheReferencesThatArePresent() throws Exception {
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice())
+                    .references(new References(null, "4500012345", null, null)).build();
+
+            assertThat(create(invoice))
+                    .contains("Ihre Bestellnummer: 4500012345")
+                    .doesNotContain("Vertrag")
+                    .doesNotContain("Ihre Referenz")
+                    .doesNotContain("Lieferantennummer");
+        }
+
+        @Test
+        void listsAllAttachments() throws Exception {
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).attachments(List.of(
+                    new Attachment("a.pdf", "Tätigkeitsnachweis 10/2026", new byte[] {1}),
+                    new Attachment("b.pdf", "Reisekosten 10/2026", new byte[] {1}))).build();
+
+            assertThat(create(invoice)).contains("Tätigkeitsnachweis 10/2026").contains("Reisekosten 10/2026")
+                    .doesNotContain("a.pdf");
+        }
+
+        @Test
+        void omitsAttachmentsSectionWithoutAttachments() throws Exception {
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).attachments(List.of()).build();
+
+            assertThat(create(invoice)).doesNotContain("Anlagen");
+        }
+
+        @Test
+        void escapesSpecialCharactersAndStaysWellFormed() throws Exception {
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice())
+                    .buyer(new Buyer("Müller & Söhne <GmbH>", new Address("Weg \"A\" 1", "54321", "Ort", "DE"),
+                            "K-1", null, "<Chef>"))
+                    .item(new LineItem("Beratung & Entwicklung", TestData.item().quantity(), TestData.item().unit(),
+                            TestData.item().unitPrice(), TestData.item().vatRate()))
+                    .references(new References("Vertrag <A&B>", null, null, null))
+                    .build();
+
+            String html = create(invoice);
+
+            assertThat(html)
+                    .contains("Müller &amp; Söhne &lt;GmbH&gt;")
+                    .contains("Beratung &amp; Entwicklung")
+                    .contains("z. Hd. &lt;Chef&gt;")
+                    .contains("Gemäß unserem Vertrag &lt;A&amp;B&gt; werden")
+                    .doesNotContain("<GmbH>");
+            assertWellFormedXhtml(html);
+        }
+
+        @Test
+        void producesWellFormedXhtml() throws Exception {
+            assertWellFormedXhtml(create(TestData.invoice()));
+        }
+    }
+
+    /** The part of the built-in template for cancellations. */
+    @Nested
+    class Cancellation {
+
+        @Test
+        void isTitledStornorechnungAndCancelsTheOriginalCompletely() throws Exception {
+            String html = create(TestData.cancellation());
+
+            assertThat(html)
+                    .contains("<title>Stornorechnung Nr. 310</title>")
+                    .contains("<meta name=\"subject\" content=\"Stornorechnung Nr. 310\"/>")
+                    .contains("<p class=\"title\">Stornorechnung Nr. 310</p>")
+                    .contains("Rechnungsdatum: 01.12.2026")
+                    .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
+                    .doesNotContain("in Rechnung gestellt")
+                    .doesNotContain("Grund der Stornierung")
+                    .contains("Wird mit der korrigierten Rechnung verrechnet.")
+                    .doesNotContain("Vielen Dank für Ihren Auftrag!")
+                    .doesNotContain("Anlagen")
+                    .doesNotContain("Gutschrift");
+        }
+
+        @Test
+        void hasNoBankDetails() throws Exception {
+            assertThat(create(TestData.cancellation()))
+                    .doesNotContain("Bankverbindung")
+                    .doesNotContain("IBAN")
+                    .doesNotContain("BIC");
+        }
+
+        @Test
+        void showsQuantityAndAmountsWithAMinusSignButNotTheRate() throws Exception {
+            assertThat(create(TestData.cancellation()))
+                    .contains("Gesamtpreis")
+                    .contains("Rechnungsbetrag")
+                    .contains(">-37,50<")
+                    .contains(">95,00 €<")
+                    .contains(">-3.562,50 €<")
+                    .contains(">-676,88 €<")
+                    .contains(">-4.239,38 €<")
+                    .doesNotContain("-95,00");
+        }
+
+        @Test
+        void showsTheReasonIfGiven() throws Exception {
+            String html = create(TestData.cancellation("Falscher Stundensatz & Zeitraum"));
+
+            assertThat(html).contains("Grund der Stornierung: Falscher Stundensatz &amp; Zeitraum");
+            assertWellFormedXhtml(html);
+        }
+
+        @Test
+        void anInvoiceIsStillTitledRechnung() throws Exception {
+            assertThat(create(TestData.invoice()))
+                    .contains("<title>Rechnung Nr. 302</title>")
+                    .contains("<meta name=\"subject\" content=\"Rechnung Nr. 302\"/>")
+                    .doesNotContain("Storn");
+        }
+    }
+
+    @Nested
+    class Logo {
+
+        @Test
+        void isOmittedWithoutLogo() throws Exception {
+            assertThat(create(TestData.invoice())).doesNotContain("<img");
+        }
+
+        @Test
+        void isGivenToTheTemplateAsUri() throws Exception {
+            String html = new HtmlCreator(null, "file:/config/logo.pdf", DisplayFormat.defaults())
+                    .create(TestData.invoice());
+
+            assertThat(html).contains("<img src=\"file:/config/logo.pdf\"");
+        }
+    }
+
+    @Nested
+    class OwnTemplate {
+
+        @Test
+        void isUsedInsteadOfTheBuiltInOne() throws Exception {
+            HtmlCreator creator = own("<p>${invoice.invoiceNumber} ${invoice.buyer.name}"
+                    + " ${format.money(invoice.totals.grossAmount)} ${invoice.buyer.customerNumber}</p>");
+
+            assertThat(creator.create(TestData.invoice())).isEqualTo("<p>302 Beispiel GmbH 4.239,38 € K-4711</p>");
+        }
+
+        @Test
+        void providesTheCurrency() throws Exception {
+            HtmlCreator creator = own("<p>Alle Beträge in ${invoice.currency}</p>");
+            Invoice inDkk = InvoiceBuilder.copyOf(TestData.invoice()).currency("DKK").build();
+
+            assertThat(creator.create(TestData.invoice())).isEqualTo("<p>Alle Beträge in EUR</p>");
+            assertThat(creator.create(inDkk)).isEqualTo("<p>Alle Beträge in DKK</p>");
+        }
+
+        @Test
+        void providesOnlyInvoiceFormatAndLogo() throws Exception {
+            HtmlCreator creator = own("<p>${.data_model?keys?sort?join(\",\")}</p>");
+
+            assertThat(creator.create(TestData.invoice())).isEqualTo("<p>format,invoice</p>");
+        }
+
+        @Test
+        void usesTheConfiguredFormats() throws Exception {
+            Path template = Files.writeString(tempDir.resolve("own.ftlh"),
+                    "<p>${format.money(invoice.totals.grossAmount)} ${format.hours(invoice.item.quantity)}"
+                            + " ${format.vatRate(invoice.item.vatRate)} ${format.date(invoice.invoiceDate)}"
+                            + " ${format.shortDate(invoice.dueDate)} ${format.month(invoice.period.from)}</p>");
+            DisplayFormat english = new DisplayFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
+                    "0 %", ".", ",");
+
+            String html = new HtmlCreator(template, null, english).create(TestData.invoice());
+
+            assertThat(html).isEqualTo("<p>€4,239.38 37.5 19 % 11/02/2026 12/2/26 2026-10</p>");
+        }
+
+        @Test
+        void printsNumbersWithoutHelperIndependentOfTheLocale() throws Exception {
+            HtmlCreator creator = own("<p>${invoice.item.quantity} ${invoice.totals.grossAmount}"
+                    + " ${invoice.item.vatRate * 1000}</p>");
+            Locale before = Locale.getDefault();
+            Locale.setDefault(Locale.GERMANY);
+            try {
+                assertThat(creator.create(TestData.invoice())).isEqualTo("<p>37.5 4239.38 19000</p>");
+            } finally {
+                Locale.setDefault(before);
+            }
+        }
+
+        @Test
+        void reportsErrorsWithTemplateNameAndPositionAsValidationFinding() throws IOException {
+            HtmlCreator creator = new HtmlCreator(Files.writeString(tempDir.resolve("broken.ftlh"),
+                    "<p>\n${invoice.buyer.nam}</p>"), null, DisplayFormat.defaults());
+
+            assertThatThrownBy(() -> creator.create(TestData.invoice()))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessageStartingWith("error in template broken.ftlh: ")
+                    .hasMessageContaining("invoice.buyer.nam")
+                    .hasMessageContaining("line 2");
+        }
+
+        @Test
+        void reportsSyntaxErrorsAtConstruction() throws IOException {
+            Path template = Files.writeString(tempDir.resolve("syntax.ftlh"), "<p><#if></p>");
+
+            assertThatThrownBy(() -> new HtmlCreator(template, null, DisplayFormat.defaults()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("syntax.ftlh");
+        }
+
+        @Test
+        void cannotIncludeOtherTemplates() throws IOException {
+            Files.writeString(tempDir.resolve("other.ftlh"), "<p>other</p>");
+            HtmlCreator creator = own("<#include \"other.ftlh\">");
+
+            assertThatThrownBy(() -> creator.create(TestData.invoice()))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessageContaining("other.ftlh");
+        }
+
+        @Test
+        void cannotCreateJavaObjects() throws IOException {
+            HtmlCreator creator = own(
+                    "<#assign exec = \"freemarker.template.utility.Execute\"?new()>${exec(\"echo hacked\")}");
+
+            assertThatThrownBy(() -> creator.create(TestData.invoice()))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessageContaining("own.ftlh")
+                    .hasMessageContaining("freemarker.template.utility.Execute");
+        }
+
+        @Test
+        void mustExist() {
+            assertThatThrownBy(() -> new HtmlCreator(tempDir.resolve("missing.ftlh"), null, DisplayFormat.defaults()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("template not found");
+        }
+    }
+}

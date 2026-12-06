@@ -4,17 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.InvoiceType;
+import de.steffendingel.einvoicegenerator.api.LineItem;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.api.References;
+import de.steffendingel.einvoicegenerator.api.Unit;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
-import de.steffendingel.einvoicegenerator.model.Invoice;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.model.Customer;
 import de.steffendingel.einvoicegenerator.model.InvoiceRequest;
-import de.steffendingel.einvoicegenerator.model.InvoiceType;
-import de.steffendingel.einvoicegenerator.model.References;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
 
 import java.math.BigDecimal;
@@ -30,15 +36,26 @@ class InvoiceCalculatorTest {
 
     private final InvoiceCalculator calculator = new InvoiceCalculator(TestData.seller());
 
+    private static InvoiceCalculator calculator(BigDecimal vatRate, String currency) {
+        return new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null),
+                new CancellationNote(null), new TimesheetLabel(null), vatRate, currency);
+    }
+
+    private static InvoiceRequest request(Customer customer, BillingPeriod period, String hours, LocalDate date) {
+        return new InvoiceRequest(customer, period, new BigDecimal(hours), date, null, TestData.TIMESHEET_FILE_NAME,
+                TestData.timesheet());
+    }
+
     @Test
     void calculatesTheExampleFromTheProofOfConcept() {
         Invoice invoice = calculator.calculate(TestData.request("37.5"), "302");
 
-        assertThat(invoice.number()).isEqualTo("302");
-        assertThat(invoice.netAmount()).isEqualByComparingTo("3562.50");
-        assertThat(invoice.vatRate()).isEqualByComparingTo("19");
-        assertThat(invoice.vatAmount()).isEqualByComparingTo("676.88"); // 676.875 rounded half up
-        assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
+        assertThat(invoice.type()).isEqualTo(InvoiceType.INVOICE);
+        assertThat(invoice.invoiceNumber()).isEqualTo("302");
+        assertThat(invoice.totals().netAmount()).isEqualByComparingTo("3562.50");
+        assertThat(invoice.item().vatRate()).isEqualByComparingTo("19");
+        assertThat(invoice.totals().vatAmount()).isEqualByComparingTo("676.88"); // 676.875 rounded half up
+        assertThat(invoice.totals().grossAmount()).isEqualByComparingTo("4239.38");
     }
 
     @ParameterizedTest(name = "{0} %: {1} € VAT")
@@ -50,62 +67,66 @@ class InvoiceCalculatorTest {
             "19.5, 694.69",   // 694.6875
     })
     void usesTheConfiguredVatRate(BigDecimal rate, String vat) {
-        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
-                new PaymentNote(null), new CancellationNote(null), rate, Settings.DEFAULT_CURRENCY);
+        Invoice invoice = calculator(rate, Settings.DEFAULT_CURRENCY).calculate(TestData.request("37.5"), "302");
 
-        Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
-
-        assertThat(invoice.vatRate()).isEqualByComparingTo(rate);
-        assertThat(invoice.netAmount()).isEqualByComparingTo("3562.50");
-        assertThat(invoice.vatAmount()).isEqualByComparingTo(vat);
-        assertThat(invoice.grossAmount()).isEqualByComparingTo(new BigDecimal("3562.50").add(new BigDecimal(vat)));
+        assertThat(invoice.item().vatRate()).isEqualByComparingTo(rate);
+        assertThat(invoice.totals().netAmount()).isEqualByComparingTo("3562.50");
+        assertThat(invoice.totals().vatAmount()).isEqualByComparingTo(vat);
+        assertThat(invoice.totals().grossAmount())
+                .isEqualByComparingTo(new BigDecimal("3562.50").add(new BigDecimal(vat)));
     }
 
     @Test
-    void usesNineteenPercentByDefault() {
-        assertThat(calculator.calculate(TestData.request("37.5"), "302").vatRate())
-                .isEqualByComparingTo(Settings.DEFAULT_VAT_RATE)
-                .isEqualByComparingTo("19");
-    }
+    void usesNineteenPercentAndEuroByDefault() {
+        Invoice invoice = calculator.calculate(TestData.request("37.5"), "302");
 
-    @Test
-    void usesEuroByDefault() {
-        assertThat(calculator.calculate(TestData.request("37.5"), "302").currency())
-                .isEqualTo(Settings.DEFAULT_CURRENCY)
-                .isEqualTo("EUR");
+        assertThat(invoice.item().vatRate()).isEqualByComparingTo(Settings.DEFAULT_VAT_RATE).isEqualByComparingTo("19");
+        assertThat(invoice.currency()).isEqualTo(Settings.DEFAULT_CURRENCY).isEqualTo("EUR");
     }
 
     @Test
     void usesTheConfiguredCurrency() {
-        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
-                new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, "DKK");
-
-        Invoice invoice = configured.calculate(TestData.request("37.5"), "302");
+        Invoice invoice = calculator(Settings.DEFAULT_VAT_RATE, "DKK").calculate(TestData.request("37.5"), "302");
 
         assertThat(invoice.currency()).isEqualTo("DKK");
-        assertThat(invoice.netAmount()).isEqualByComparingTo("3562.50"); // amounts do not depend on the currency
-        assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
+        assertThat(invoice.totals().netAmount()).isEqualByComparingTo("3562.50"); // amounts do not depend on it
+        assertThat(invoice.totals().grossAmount()).isEqualByComparingTo("4239.38");
     }
 
     @Test
-    void formatsThePaymentNote() {
-        assertThat(calculator.calculate(TestData.request("37.5"), "302").paymentNote())
+    void formatsThePaymentNoteAsPaymentTerms() {
+        assertThat(calculator.calculate(TestData.request("37.5"), "302").paymentTerms())
                 .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
 
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), format,
-                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
-        assertThat(configured.calculate(TestData.request("37.5"), "302").paymentNote())
+                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new CancellationNote(null),
+                new TimesheetLabel(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
+        assertThat(configured.calculate(TestData.request("37.5"), "302").paymentTerms())
                 .isEqualTo("Due within 30 days (2026-12-02).");
+    }
+
+    @Test
+    void theTimesheetIsTheOnlyAttachmentWithTheFormattedLabel() {
+        Invoice invoice = calculator.calculate(TestData.request("37.5"), "302");
+
+        assertThat(invoice.attachments()).containsExactly(new Attachment(TestData.TIMESHEET_FILE_NAME,
+                "Tätigkeitsnachweis 10/2026", TestData.timesheet()));
+
+        InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
+                new PaymentNote(null), new CancellationNote(null), new TimesheetLabel("Stundennachweis {period}"),
+                Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
+        assertThat(configured.calculate(TestData.request("37.5"), "302").attachments())
+                .singleElement().extracting(Attachment::description).isEqualTo("Stundennachweis 10/2026");
     }
 
     @Test
     void amountsHaveTwoDecimalPlaces() {
         Invoice invoice = calculator.calculate(TestData.request("37.5"), "302");
 
-        assertThat(invoice.netAmount().scale()).isEqualTo(2);
-        assertThat(invoice.vatAmount().scale()).isEqualTo(2);
-        assertThat(invoice.grossAmount().scale()).isEqualTo(2);
+        assertThat(invoice.totals().netAmount().scale()).isEqualTo(2);
+        assertThat(invoice.totals().vatAmount().scale()).isEqualTo(2);
+        assertThat(invoice.totals().grossAmount().scale()).isEqualTo(2);
     }
 
     @ParameterizedTest(name = "{0} h × {1} € = {2} € net, {3} € VAT")
@@ -118,14 +139,12 @@ class InvoiceCalculatorTest {
             "1,      0.01,   0.01,    0.00",   // VAT 0.0019 rounds to zero
     })
     void roundsHalfUpToCents(String hours, String rate, String net, String vat) {
-        InvoiceRequest request = new InvoiceRequest(TestData.customer(new BigDecimal(rate), 30),
-                BillingPeriod.of(YearMonth.of(2026, 10)), new BigDecimal(hours), LocalDate.of(2026, 11, 2), null);
+        Invoice invoice = calculator.calculate(request(TestData.customer(new BigDecimal(rate), 30),
+                BillingPeriod.of(YearMonth.of(2026, 10)), hours, LocalDate.of(2026, 11, 2)), "1");
 
-        Invoice invoice = calculator.calculate(request, "1");
-
-        assertThat(invoice.netAmount()).isEqualByComparingTo(net);
-        assertThat(invoice.vatAmount()).isEqualByComparingTo(vat);
-        assertThat(invoice.grossAmount()).isEqualByComparingTo(new BigDecimal(net).add(new BigDecimal(vat)));
+        assertThat(invoice.totals().netAmount()).isEqualByComparingTo(net);
+        assertThat(invoice.totals().vatAmount()).isEqualByComparingTo(vat);
+        assertThat(invoice.totals().grossAmount()).isEqualByComparingTo(new BigDecimal(net).add(new BigDecimal(vat)));
     }
 
     @ParameterizedTest(name = "{0} + {1} days = {2}")
@@ -137,106 +156,105 @@ class InvoiceCalculatorTest {
             "2026-11-06, 15, 2026-11-21",  // Saturday: not moved to the next working day
     })
     void dueDateIsInvoiceDatePlusPaymentTerm(LocalDate invoiceDate, int days, LocalDate expectedDueDate) {
-        InvoiceRequest request = new InvoiceRequest(TestData.customer(new BigDecimal("95.00"), days),
-                BillingPeriod.previousMonthOf(invoiceDate), BigDecimal.ONE, invoiceDate, null);
+        InvoiceRequest request = request(TestData.customer(new BigDecimal("95.00"), days),
+                BillingPeriod.previousMonthOf(invoiceDate), "1", invoiceDate);
 
         assertThat(calculator.calculate(request, "1").dueDate()).isEqualTo(expectedDueDate);
     }
 
     @Test
-    void takesOverRequestDataUnchanged() {
+    void takesBuyerAndLineItemFromTheCustomer() {
         InvoiceRequest request = TestData.request("37.5");
+        Customer customer = request.customer();
 
         Invoice invoice = calculator.calculate(request, "302");
 
         assertThat(invoice.invoiceDate()).isEqualTo(request.invoiceDate());
         assertThat(invoice.period()).isEqualTo(request.period());
-        assertThat(invoice.customer()).isEqualTo(request.customer());
+        assertThat(invoice.buyer()).isEqualTo(new Buyer(customer.name(), customer.address(),
+                customer.customerNumber(), customer.email(), customer.contact()));
         assertThat(invoice.seller()).isEqualTo(TestData.seller());
-        assertThat(invoice.hours()).isEqualByComparingTo("37.5");
-        assertThat(invoice.hourlyRate()).isEqualByComparingTo("95.00");
-        assertThat(invoice.references()).isEqualTo(TestData.references());
+        assertThat(invoice.item()).isEqualTo(new LineItem(customer.itemName(), new BigDecimal("37.5"), Unit.HOUR,
+                new BigDecimal("95.00"), new BigDecimal("19")));
+        assertThat(invoice.references()).isEqualTo(TestData.invoiceReferences());
     }
 
     @Test
     void requiresSellerAndRequest() {
         assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(null));
-        assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null), null, Settings.DEFAULT_CURRENCY));
-        assertThatNullPointerException().isThrownBy(() -> new InvoiceCalculator(TestData.seller(),
-                DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null), Settings.DEFAULT_VAT_RATE, null));
+        assertThatNullPointerException().isThrownBy(() -> calculator(null, Settings.DEFAULT_CURRENCY));
+        assertThatNullPointerException().isThrownBy(() -> calculator(Settings.DEFAULT_VAT_RATE, null));
         assertThatNullPointerException().isThrownBy(() -> calculator.calculate(null, "1"));
     }
 
     @Nested
     class Cancellation {
 
-        private final StoredInvoice original = TestData.storedInvoice();
+        private final Invoice original = TestData.invoice();
 
         @Test
-        void negatesHoursAndAmountsOfTheOriginal() {
+        void negatesQuantityAndAmountsOfTheOriginal() {
             Invoice cancellation = calculator.calculateCancellation(original, TestData.customer(),
                     TestData.CANCELLATION_DATE, null, "310");
 
             assertThat(cancellation.type()).isEqualTo(InvoiceType.CANCELLATION);
             assertThat(cancellation.isCancellation()).isTrue();
-            assertThat(cancellation.number()).isEqualTo("310");
-            assertThat(cancellation.hours()).isEqualByComparingTo("-37.5");
-            assertThat(cancellation.hourlyRate()).isEqualByComparingTo("95.00");
-            assertThat(cancellation.netAmount()).isEqualTo(new BigDecimal("-3562.50"));
-            assertThat(cancellation.vatAmount()).isEqualTo(new BigDecimal("-676.88")); // -676.875 rounded half up
-            assertThat(cancellation.grossAmount()).isEqualTo(new BigDecimal("-4239.38"));
-            assertThat(cancellation.grossAmount().add(original.grossAmount())).isZero();
+            assertThat(cancellation.invoiceNumber()).isEqualTo("310");
+            assertThat(cancellation.item().quantity()).isEqualByComparingTo("-37.5");
+            assertThat(cancellation.item().unitPrice()).isEqualByComparingTo("95.00");
+            assertThat(cancellation.totals().netAmount()).isEqualTo(new BigDecimal("-3562.50"));
+            assertThat(cancellation.totals().vatAmount()).isEqualTo(new BigDecimal("-676.88"));
+            assertThat(cancellation.totals().grossAmount()).isEqualTo(new BigDecimal("-4239.38"));
+            assertThat(cancellation.totals().grossAmount().add(original.totals().grossAmount())).isZero();
         }
 
         @ParameterizedTest(name = "{0} h × {1}")
         @CsvSource({"0.25, 0.02", "0.5, 0.01", "1.25, 10.99", "37.75, 101.01", "0.01, 0.01"})
         void addsUpToZeroWithTheOriginalAlsoWhenRounding(String hours, String rate) {
-            Invoice invoice = new InvoiceCalculator(TestData.seller()).calculate(new InvoiceRequest(
-                    TestData.customer(new BigDecimal(rate), 30), TestData.invoice().period(), new BigDecimal(hours),
-                    LocalDate.of(2026, 11, 2), null), "302");
-            StoredInvoice stored = new StoredInvoice("380", invoice.number(), invoice.invoiceDate(), invoice.period(),
-                    invoice.hours(), invoice.hourlyRate(), invoice.vatRate(), invoice.currency(), invoice.netAmount(),
-                    invoice.vatAmount(), invoice.grossAmount(), invoice.references(), "Beispiel GmbH",
-                    TestData.customer().address(), null);
+            Invoice invoice = calculator.calculate(request(TestData.customer(new BigDecimal(rate), 30),
+                    original.period(), hours, LocalDate.of(2026, 11, 2)), "302");
 
-            Invoice cancellation = calculator.calculateCancellation(stored, TestData.customer(),
+            Invoice cancellation = calculator.calculateCancellation(invoice, TestData.customer(),
                     TestData.CANCELLATION_DATE, null, "310");
 
-            assertThat(cancellation.netAmount()).isEqualTo(invoice.netAmount().negate());
-            assertThat(cancellation.vatAmount()).isEqualTo(invoice.vatAmount().negate());
-            assertThat(cancellation.grossAmount()).isEqualTo(invoice.grossAmount().negate());
+            assertThat(cancellation.totals().netAmount()).isEqualTo(invoice.totals().netAmount().negate());
+            assertThat(cancellation.totals().vatAmount()).isEqualTo(invoice.totals().vatAmount().negate());
+            assertThat(cancellation.totals().grossAmount()).isEqualTo(invoice.totals().grossAmount().negate());
         }
 
         @Test
-        void takesPeriodReferencesVatRateAndCurrencyFromTheOriginal() {
-            StoredInvoice inDkk = new StoredInvoice("380", "302", LocalDate.of(2026, 11, 2),
-                    BillingPeriod.of(YearMonth.of(2026, 9)), new BigDecimal("10"), new BigDecimal("100"),
-                    new BigDecimal("7"), "DKK", new BigDecimal("1000.00"), new BigDecimal("70.00"),
-                    new BigDecimal("1070.00"), new References(null, "4711", null, null), "Beispiel GmbH",
-                    TestData.customer().address(), null);
+        void takesPeriodReferencesLineItemAndCurrencyFromTheOriginal() {
+            Invoice inDkk = InvoiceBuilder.copyOf(original).period(BillingPeriod.of(YearMonth.of(2026, 9)))
+                    .item(new LineItem("Altes Leistungsangebot", new BigDecimal("10"), Unit.HOUR,
+                            new BigDecimal("100"), new BigDecimal("7")))
+                    .currency("DKK").references(new References(null, "4711", null, null)).build();
             // configured differently since the original was created
-            InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
-                    new PaymentNote(null), new CancellationNote(null), new BigDecimal("19"), "EUR");
+            InvoiceCalculator configured = calculator(new BigDecimal("19"), "EUR");
 
             Invoice cancellation = configured.calculateCancellation(inDkk, TestData.customer(),
                     TestData.CANCELLATION_DATE, null, "310");
 
             assertThat(cancellation.period()).isEqualTo(BillingPeriod.of(YearMonth.of(2026, 9)));
             assertThat(cancellation.references()).isEqualTo(new References(null, "4711", null, null));
-            assertThat(cancellation.vatRate()).isEqualByComparingTo("7");
+            assertThat(cancellation.item().name()).isEqualTo("Altes Leistungsangebot"); // not the customer's
+            assertThat(cancellation.item().vatRate()).isEqualByComparingTo("7");
+            assertThat(cancellation.item().unitPrice()).isEqualByComparingTo("100"); // not the customer's 95.00
             assertThat(cancellation.currency()).isEqualTo("DKK");
-            assertThat(cancellation.hourlyRate()).isEqualByComparingTo("100"); // not the customer's 95.00
-            assertThat(cancellation.grossAmount()).isEqualTo(new BigDecimal("-1070.00"));
+            assertThat(cancellation.totals().grossAmount()).isEqualTo(new BigDecimal("-1070.00"));
         }
 
         @Test
-        void takesCustomerAndSellerFromTheConfiguration() {
-            Invoice cancellation = calculator.calculateCancellation(original, TestData.customer(),
-                    TestData.CANCELLATION_DATE, null, "310");
+        void takesBuyerAndSellerWithoutBankDetailsFromTheConfiguration() {
+            Customer customer = TestData.customer();
 
-            assertThat(cancellation.customer()).isEqualTo(TestData.customer());
-            assertThat(cancellation.seller()).isEqualTo(TestData.seller());
+            Invoice cancellation = calculator.calculateCancellation(original, customer, TestData.CANCELLATION_DATE,
+                    null, "310");
+
+            assertThat(cancellation.buyer()).isEqualTo(new Buyer(customer.name(), customer.address(),
+                    customer.customerNumber(), customer.email(), customer.contact()));
+            assertThat(cancellation.seller()).isEqualTo(TestData.seller().withoutBankDetails());
+            assertThat(cancellation.seller().iban()).isNull();
+            assertThat(cancellation.attachments()).isEmpty();
         }
 
         @Test
@@ -248,7 +266,7 @@ class InvoiceCalculatorTest {
             assertThat(cancellation.dueDate()).isNull();
             assertThat(cancellation.precedingInvoice()).isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
             assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
-            assertThat(cancellation.paymentNote()).isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
+            assertThat(cancellation.paymentTerms()).isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
         }
 
         @Test
@@ -262,10 +280,10 @@ class InvoiceCalculatorTest {
             InvoiceCalculator configured = new InvoiceCalculator(TestData.seller(), DisplayFormat.defaults(),
                     new PaymentNote(null), new CancellationNote(
                             "Storno vom {invoiceDate} zu Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}."),
-                    Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
+                    new TimesheetLabel(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY);
 
             assertThat(configured.calculateCancellation(original, TestData.customer(), TestData.CANCELLATION_DATE,
-                    null, "310").paymentNote())
+                    null, "310").paymentTerms())
                     .isEqualTo("Storno vom 01.12.2026 zu Rechnung 302 vom 02.11.2026.");
         }
 
@@ -287,7 +305,7 @@ class InvoiceCalculatorTest {
         @Test
         void rejectsTheCancellationOfACancellation() {
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> calculator.calculateCancellation(TestData.storedCancellation(),
+                    .isThrownBy(() -> calculator.calculateCancellation(TestData.cancellation(),
                             TestData.customer(), TestData.CANCELLATION_DATE, null, "311"))
                     .withMessage("invoice 310 is itself a cancellation of invoice 302 and cannot be cancelled");
         }

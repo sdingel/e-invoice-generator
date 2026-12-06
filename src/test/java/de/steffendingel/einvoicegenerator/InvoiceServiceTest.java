@@ -5,19 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
 import de.steffendingel.einvoicegenerator.archive.InvoiceArchive;
-import de.steffendingel.einvoicegenerator.einvoice.EInvoiceReader;
-import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
-import de.steffendingel.einvoicegenerator.model.Timesheet;
-import de.steffendingel.einvoicegenerator.model.ValidationResult;
 import de.steffendingel.einvoicegenerator.numbering.InvoiceNumberSource;
-import de.steffendingel.einvoicegenerator.pdf.PdfAValidator;
-import de.steffendingel.einvoicegenerator.pdf.PdfPageAppender;
-import de.steffendingel.einvoicegenerator.pdf.PdfTextVerifier;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,23 +24,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The flow of {@link InvoiceService} with simple stand-ins for the steps, so that every failure can be
- * provoked. The real implementations are tested in {@link InvoiceServiceIntegrationTest}.
+ * The flow of {@link InvoiceService} with simple stand-ins for counter, codec and archive, so that every failure
+ * can be provoked. The real implementations are tested in {@link InvoiceServiceIntegrationTest}.
  */
 class InvoiceServiceTest {
-
-    private static final Timesheet TIMESHEET = new Timesheet("ts.pdf", "Stundennachweis 10/2026", "TS".getBytes());
 
     /** Invoice counter in memory. */
     static final class Numbers implements InvoiceNumberSource {
         long next = 302;
+        IOException markUsedFailure;
 
         @Override
         public String peekNext() {
@@ -52,10 +45,47 @@ class InvoiceServiceTest {
 
         @Override
         public void markUsed(String number) throws IOException {
+            if (markUsedFailure != null) {
+                throw markUsedFailure;
+            }
             if (!number.equals(peekNext())) {
                 throw new IOException("unexpected number " + number);
             }
             next++;
+        }
+    }
+
+    /**
+     * A codec that writes "ZUGFeRD <number>" and reads back what it has written (or what {@link #put} gives it);
+     * anything else cannot be read. Writing fails with {@link #findings}, if set.
+     */
+    static final class Codec implements InvoiceCodec {
+        final Map<String, InvoiceWithFormat> contents = new LinkedHashMap<>();
+        final List<InvoiceWithFormat> written = new ArrayList<>();
+        String findings;
+
+        void put(String content, Invoice invoice) {
+            contents.put(content, new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD));
+        }
+
+        @Override
+        public byte[] writeInvoice(InvoiceWithFormat invoiceWithFormat) throws InvoiceValidationException {
+            written.add(invoiceWithFormat);
+            if (findings != null) {
+                throw new InvoiceValidationException(findings);
+            }
+            String content = "ZUGFeRD " + invoiceWithFormat.invoice().invoiceNumber();
+            contents.put(content, invoiceWithFormat);
+            return content.getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException {
+            InvoiceWithFormat read = contents.get(new String(input, StandardCharsets.UTF_8));
+            if (read == null) {
+                throw new InvoiceValidationException("the PDF contains no embedded factur-x.xml");
+            }
+            return read;
         }
     }
 
@@ -66,6 +96,7 @@ class InvoiceServiceTest {
     static class Archive implements InvoiceArchive {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         final Map<String, byte[]> dryRuns = new LinkedHashMap<>();
+        IOException storeFailure;
 
         @Override
         public List<String> find(Customer customer, BillingPeriod period) {
@@ -86,15 +117,18 @@ class InvoiceServiceTest {
         }
 
         @Override
-        public String store(Invoice invoice, byte[] eInvoice) {
-            String name = invoice.number() + "_" + invoice.customer().id() + ".pdf";
+        public String store(PreparedInvoice invoice, byte[] eInvoice) throws IOException {
+            if (storeFailure != null) {
+                throw storeFailure;
+            }
+            String name = invoice.invoice().invoiceNumber() + "_" + invoice.customer().id() + ".pdf";
             files.put(name, eInvoice);
             return name;
         }
 
         @Override
-        public String storeDryRun(Invoice invoice, byte[] eInvoice) {
-            String name = invoice.number() + "_" + invoice.customer().id() + "-dry-run.pdf";
+        public String storeDryRun(PreparedInvoice invoice, byte[] eInvoice) {
+            String name = invoice.invoice().invoiceNumber() + "_" + invoice.customer().id() + "-dry-run.pdf";
             dryRuns.put(name, eInvoice);
             return name;
         }
@@ -110,48 +144,33 @@ class InvoiceServiceTest {
     }
 
     private final Numbers numbers = new Numbers();
+    private final Codec codec = new Codec();
     private final Archive archive = new Archive();
-    private final List<Step> completed = new ArrayList<>();
-
-    private PdfTextVerifier textVerifier = (pdf, expected) -> ValidationResult.valid("text ok");
-    private DisplayFormat format = DisplayFormat.defaults();
-    private PdfPageAppender appender = (base, attachments) -> concat(base, attachments.toArray(byte[][]::new));
-    private PdfAValidator pdfAValidator = pdf -> ValidationResult.valid("PDF/A-3b compliant");
-    private de.steffendingel.einvoicegenerator.einvoice.EInvoiceValidator eInvoiceValidator =
-            eInvoice -> ValidationResult.valid("valid e-invoice");
-    private EInvoiceReader reader = eInvoice -> TestData.storedInvoice();
 
     private InvoiceService service() {
-        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
-                (invoice, labels) -> "<html>" + invoice.number() + " " + labels + "</html>",
-                xhtml -> ("PDF[" + xhtml + "]").getBytes(StandardCharsets.UTF_8),
-                textVerifier, format, appender, pdfAValidator,
-                (invoice, timesheets) -> ("<xml>" + invoice.number() + "</xml>").getBytes(StandardCharsets.UTF_8),
-                (pdf, xml) -> concat(pdf, xml),
-                eInvoiceValidator, archive, reader);
+        return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()), codec, archive);
     }
 
-    private Invoice prepared() throws IOException {
+    private PreparedInvoice prepared() throws IOException {
         return service().prepare(TestData.request("37.5"));
     }
 
     @Test
-    void prepareTakesTheNextNumberWithoutUsingItUp() throws IOException {
-        Invoice invoice = prepared();
+    void prepareBuildsTheModelWithTheNextNumberWithoutUsingItUp() throws IOException {
+        PreparedInvoice prepared = prepared();
 
-        assertThat(invoice.number()).isEqualTo("302");
-        assertThat(invoice.grossAmount()).isEqualByComparingTo("4239.38");
+        assertThat(prepared.customer()).isEqualTo(TestData.customer());
+        assertThat(prepared.invoice()).isEqualTo(TestData.invoice());
         assertThat(numbers.peekNext()).isEqualTo("302");
     }
 
     @Test
-    void generateRunsAllStepsInOrderAndUsesUpTheNumber() throws Exception {
-        String stored = service().generate(prepared(), List.of(TIMESHEET), completed::add);
+    void generateWritesZugferdStoresItAndUsesUpTheNumber() throws Exception {
+        String stored = service().generate(prepared());
 
-        assertThat(completed).containsExactly(Step.values());
+        assertThat(codec.written).containsExactly(new InvoiceWithFormat(TestData.invoice(), InvoiceFormat.ZUGFERD));
         assertThat(stored).isEqualTo("302_beispiel.pdf");
-        assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8))
-                .isEqualTo("PDF[<html>302 [Stundennachweis 10/2026]</html>]TS<xml>302</xml>");
+        assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8)).isEqualTo("ZUGFeRD 302");
         assertThat(numbers.peekNext()).isEqualTo("303");
     }
 
@@ -159,186 +178,99 @@ class InvoiceServiceTest {
     class DryRun {
 
         @Test
-        void createsTheSameEInvoiceAsTheRealRunButKeepsTheNumber() throws Exception {
-            String dryRun = service().generateDryRun(prepared(), List.of(TIMESHEET), completed::add);
+        void createsTheSameInvoiceAsTheRealRunButKeepsTheNumber() throws Exception {
+            String dryRun = service().generateDryRun(prepared());
 
-            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
-                    Step.CHECK_TEXT, Step.APPEND_TIMESHEETS, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML,
-                    Step.VALIDATE_E_INVOICE, Step.STORE_INVOICE);
             assertThat(dryRun).isEqualTo("302_beispiel-dry-run.pdf");
             assertThat(archive.files).isEmpty();
             assertThat(numbers.peekNext()).isEqualTo("302");
 
-            String stored = service().generate(prepared(), List.of(TIMESHEET), null);
+            String stored = service().generate(prepared());
 
             assertThat(archive.files.get(stored)).isEqualTo(archive.dryRuns.get(dryRun));
         }
 
         @Test
-        void worksWithoutTimesheetsAndProgressListener() throws Exception {
-            assertThat(service().generateDryRun(prepared(), null, null)).isEqualTo("302_beispiel-dry-run.pdf");
-        }
+        void storesNothingIfTheCodecFindsAProblem() throws Exception {
+            codec.findings = "error: [BR-CO-15] ...";
+            PreparedInvoice prepared = prepared();
 
-        @Test
-        void runsAllChecks() throws Exception {
-            eInvoiceValidator = eInvoice -> ValidationResult.invalid("check failed", List.of("problem"));
-            Invoice invoice = prepared();
-
-            assertThatThrownBy(() -> service().generateDryRun(invoice, List.of(TIMESHEET), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
-                            e -> assertThat(e.step()).isEqualTo(Step.VALIDATE_E_INVOICE));
+            assertThatThrownBy(() -> service().generateDryRun(prepared))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("error: [BR-CO-15] ...");
             assertThat(archive.dryRuns).isEmpty();
         }
 
         @Test
         void refusesANumberThatIsNoLongerTheNextOne() throws Exception {
-            Invoice invoice = prepared();
+            PreparedInvoice prepared = prepared();
             numbers.next = 303;
 
-            assertThatThrownBy(() -> service().generateDryRun(invoice, List.of(), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
-                            e -> assertThat(e.step()).isEqualTo(Step.CALCULATE_INVOICE));
+            assertThatThrownBy(() -> service().generateDryRun(prepared))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("302 is no longer the next number (now 303)");
+            assertThat(codec.written).isEmpty();
             assertThat(archive.dryRuns).isEmpty();
         }
     }
 
-    @Test
-    void generateWorksWithoutTimesheetsAndProgressListener() throws Exception {
-        assertThat(service().generate(prepared(), List.of(), null)).isEqualTo("302_beispiel.pdf");
-    }
-
-    @Test
-    void checksForTheInvoiceNumberAndTheTotalInTheText() throws Exception {
-        List<String> checked = new ArrayList<>();
-        textVerifier = (pdf, expected) -> {
-            checked.addAll(expected);
-            return ValidationResult.valid("ok");
-        };
-
-        service().generate(prepared(), List.of(), null);
-
-        assertThat(checked).containsExactly("302", "4.239,38 €");
-    }
-
-    @Test
-    void checksForTheTotalInTheConfiguredFormat() throws Exception {
-        List<String> checked = new ArrayList<>();
-        textVerifier = (pdf, expected) -> {
-            checked.addAll(expected);
-            return ValidationResult.valid("ok");
-        };
-        format = new DisplayFormat(null, null, null, "EUR #,##0.00", null, null, ".", ",");
-
-        service().generate(prepared(), List.of(), null);
-
-        assertThat(checked).containsExactly("302", "EUR 4,239.38");
-    }
-
     @Nested
-    class WhenAStepFails {
+    class WhenSomethingFails {
 
-        @ParameterizedTest(name = "{0}")
-        @EnumSource(value = Step.class, names = {"CHECK_TEXT", "CHECK_PDF_A", "VALIDATE_E_INVOICE"})
-        void aFailedCheckStoresNothingAndKeepsTheNumber(Step failingStep) throws IOException {
-            ValidationResult invalid = ValidationResult.invalid("check failed", List.of("problem 1", "problem 2"));
-            switch (failingStep) {
-                case CHECK_TEXT -> textVerifier = (pdf, expected) -> invalid;
-                case CHECK_PDF_A -> pdfAValidator = pdf -> invalid;
-                default -> eInvoiceValidator = eInvoice -> invalid;
-            }
-            Invoice invoice = prepared();
+        @Test
+        void findingsOfTheCodecStoreNothingAndKeepTheNumber() throws IOException {
+            codec.findings = "missing text in the PDF: \"302\"\nnot PDF/A-3b: rule 6.2.11.4.1-1: ...";
+            PreparedInvoice prepared = prepared();
 
-            assertThatThrownBy(() -> service().generate(invoice, List.of(TIMESHEET), completed::add))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
-                        assertThat(e.step()).isEqualTo(failingStep);
-                        assertThat(e.getMessage()).isEqualTo(failingStep.number() + " check failed");
-                        assertThat(e.problems()).containsExactly("problem 1", "problem 2");
-                    });
-            assertThat(completed).doesNotContain(failingStep).doesNotContain(Step.STORE_INVOICE);
+            assertThatThrownBy(() -> service().generate(prepared))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage(codec.findings);
             assertThat(archive.files).isEmpty();
             assertThat(numbers.peekNext()).isEqualTo("302");
         }
 
         @Test
-        void anExceptionInAStepNamesTheStep() throws IOException {
-            appender = (base, attachments) -> {
-                throw new IOException("attachment 1 is password-protected");
-            };
-            Invoice invoice = prepared();
-
-            assertThatThrownBy(() -> service().generate(invoice, List.of(TIMESHEET), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
-                        assertThat(e.step()).isEqualTo(Step.APPEND_TIMESHEETS);
-                        assertThat(e.getMessage()).isEqualTo("⑤ attachment 1 is password-protected");
-                    });
-            assertThat(archive.files).isEmpty();
-        }
-
-        @Test
         void refusesANumberThatIsNoLongerTheNextOne() throws Exception {
-            Invoice invoice = prepared();
+            PreparedInvoice prepared = prepared();
             numbers.next = 303; // another invoice was created in the meantime
 
-            assertThatThrownBy(() -> service().generate(invoice, List.of(), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
-                        assertThat(e.step()).isEqualTo(Step.CALCULATE_INVOICE);
-                        assertThat(e.getMessage()).contains("302 is no longer the next number (now 303)");
-                    });
+            assertThatThrownBy(() -> service().generate(prepared))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("invoice number 302 is no longer the next number (now 303); please start again");
+            assertThat(codec.written).isEmpty();
             assertThat(archive.files).isEmpty();
         }
-    }
-
-    @Nested
-    class Timesheets {
 
         @Test
-        void checkAppendsOnTrialAndValidates() throws IOException {
-            List<byte[]> validated = new ArrayList<>();
-            pdfAValidator = pdf -> {
-                validated.add(pdf);
-                return ValidationResult.valid("PDF/A-3b compliant");
-            };
+        void anErrorWhenStoringKeepsTheNumber() throws Exception {
+            archive.storeFailure = new IOException("disk full");
+            PreparedInvoice prepared = prepared();
 
-            assertThat(service().checkTimesheet(TIMESHEET).valid()).isTrue();
-            assertThat(new String(validated.get(0), StandardCharsets.UTF_8)).startsWith("PDF[").endsWith("TS");
+            assertThatThrownBy(() -> service().generate(prepared)).isInstanceOf(IOException.class)
+                    .hasMessage("disk full");
+            assertThat(numbers.peekNext()).isEqualTo("302");
         }
 
         @Test
-        void checkReportsATimesheetThatCannotBeAppended() throws IOException {
-            appender = (base, attachments) -> {
-                throw new IOException("attachment 1 is password-protected");
-            };
+        void anErrorOfTheCounterSaysThatTheInvoiceWasStored() throws Exception {
+            numbers.markUsedFailure = new IOException("counter file is read-only");
+            PreparedInvoice prepared = prepared();
 
-            ValidationResult result = service().checkTimesheet(TIMESHEET);
-
-            assertThat(result.valid()).isFalse();
-            assertThat(result.problems()).containsExactly("attachment 1 is password-protected");
+            assertThatThrownBy(() -> service().generate(prepared)).isInstanceOf(IOException.class)
+                    .hasMessage("the invoice was stored as 302_beispiel.pdf, but the invoice counter could not be"
+                            + " updated: counter file is read-only. Set it to the next number by hand.");
+            assertThat(archive.files).containsOnlyKeys("302_beispiel.pdf");
         }
     }
 
-    /**
-     * Reading stored files back: the content of each file names the {@link StoredInvoice} that the reader returns
-     * for it; unknown content cannot be read.
-     */
+    /** Reading stored files back: the codec reads what it has been given with {@link Codec#put}. */
     @Nested
     class StoredFiles {
 
-        private final Map<String, StoredInvoice> contents = new LinkedHashMap<>();
         private final BillingPeriod period = TestData.invoice().period();
 
-        @BeforeEach
-        void readByContent() {
-            reader = eInvoice -> {
-                StoredInvoice invoice = contents.get(new String(eInvoice, StandardCharsets.UTF_8));
-                if (invoice == null) {
-                    throw new IOException("the PDF contains no e-invoice XML");
-                }
-                return invoice;
-            };
-        }
-
-        private void store(String name, StoredInvoice invoice) {
-            contents.put(name, invoice);
+        private void store(String name, Invoice invoice) {
+            codec.put(name, invoice);
             archive.files.put(name, name.getBytes(StandardCharsets.UTF_8));
         }
 
@@ -350,8 +282,8 @@ class InvoiceServiceTest {
 
         @Test
         void findExistingReportsAnInvoiceThatIsNotCancelled() throws IOException {
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
-            store("303_muster.pdf", TestData.storedInvoice("303"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("303_muster.pdf", TestData.invoice("303"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of()));
@@ -359,10 +291,10 @@ class InvoiceServiceTest {
 
         @Test
         void findExistingSortsOutCancelledInvoices() throws IOException {
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
-            store("310_beispiel.pdf", TestData.storedCancellation("310", "302"));
-            store("311_beispiel.pdf", TestData.storedInvoice("311"));
-            store("312_beispiel.pdf", TestData.storedInvoice("312"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "302"));
+            store("311_beispiel.pdf", TestData.invoice("311"));
+            store("312_beispiel.pdf", TestData.invoice("312"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of("311_beispiel.pdf", "312_beispiel.pdf"),
@@ -371,8 +303,8 @@ class InvoiceServiceTest {
 
         @Test
         void findExistingIgnoresCancellationsOfOtherInvoices() throws IOException {
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
-            store("310_beispiel.pdf", TestData.storedCancellation("310", "299"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "299"));
 
             assertThat(service().findExisting(TestData.customer(), period).notCancelled())
                     .containsExactly("302_beispiel.pdf");
@@ -381,37 +313,46 @@ class InvoiceServiceTest {
         @Test
         void findExistingReportsFilesThatCannotBeRead() throws IOException {
             archive.files.put("301_beispiel.pdf", "not an e-invoice".getBytes(StandardCharsets.UTF_8));
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(),
                             List.of(new InvoiceService.UnreadableFile("301_beispiel.pdf",
-                                    "the PDF contains no e-invoice XML"))));
+                                    "the PDF contains no embedded factur-x.xml"))));
+        }
+
+        @Test
+        void aFileInAnotherFormatIsUnreadable() throws IOException {
+            codec.contents.put("301_beispiel.xml", new InvoiceWithFormat(TestData.invoice("301"), InvoiceFormat.CII));
+            archive.files.put("301_beispiel.xml", "301_beispiel.xml".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(service().findExisting(TestData.customer(), period).unreadable()).containsExactly(
+                    new InvoiceService.UnreadableFile("301_beispiel.xml", "not a ZUGFeRD invoice but CII"));
         }
 
         @Test
         void findCancellationFindsItAlsoForAnotherCustomer() throws IOException {
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
-            store("310_umbenannt.pdf", TestData.storedCancellation("310", "302"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_umbenannt.pdf", TestData.cancellation("310", "302"));
 
-            InvoiceService.CancellationSearch search = service().findCancellation(TestData.storedInvoice("302"));
+            InvoiceService.CancellationSearch search = service().findCancellation(TestData.invoice("302"));
 
             assertThat(search.cancellation()).contains(
-                    new InvoiceService.StoredFileContent("310_umbenannt.pdf", TestData.storedCancellation("310", "302")));
+                    new InvoiceService.StoredFileContent("310_umbenannt.pdf", TestData.cancellation("310", "302")));
             assertThat(search.unreadable()).isEmpty();
         }
 
         @Test
         void findCancellationFindsNothingForAnInvoiceThatIsNotCancelled() throws IOException {
-            store("302_beispiel.pdf", TestData.storedInvoice("302"));
-            store("310_beispiel.pdf", TestData.storedCancellation("310", "299"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "299"));
             archive.files.put("311_beispiel.pdf", "broken".getBytes(StandardCharsets.UTF_8));
 
-            InvoiceService.CancellationSearch search = service().findCancellation(TestData.storedInvoice("302"));
+            InvoiceService.CancellationSearch search = service().findCancellation(TestData.invoice("302"));
 
             assertThat(search.cancellation()).isEmpty();
             assertThat(search.unreadable()).containsExactly(
-                    new InvoiceService.UnreadableFile("311_beispiel.pdf", "the PDF contains no e-invoice XML"));
+                    new InvoiceService.UnreadableFile("311_beispiel.pdf", "the PDF contains no embedded factur-x.xml"));
         }
 
         @Test
@@ -422,11 +363,10 @@ class InvoiceServiceTest {
                     return List.of("weg.pdf");
                 }
             };
-            InvoiceService service = new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()),
-                    (invoice, labels) -> "", xhtml -> new byte[0], textVerifier, format, appender, pdfAValidator,
-                    (invoice, timesheets) -> new byte[0], (pdf, xml) -> pdf, eInvoiceValidator, vanishing, reader);
+            InvoiceService service = new InvoiceService(numbers, new InvoiceCalculator(TestData.seller()), codec,
+                    vanishing);
 
-            assertThat(service.findCancellation(TestData.storedInvoice()).unreadable())
+            assertThat(service.findCancellation(TestData.invoice()).unreadable())
                     .containsExactly(new InvoiceService.UnreadableFile("weg.pdf", "weg.pdf"));
         }
     }
@@ -434,109 +374,43 @@ class InvoiceServiceTest {
     @Nested
     class Cancellation {
 
-        private Invoice preparedCancellation() throws IOException {
+        private PreparedInvoice preparedCancellation() throws IOException {
             numbers.next = 310;
-            return service().prepareCancellation(TestData.storedInvoice(), TestData.customer(),
+            return service().prepareCancellation(TestData.invoice(), TestData.customer(),
                     TestData.CANCELLATION_DATE, "Falscher Stundensatz");
         }
 
         @Test
         void prepareTakesTheNextNumberWithoutUsingItUp() throws IOException {
-            Invoice cancellation = preparedCancellation();
+            PreparedInvoice cancellation = preparedCancellation();
 
-            assertThat(cancellation.isCancellation()).isTrue();
-            assertThat(cancellation.number()).isEqualTo("310");
-            assertThat(cancellation.grossAmount()).isEqualByComparingTo("-4239.38");
-            assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
+            assertThat(cancellation.customer()).isEqualTo(TestData.customer());
+            assertThat(cancellation.invoice()).isEqualTo(TestData.cancellation("Falscher Stundensatz"));
             assertThat(numbers.peekNext()).isEqualTo("310");
         }
 
         @Test
         void prepareRejectsTheCancellationOfACancellation() {
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> service().prepareCancellation(TestData.storedCancellation(), TestData.customer(),
+                    .isThrownBy(() -> service().prepareCancellation(TestData.cancellation(), TestData.customer(),
                             TestData.CANCELLATION_DATE, null))
                     .withMessageContaining("is itself a cancellation");
         }
 
         @Test
-        void generateSkipsTheTimesheetsAndUsesUpTheNumber() throws Exception {
-            appender = (base, attachments) -> {
-                throw new AssertionError("a cancellation has no timesheets to append");
-            };
+        void generateWritesStoresAndUsesUpTheNumberLikeAnInvoice() throws Exception {
+            String stored = service().generate(preparedCancellation());
 
-            String stored = service().generate(preparedCancellation(), List.of(), completed::add);
-
-            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
-                    Step.CHECK_TEXT, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML, Step.VALIDATE_E_INVOICE,
-                    Step.STORE_INVOICE, Step.INCREMENT_NUMBER);
-            assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8))
-                    .isEqualTo("PDF[<html>310 []</html>]<xml>310</xml>");
+            assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8)).isEqualTo("ZUGFeRD 310");
             assertThat(numbers.peekNext()).isEqualTo("311");
         }
 
         @Test
-        void dryRunSkipsTheTimesheetsAndKeepsTheNumber() throws Exception {
-            service().generateDryRun(preparedCancellation(), null, completed::add);
+        void dryRunKeepsTheNumber() throws Exception {
+            service().generateDryRun(preparedCancellation());
 
-            assertThat(completed).containsExactly(Step.CALCULATE_INVOICE, Step.FILL_TEMPLATE, Step.RENDER_PDF,
-                    Step.CHECK_TEXT, Step.CHECK_PDF_A, Step.CREATE_XML, Step.EMBED_XML, Step.VALIDATE_E_INVOICE,
-                    Step.STORE_INVOICE);
             assertThat(archive.dryRuns).hasSize(1);
             assertThat(numbers.peekNext()).isEqualTo("310");
-        }
-
-        @Test
-        void refusesTimesheets() throws Exception {
-            Invoice cancellation = preparedCancellation();
-
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> service().generate(cancellation, List.of(TIMESHEET), completed::add))
-                    .withMessage("a cancellation has no timesheets");
-            assertThatIllegalArgumentException()
-                    .isThrownBy(() -> service().generateDryRun(cancellation, List.of(TIMESHEET), completed::add));
-            assertThat(completed).isEmpty();
-            assertThat(archive.files).isEmpty();
-            assertThat(archive.dryRuns).isEmpty();
-        }
-
-        @Test
-        void checksForItsNumberTheCancelledInvoiceAndTheNegativeTotal() throws Exception {
-            List<String> checked = new ArrayList<>();
-            textVerifier = (pdf, expected) -> {
-                checked.addAll(expected);
-                return ValidationResult.valid("ok");
-            };
-
-            service().generate(preparedCancellation(), List.of(), null);
-
-            assertThat(checked).containsExactly("310", "302", "-4.239,38 €");
-        }
-
-        @Test
-        void aFailedTextCheckHintsAtTheCancellationPartOfTheTemplate() throws Exception {
-            textVerifier = (pdf, expected) -> ValidationResult.invalid("expected text missing in PDF",
-                    List.of("missing text: \"302\""));
-            Invoice cancellation = preparedCancellation();
-
-            assertThatThrownBy(() -> service().generate(cancellation, List.of(), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class, e -> {
-                        assertThat(e.step()).isEqualTo(Step.CHECK_TEXT);
-                        assertThat(e.problems()).hasSize(2).first().isEqualTo("missing text: \"302\"");
-                        assertThat(e.problems().get(1)).contains("part for cancellations", "<#if invoice.cancellation>");
-                    });
-            assertThat(archive.files).isEmpty();
-        }
-
-        @Test
-        void aFailedTextCheckOfAnInvoiceHasNoHint() throws Exception {
-            textVerifier = (pdf, expected) -> ValidationResult.invalid("expected text missing in PDF",
-                    List.of("missing text: \"302\""));
-            Invoice invoice = prepared();
-
-            assertThatThrownBy(() -> service().generate(invoice, List.of(), null))
-                    .isInstanceOfSatisfying(InvoiceGenerationException.class,
-                            e -> assertThat(e.problems()).containsExactly("missing text: \"302\""));
         }
     }
 
@@ -545,15 +419,9 @@ class InvoiceServiceTest {
 
         @Test
         void readsTheStoredInvoiceWithThisNumber() throws Exception {
-            service().generate(prepared(), List.of(), null);
-            List<String> read = new ArrayList<>();
-            reader = eInvoice -> {
-                read.add(new String(eInvoice, StandardCharsets.UTF_8));
-                return TestData.storedInvoice();
-            };
+            service().generate(prepared());
 
-            assertThat(service().loadInvoice("302")).isEqualTo(TestData.storedInvoice());
-            assertThat(read).containsExactly(new String(archive.files.get("302_beispiel.pdf"), StandardCharsets.UTF_8));
+            assertThat(service().loadInvoice("302")).isEqualTo(TestData.invoice());
         }
 
         @Test
@@ -564,33 +432,32 @@ class InvoiceServiceTest {
         }
 
         @Test
-        void namesTheFileThatCannotBeRead() throws Exception {
-            service().generate(prepared(), List.of(), null);
-            reader = eInvoice -> {
-                throw new IOException("the PDF contains no e-invoice XML");
-            };
+        void namesTheFileThatCannotBeRead() {
+            archive.files.put("302_beispiel.pdf", "broken".getBytes(StandardCharsets.UTF_8));
 
             assertThatThrownBy(() -> service().loadInvoice("302"))
-                    .isInstanceOf(IOException.class)
-                    .hasMessage("cannot read 302_beispiel.pdf: the PDF contains no e-invoice XML");
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("cannot read 302_beispiel.pdf: the PDF contains no embedded factur-x.xml");
         }
 
         @Test
-        void refusesAFileWhoseXmlHasAnotherNumber() throws Exception {
-            service().generate(prepared(), List.of(), null);
+        void requiresAZugferdInvoice() {
+            codec.contents.put("cii", new InvoiceWithFormat(TestData.invoice(), InvoiceFormat.CII));
+            archive.files.put("302_beispiel.xml", "cii".getBytes(StandardCharsets.UTF_8));
+
+            assertThatThrownBy(() -> service().loadInvoice("302"))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("cannot read 302_beispiel.xml: not a ZUGFeRD invoice but CII");
+        }
+
+        @Test
+        void refusesAFileWhoseInvoiceHasAnotherNumber() throws Exception {
+            service().generate(prepared());
             archive.files.put("303_beispiel.pdf", archive.files.remove("302_beispiel.pdf"));
 
             assertThatThrownBy(() -> service().loadInvoice("303"))
-                    .isInstanceOf(IOException.class)
+                    .isInstanceOf(InvoiceValidationException.class)
                     .hasMessage("303_beispiel.pdf contains invoice number 302, not 303");
         }
-    }
-
-    private static byte[] concat(byte[] first, byte[]... rest) {
-        StringBuilder result = new StringBuilder(new String(first, StandardCharsets.UTF_8));
-        for (byte[] part : rest) {
-            result.append(new String(part, StandardCharsets.UTF_8));
-        }
-        return result.toString().getBytes(StandardCharsets.UTF_8);
     }
 }

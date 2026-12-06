@@ -1,14 +1,13 @@
 package de.steffendingel.einvoicegenerator.cli;
 
-import de.steffendingel.einvoicegenerator.InvoiceGenerationException;
 import de.steffendingel.einvoicegenerator.InvoiceService;
-import de.steffendingel.einvoicegenerator.Step;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.archive.NoSuchInvoiceException;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
+import de.steffendingel.einvoicegenerator.model.PreparedInvoice;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -83,23 +82,22 @@ public final class CancellationDialog {
         } catch (DialogAbortedException e) {
             console.println();
             return abort();
-        } catch (IOException e) {
+        } catch (IOException | InvoiceValidationException e) {
             console.println("✘ Error: " + e.getMessage());
             return Outcome.FAILED;
         }
     }
 
-    private Outcome dialog() throws IOException {
+    private Outcome dialog() throws IOException, InvoiceValidationException {
         if (dryRun) {
             console.println("Dry run: the cancellation is stored with the suffix -dry-run, the invoice counter is not"
                     + " changed.");
         }
-        StoredInvoice original = number == null ? askOriginal() : service.loadInvoice(number);
+        Invoice original = number == null ? askOriginal() : service.loadInvoice(number);
         printOriginal(original);
         if (original.isCancellation()) {
-            console.println("✘ Invoice " + original.number() + " is itself a cancellation"
-                    + (original.precedingInvoice() == null ? "" : " of invoice " + original.precedingInvoice().invoiceNumber())
-                    + " and cannot be cancelled.");
+            console.println("✘ Invoice " + original.invoiceNumber() + " is itself a cancellation of invoice "
+                    + original.precedingInvoice().invoiceNumber() + " and cannot be cancelled.");
             return Outcome.FAILED;
         }
         Optional<Outcome> stop = checkNotCancelled(original);
@@ -113,9 +111,9 @@ public final class CancellationDialog {
         }
         LocalDate cancellationDate = askCancellationDate(original);
         String reason = askReason();
-        Invoice cancellation = service.prepareCancellation(original, customer.get(), cancellationDate, reason);
+        PreparedInvoice cancellation = service.prepareCancellation(original, customer.get(), cancellationDate, reason);
 
-        printSummary(cancellation);
+        printSummary(cancellation.invoice());
         if (!support.askYesNo(dryRun ? "Create the cancellation (dry run)?" : "Create the cancellation?", true)) {
             return abort();
         }
@@ -123,7 +121,7 @@ public final class CancellationDialog {
     }
 
     /** Asks for the number until an invoice with this number is found. */
-    private StoredInvoice askOriginal() throws IOException {
+    private Invoice askOriginal() throws IOException, InvoiceValidationException {
         while (true) {
             String answer = console.readLine("Number of the invoice to cancel: ").trim();
             if (!isNumber(answer)) {
@@ -138,16 +136,11 @@ public final class CancellationDialog {
         }
     }
 
-    private void printOriginal(StoredInvoice original) {
+    private void printOriginal(Invoice original) {
         console.println(DialogSupport.LINE);
-        console.println((original.isCancellation() ? "Cancellation" : "Invoice") + " no. " + original.number()
-                + " of " + format.date(original.invoiceDate()) + " to " + original.buyerName());
-        console.println(row("Billing period", format.date(original.period().from()) + " – "
-                + format.date(original.period().to())));
-        console.println(row(format.hours(original.hours()) + " h × " + format.money(original.hourlyRate()),
-                support.amount(original.netAmount())));
-        console.println(row("plus " + format.vatRate(original.vatRate()) + " VAT", support.amount(original.vatAmount())));
-        console.println(row("Total", support.amount(original.grossAmount())));
+        console.println((original.isCancellation() ? "Cancellation" : "Invoice") + " no. " + original.invoiceNumber()
+                + " of " + format.date(original.invoiceDate()) + " to " + original.buyer().name());
+        support.printAmounts(original);
         console.println(DialogSupport.LINE);
     }
 
@@ -157,12 +150,12 @@ public final class CancellationDialog {
      *
      * @return how the dialog ends, or empty to continue
      */
-    private Optional<Outcome> checkNotCancelled(StoredInvoice original) throws IOException {
+    private Optional<Outcome> checkNotCancelled(Invoice original) throws IOException {
         InvoiceService.CancellationSearch search = service.findCancellation(original);
         if (search.cancellation().isPresent()) {
             InvoiceService.StoredFileContent cancellation = search.cancellation().get();
-            String message = "Invoice " + original.number() + " was already cancelled by "
-                    + cancellation.invoice().number() + ": " + cancellation.location();
+            String message = "Invoice " + original.invoiceNumber() + " was already cancelled by "
+                    + cancellation.invoice().invoiceNumber() + ": " + cancellation.location();
             if (!dryRun) {
                 console.println("✘ " + message);
                 return Optional.of(Outcome.FAILED);
@@ -182,8 +175,8 @@ public final class CancellationDialog {
      *
      * @return the customer, or empty if the address of the only matching customer was not confirmed
      */
-    private Optional<Customer> askCustomer(StoredInvoice original) {
-        String buyerName = original.buyerName().trim();
+    private Optional<Customer> askCustomer(Invoice original) {
+        String buyerName = original.buyer().name().trim();
         List<Customer> matches = customers.stream().filter(customer -> customer.name().trim().equals(buyerName))
                 .toList();
         if (matches.size() == 1) {
@@ -192,9 +185,9 @@ public final class CancellationDialog {
             return confirmAddress(customer, original) ? Optional.of(customer) : Optional.empty();
         }
         console.println((matches.isEmpty() ? "ℹ No customer" : "ℹ More than one customer")
-                + " in customers.yaml has the name of the buyer of invoice " + original.number() + ":");
-        console.println("  " + original.buyerName());
-        console.println("  " + DialogSupport.address(original.buyerAddress()));
+                + " in customers.yaml has the name of the buyer of invoice " + original.invoiceNumber() + ":");
+        console.println("  " + original.buyer().name());
+        console.println("  " + DialogSupport.address(original.buyer().address()));
         while (true) {
             console.println("Customer:");
             Customer customer = support.askCustomer(customers, false);
@@ -205,13 +198,13 @@ public final class CancellationDialog {
     }
 
     /** Whether the address is the same as on the original, or the difference was confirmed. */
-    private boolean confirmAddress(Customer customer, StoredInvoice original) {
-        if (customer.address().equals(original.buyerAddress())) {
+    private boolean confirmAddress(Customer customer, Invoice original) {
+        if (customer.address().equals(original.buyer().address())) {
             return true;
         }
         console.println("⚠ The address of " + customer.id() + " in customers.yaml differs from invoice "
-                + original.number() + "; the cancellation gets the address from customers.yaml.");
-        console.println(row("  Invoice " + original.number(), DialogSupport.address(original.buyerAddress())));
+                + original.invoiceNumber() + "; the cancellation gets the address from customers.yaml.");
+        console.println(row("  Invoice " + original.invoiceNumber(), DialogSupport.address(original.buyer().address())));
         console.println(row("  customers.yaml", DialogSupport.address(customer.address())));
         return support.askYesNo("Continue anyway?", false);
     }
@@ -220,11 +213,11 @@ public final class CancellationDialog {
      * Asks for the cancellation date (default today); a date before the original is asked again, a date other
      * than today has to be confirmed, otherwise it is asked again.
      */
-    private LocalDate askCancellationDate(StoredInvoice original) {
+    private LocalDate askCancellationDate(Invoice original) {
         while (true) {
             LocalDate date = support.askDate("Cancellation date", today);
             if (date.isBefore(original.invoiceDate())) {
-                console.println("  The cancellation date must not be before the date of invoice " + original.number()
+                console.println("  The cancellation date must not be before the date of invoice " + original.invoiceNumber()
                         + " (" + format.date(original.invoiceDate()) + ").");
                 continue;
             }
@@ -243,43 +236,39 @@ public final class CancellationDialog {
 
     private void printSummary(Invoice cancellation) {
         console.println(DialogSupport.LINE);
-        console.println("Cancellation no. " + cancellation.number() + " to " + cancellation.customer().name());
+        console.println("Cancellation no. " + cancellation.invoiceNumber() + " to " + cancellation.buyer().name());
         console.println(row("Cancels invoice", cancellation.precedingInvoice().invoiceNumber() + " of "
                 + format.date(cancellation.precedingInvoice().invoiceDate())));
         console.println(row("Cancellation date", format.date(cancellation.invoiceDate())));
-        console.println(row("Billing period", format.date(cancellation.period().from()) + " – "
-                + format.date(cancellation.period().to())));
-        console.println(row(format.hours(cancellation.hours()) + " h × " + format.money(cancellation.hourlyRate()),
-                support.amount(cancellation.netAmount())));
-        console.println(row("plus " + format.vatRate(cancellation.vatRate()) + " VAT",
-                support.amount(cancellation.vatAmount())));
-        console.println(row("Total", support.amount(cancellation.grossAmount())));
-        console.println(row("Payment note", cancellation.paymentNote()));
+        support.printAmounts(cancellation);
+        console.println(row("Payment note", cancellation.paymentTerms()));
         support.printIfPresent("Reason", cancellation.cancellationReason());
         support.printReferences(cancellation.references());
         console.println(DialogSupport.LINE);
     }
 
-    private Outcome generate(Invoice cancellation) {
-        InvoiceService.ProgressListener progress = support.progress("Cancellation");
+    private Outcome generate(PreparedInvoice cancellation) {
+        console.println("Creating the cancellation …");
         try {
             if (dryRun) {
-                String stored = service.generateDryRun(cancellation, List.of(), progress);
-                console.println("– " + Step.INCREMENT_NUMBER.number() + " Invoice number not incremented (dry run)");
+                String stored = service.generateDryRun(cancellation);
                 console.println();
                 console.println("Dry run created: " + stored);
                 console.println("The invoice counter was not changed; the next invoice or cancellation gets number "
-                        + cancellation.number() + " again.");
+                        + cancellation.invoice().invoiceNumber() + " again.");
                 return Outcome.CREATED;
             }
-            String stored = service.generate(cancellation, List.of(), progress);
+            String stored = service.generate(cancellation);
             console.println();
             console.println("Cancellation created: " + stored);
             console.println("Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
                     + " send both to the customer.");
             return Outcome.CREATED;
-        } catch (InvoiceGenerationException e) {
-            support.printFailure(e, "cancellation");
+        } catch (InvoiceValidationException e) {
+            support.printFindings(e, "cancellation");
+            return Outcome.FAILED;
+        } catch (IOException e) {
+            support.printError(e);
             return Outcome.FAILED;
         }
     }

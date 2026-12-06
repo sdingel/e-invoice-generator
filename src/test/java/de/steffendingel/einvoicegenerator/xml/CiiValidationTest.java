@@ -4,11 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.kosit.validationtool.api.AcceptRecommendation;
 import de.steffendingel.einvoicegenerator.KositValidator;
+import de.steffendingel.einvoicegenerator.MustangTestValidator;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
-import de.steffendingel.einvoicegenerator.einvoice.MustangValidator;
-import de.steffendingel.einvoicegenerator.model.ValidationResult;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -61,9 +60,7 @@ class CiiValidationTest {
         assertThat(report.problems()).isEmpty();
         assertThat(report.recommendation()).isEqualTo(AcceptRecommendation.ACCEPTABLE);
 
-        ValidationResult mustang = new MustangValidator().validate(xml);
-        assertThat(mustang.problems()).isEmpty();
-        assertThat(mustang.valid()).isTrue();
+        assertThat(MustangTestValidator.problems(xml, "invoice.xml")).isEmpty();
     }
 
     /** If this fails because the warnings are gone, the CEN rules are fixed: remove the exception. */
@@ -75,8 +72,8 @@ class CiiValidationTest {
                 .anySatisfy(problem -> assertThat(problem).contains(FALSE_WARNINGS_FOR_SEVERAL_ATTACHMENTS.get(0)))
                 .anySatisfy(problem -> assertThat(problem).contains(FALSE_WARNINGS_FOR_SEVERAL_ATTACHMENTS.get(1)));
 
-        ValidationResult mustang = new MustangValidator().validate(xml);
-        assertThat(mustang.problems()).hasSize(2).allSatisfy(problem -> assertThat(problem).startsWith("warning:"))
+        assertThat(MustangTestValidator.problems(xml, "invoice.xml")).hasSize(2)
+                .allSatisfy(problem -> assertThat(problem).startsWith("warning:"))
                 .anySatisfy(problem -> assertThat(problem).contains(FALSE_WARNINGS_FOR_SEVERAL_ATTACHMENTS.get(0)))
                 .anySatisfy(problem -> assertThat(problem).contains(FALSE_WARNINGS_FOR_SEVERAL_ATTACHMENTS.get(1)));
     }

@@ -17,7 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -57,9 +56,10 @@ class ConfigLoaderTest {
               - id: beispiel
                 name: Beispiel GmbH
                 address: { street: Beispielweg 2, zip: "54321", city: Beispielstadt, country: DE }
+                customerNumber: "10001"
                 hourlyRate: 95.00
                 paymentTermDays: 30
-                itemText: Beratung
+                itemName: Beratung
             """;
 
     @Nested
@@ -101,15 +101,19 @@ class ConfigLoaderTest {
             assertThat(first.shortName()).isEqualTo("Beispielkunde");
             assertThat(first.hourlyRate()).isEqualByComparingTo("95.00");
             assertThat(first.paymentTermDays()).isEqualTo(30);
-            assertThat(first.fields()).containsOnly(Map.entry("ansprechpartner", "z. Hd. Erika Musterfrau"));
+            assertThat(first.customerNumber()).isEqualTo("10001");
+            assertThat(first.contact()).isEqualTo("Erika Musterfrau");
+            assertThat(first.email()).isEqualTo("buchhaltung@example.com");
+            assertThat(first.itemName()).isEqualTo("Beratungs- und Entwicklungsleistungen");
             assertThat(first.references())
                     .isEqualTo(new References("Vertrag vom 15.01.2026", References.ASK, "ABC-123", "70001234"));
             Customer second = customers.get(1);
             assertThat(second.address().zip()).isEqualTo("01067");
             assertThat(second.hourlyRate()).isEqualByComparingTo("110");
-            assertThat(second.vatId()).isNull();
+            assertThat(second.customerNumber()).isEqualTo("10027");
+            assertThat(second.contact()).isNull();
+            assertThat(second.email()).isNull();
             assertThat(second.shortName()).isEqualTo("Muster AG"); // defaults to the name
-            assertThat(second.fields()).isEmpty();
             assertThat(second.references()).isEqualTo(References.NONE);
         }
     }
@@ -392,10 +396,27 @@ class ConfigLoaderTest {
         }
 
         @Test
-        void allowsAnyKeyInTheFreeFields() throws Exception {
-            Path file = write("customers.yaml", CUSTOMER + "    fields:\n      irgendwas: \"Wert\"\n");
+        void requiresTheCustomerNumberInQuotes() throws IOException {
+            Path missing = write("customers.yaml", CUSTOMER.replace("    customerNumber: \"10001\"\n", ""));
+            assertThatThrownBy(() -> loader().loadCustomers(missing))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]: customerNumber must not be null");
 
-            assertThat(loader().loadCustomers(file).get(0).fields()).containsEntry("irgendwas", "Wert");
+            Path unquoted = write("customers.yaml", CUSTOMER.replace("\"10001\"", "10001"));
+            assertThatThrownBy(() -> loader().loadCustomers(unquoted))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].customerNumber: text must be in quotes");
+        }
+
+        @Test
+        void theFreeFieldsAndTheVatIdOfTheCustomerAreGone() throws IOException {
+            Path fields = write("customers.yaml", CUSTOMER + "    fields:\n      ansprechpartner: \"Erika\"\n");
+            assertThatThrownBy(() -> loader().loadCustomers(fields))
+                    .hasMessageContaining("customers[0].fields: Unrecognized field \"fields\"");
+
+            Path vatId = write("customers.yaml", CUSTOMER + "    vatId: DE987654321\n");
+            assertThatThrownBy(() -> loader().loadCustomers(vatId))
+                    .hasMessageContaining("customers[0].vatId: Unrecognized field \"vatId\"");
         }
 
         @Test
@@ -438,7 +459,7 @@ class ConfigLoaderTest {
 
             assertThatThrownBy(() -> loader().loadCustomers(file))
                     .isInstanceOf(ConfigException.class)
-                    .hasMessageContaining("customers[0].paymentTermDays: must be a whole number (line 6)");
+                    .hasMessageContaining("customers[0].paymentTermDays: must be a whole number (line 7)");
         }
 
         @Test
@@ -507,6 +528,16 @@ class ConfigLoaderTest {
             Path file = write("customers.yaml", CUSTOMER + second);
 
             assertThatThrownBy(() -> loader().loadCustomers(file)).hasMessageContaining("duplicate customer id(s): beispiel");
+        }
+
+        @Test
+        void rejectsDuplicateCustomerNumbers() throws IOException {
+            String second = CUSTOMER.substring(CUSTOMER.indexOf("  - id:")).replace("id: beispiel", "id: muster")
+                    .replace("\"10001\"", "\" 10001 \"");
+            Path file = write("customers.yaml", CUSTOMER + second);
+
+            assertThatThrownBy(() -> loader().loadCustomers(file))
+                    .hasMessageContaining("duplicate customer number(s): 10001");
         }
 
         @Test

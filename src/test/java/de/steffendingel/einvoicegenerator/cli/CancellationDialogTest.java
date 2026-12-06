@@ -6,28 +6,28 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import de.steffendingel.einvoicegenerator.InvoiceCalculator;
 import de.steffendingel.einvoicegenerator.InvoiceService;
 import de.steffendingel.einvoicegenerator.api.Address;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.cli.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.config.Settings;
 import de.steffendingel.einvoicegenerator.format.CancellationNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.format.PaymentNote;
+import de.steffendingel.einvoicegenerator.format.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.model.Customer;
-import de.steffendingel.einvoicegenerator.model.Invoice;
-import de.steffendingel.einvoicegenerator.model.StoredInvoice;
 import de.steffendingel.einvoicegenerator.model.TestData;
-import de.steffendingel.einvoicegenerator.model.ValidationResult;
 import de.steffendingel.einvoicegenerator.numbering.InvoiceNumberSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/** The cancellation dialog with prepared answers and simple stand-ins for the steps. */
+/** The cancellation dialog with prepared answers and simple stand-ins for the number source, codec and archive. */
 class CancellationDialogTest {
 
     private static final LocalDate TODAY = TestData.CANCELLATION_DATE;
@@ -35,20 +35,18 @@ class CancellationDialogTest {
     private static final Address OTHER_ADDRESS = new Address("Neue Straße 5", "54321", "Beispielstadt", "DE");
 
     private final StubArchive archive = new StubArchive();
-    private final List<Integer> textChecks = new ArrayList<>();
     private long nextNumber = 310;
-    private ValidationResult eInvoiceResult = ValidationResult.valid("valid e-invoice");
     private List<Customer> customers = List.of(TestData.customer(), muster(TestData.customer().address()));
     private boolean dryRun;
 
     @BeforeEach
     void storeTheOriginal() {
-        archive.put(ORIGINAL, TestData.storedInvoice("302"));
+        archive.put(ORIGINAL, TestData.invoice("302"));
     }
 
     private static Customer muster(Address address) {
-        return new Customer("muster", "Muster AG", null, address, null, null, new BigDecimal("110"), 14,
-                "Softwareentwicklung", null, null);
+        return new Customer("muster", "Muster AG", null, address, "10027", null, null, new BigDecimal("110"), 14,
+                "Softwareentwicklung", null);
     }
 
     private InvoiceService service() {
@@ -65,17 +63,8 @@ class CancellationDialogTest {
         };
         DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceCalculator(TestData.seller(), format, new PaymentNote(null),
-                new CancellationNote(null), Settings.DEFAULT_VAT_RATE, Settings.DEFAULT_CURRENCY),
-                (invoice, labels) -> "<html/>", xhtml -> "PDF".getBytes(),
-                (pdf, expected) -> {
-                    textChecks.add(expected.size());
-                    return ValidationResult.valid("text ok");
-                }, format,
-                (base, attachments) -> {
-                    throw new AssertionError("a cancellation has no timesheets");
-                },
-                pdf -> ValidationResult.valid("PDF/A-3b compliant"), (invoice, timesheets) -> "<xml/>".getBytes(),
-                (pdf, xml) -> pdf, eInvoice -> eInvoiceResult, archive, archive.reader());
+                new CancellationNote(null), new TimesheetLabel(null), Settings.DEFAULT_VAT_RATE,
+                Settings.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 
     private Outcome run(String number, ScriptedConsole console) {
@@ -84,11 +73,11 @@ class CancellationDialogTest {
     }
 
     /** The example invoice as read back, with another buyer. */
-    private static StoredInvoice withBuyer(String name, Address address) {
-        StoredInvoice i = TestData.storedInvoice();
-        return new StoredInvoice(i.typeCode(), i.number(), i.invoiceDate(), i.period(), i.hours(), i.hourlyRate(),
-                i.vatRate(), i.currency(), i.netAmount(), i.vatAmount(), i.grossAmount(), i.references(), name, address,
-                null);
+    private static Invoice withBuyer(String name, Address address) {
+        Invoice invoice = TestData.invoice();
+        Buyer buyer = invoice.buyer();
+        return InvoiceBuilder.copyOf(invoice)
+                .buyer(new Buyer(name, address, buyer.customerNumber(), buyer.email(), buyer.contact())).build();
     }
 
     @Test
@@ -96,15 +85,18 @@ class CancellationDialogTest {
         ScriptedConsole console = new ScriptedConsole("", "Falscher Stundensatz", "");
 
         assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-        assertThat(archive.stored).singleElement().satisfies(cancellation -> {
+        assertThat(archive.stored).singleElement().satisfies(prepared -> {
+            assertThat(prepared.customer()).isEqualTo(TestData.customer());
+            Invoice cancellation = prepared.invoice();
             assertThat(cancellation.isCancellation()).isTrue();
-            assertThat(cancellation.number()).isEqualTo("310");
+            assertThat(cancellation.invoiceNumber()).isEqualTo("310");
             assertThat(cancellation.precedingInvoice().invoiceNumber()).isEqualTo("302");
-            assertThat(cancellation.customer()).isEqualTo(TestData.customer());
             assertThat(cancellation.invoiceDate()).isEqualTo(TODAY);
             assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
-            assertThat(cancellation.grossAmount()).isEqualByComparingTo("-4239.38");
+            assertThat(cancellation.totals().grossAmount()).isEqualByComparingTo("-4239.38");
+            assertThat(cancellation.attachments()).isEmpty();
         });
+        assertThat(archive.written).containsExactly(archive.stored.get(0).invoice());
         assertThat(nextNumber).isEqualTo(311);
         assertThat(console.transcript())
                 .startsWith(DialogSupport.LINE + "\n"
@@ -128,14 +120,12 @@ class CancellationDialogTest {
                         + "Payment note             Wird mit der korrigierten Rechnung verrechnet.\n"
                         + "Reason                   Falscher Stundensatz\n"
                         + "Contract                 Vertrag vom 15.01.2026\n")
-                .contains("Create the cancellation? [Y/n]: \n✔ ① Invoice number checked")
-                .contains("✔ ④ Text in the PDF checked\n✔ ⑥ PDF/A-3b checked")
-                .contains("✔ ⑩ Cancellation stored\n✔ ⑪ Invoice number incremented")
-                .doesNotContain("⑤")
-                .endsWith("Cancellation created: /invoices/Stornorechnung 310.pdf\n"
+                .endsWith("Create the cancellation? [Y/n]: \n"
+                        + "Creating the cancellation …\n"
+                        + "\n"
+                        + "Cancellation created: /invoices/Stornorechnung 310.pdf\n"
                         + "Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
                         + " send both to the customer.");
-        assertThat(textChecks).containsExactly(3);
         assertThat(console.allAnswersUsed()).isTrue();
     }
 
@@ -151,14 +141,14 @@ class CancellationDialogTest {
                         + "  No invoice with number 999 found in /invoices\n"
                         + "Number of the invoice to cancel: 302\n")
                 .doesNotContain("Reason                   ");
-        assertThat(archive.stored).singleElement().extracting(Invoice::cancellationReason).isNull();
+        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().cancellationReason()).isNull();
         assertThat(console.allAnswersUsed()).isTrue();
     }
 
     @Test
     void anEmptyReasonLeavesItOut() {
         assertThat(run("302", new ScriptedConsole("", "", ""))).isEqualTo(Outcome.CREATED);
-        assertThat(archive.stored).singleElement().extracting(Invoice::cancellationReason).isNull();
+        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().cancellationReason()).isNull();
     }
 
     @Test
@@ -179,7 +169,7 @@ class CancellationDialogTest {
 
         @Test
         void whenTheInvoiceIsItselfACancellation() {
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
             ScriptedConsole console = new ScriptedConsole();
 
             assertThat(run("310", console)).isEqualTo(Outcome.FAILED);
@@ -193,14 +183,14 @@ class CancellationDialogTest {
         @Test
         void whenTheInvoiceIsItselfACancellationAlsoInADryRun() {
             dryRun = true;
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
 
             assertThat(run("310", new ScriptedConsole())).isEqualTo(Outcome.FAILED);
         }
 
         @Test
         void whenTheInvoiceWasAlreadyCancelled() {
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
             ScriptedConsole console = new ScriptedConsole();
 
             assertThat(run("302", console)).isEqualTo(Outcome.FAILED);
@@ -212,8 +202,8 @@ class CancellationDialogTest {
 
         @Test
         void notWhenAnotherInvoiceWasCancelled() {
-            archive.put("/invoices/Rechnung 303.pdf", TestData.storedInvoice("303"));
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.storedCancellation("310", "303"));
+            archive.put("/invoices/Rechnung 303.pdf", TestData.invoice("303"));
+            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "303"));
             nextNumber = 311;
 
             assertThat(run("302", new ScriptedConsole("", "", ""))).isEqualTo(Outcome.CREATED);
@@ -234,7 +224,7 @@ class CancellationDialogTest {
 
             assertThat(run("302", console)).isEqualTo(Outcome.ABORTED);
             assertThat(console.transcript())
-                    .endsWith("⚠ Cannot read /invoices/fremd.pdf: the PDF contains no e-invoice XML\n"
+                    .endsWith("⚠ Cannot read /invoices/fremd.pdf: the PDF contains no embedded factur-x.xml\n"
                             + "Continue anyway? [y/N]: \n"
                             + "Aborted, no cancellation was created.");
             assertThat(archive.stored).isEmpty();
@@ -268,7 +258,7 @@ class CancellationDialogTest {
             archive.put(ORIGINAL, withBuyer(" Muster AG ", TestData.customer().address()));
 
             assertThat(run("302", new ScriptedConsole("", "", ""))).isEqualTo(Outcome.CREATED);
-            assertThat(archive.stored).singleElement().extracting(invoice -> invoice.customer().id())
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
                     .isEqualTo("muster");
         }
 
@@ -291,22 +281,22 @@ class CancellationDialogTest {
                             + "  Please enter a number from 1 to 2 or a customer ID.\n"
                             + "Choice: muster\n"
                             + "Cancellation date");
-            assertThat(archive.stored).singleElement().extracting(invoice -> invoice.customer().id())
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
                     .isEqualTo("muster");
             assertThat(console.allAnswersUsed()).isTrue();
         }
 
         @Test
         void isChosenIfMoreThanOneCustomerHasTheName() {
-            Customer second = new Customer("beispiel-zwei", "Beispiel GmbH", null, TestData.customer().address(), null,
-                    null, new BigDecimal("100"), 14, "Beratung", null, null);
+            Customer second = new Customer("beispiel-zwei", "Beispiel GmbH", null, TestData.customer().address(),
+                    "K-4712", null, null, new BigDecimal("100"), 14, "Beratung", null);
             customers = List.of(TestData.customer(), second);
             ScriptedConsole console = new ScriptedConsole("2", "", "", "");
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
                     .contains("ℹ More than one customer in customers.yaml has the name of the buyer of invoice 302:");
-            assertThat(archive.stored).singleElement().extracting(invoice -> invoice.customer().id())
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
                     .isEqualTo("beispiel-zwei");
         }
 
@@ -331,7 +321,7 @@ class CancellationDialogTest {
             archive.put(ORIGINAL, withBuyer("Beispiel GmbH", OTHER_ADDRESS));
 
             assertThat(run("302", new ScriptedConsole("y", "", "", ""))).isEqualTo(Outcome.CREATED);
-            assertThat(archive.stored).singleElement().extracting(invoice -> invoice.customer().address())
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().buyer().address())
                     .isEqualTo(TestData.customer().address());
         }
 
@@ -343,7 +333,7 @@ class CancellationDialogTest {
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("⚠ The address of muster in customers.yaml differs");
-            assertThat(archive.stored).singleElement().extracting(invoice -> invoice.customer().id())
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.customer().id())
                     .isEqualTo("beispiel");
             assertThat(console.allAnswersUsed()).isTrue();
         }
@@ -360,7 +350,7 @@ class CancellationDialogTest {
             assertThat(console.transcript()).contains("Cancellation date [01.12.2026]: 1.11.2026\n"
                     + "  The cancellation date must not be before the date of invoice 302 (02.11.2026).\n"
                     + "Cancellation date [01.12.2026]: \n");
-            assertThat(archive.stored).singleElement().extracting(Invoice::invoiceDate).isEqualTo(TODAY);
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().invoiceDate()).isEqualTo(TODAY);
         }
 
         @Test
@@ -369,7 +359,7 @@ class CancellationDialogTest {
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("⚠ The cancellation date 02.11.2026 is not today (01.12.2026).");
-            assertThat(archive.stored).singleElement().extracting(Invoice::invoiceDate)
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().invoiceDate())
                     .isEqualTo(LocalDate.of(2026, 11, 30));
             assertThat(console.allAnswersUsed()).isTrue();
         }
@@ -389,21 +379,22 @@ class CancellationDialogTest {
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
             assertThat(archive.stored).isEmpty();
-            assertThat(archive.dryRuns).singleElement().extracting(Invoice::number).isEqualTo("310");
+            assertThat(archive.dryRuns).singleElement().extracting(prepared -> prepared.invoice().invoiceNumber()).isEqualTo("310");
             assertThat(nextNumber).isEqualTo(310);
             assertThat(console.transcript())
                     .startsWith("Dry run: the cancellation is stored with the suffix -dry-run, the invoice counter is"
                             + " not changed.")
                     .contains("Create the cancellation (dry run)? [Y/n]: ")
-                    .contains("✔ ⑩ Cancellation stored\n– ⑪ Invoice number not incremented (dry run)")
-                    .endsWith("Dry run created: /invoices/Stornorechnung 310-dry-run.pdf\n"
+                    .endsWith("Creating the cancellation …\n"
+                            + "\n"
+                            + "Dry run created: /invoices/Stornorechnung 310-dry-run.pdf\n"
                             + "The invoice counter was not changed; the next invoice or cancellation gets number 310"
                             + " again.");
         }
 
         @Test
         void anEarlierCancellationIsOnlyANote() {
-            archive.put("/invoices/Stornorechnung 305.pdf", TestData.storedCancellation("305", "302"));
+            archive.put("/invoices/Stornorechnung 305.pdf", TestData.cancellation("305", "302"));
             ScriptedConsole console = new ScriptedConsole("", "", "");
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
@@ -432,16 +423,19 @@ class CancellationDialogTest {
         }
 
         @Test
-        void failedGenerationShowsStepAndProblems() {
-            eInvoiceResult = ValidationResult.invalid("invalid e-invoice", List.of("error: BR-CO-15 …"));
+        void failedGenerationShowsTheFindings() {
+            archive.findings = "error: BR-CO-15 …\nmissing text in the PDF: \"302\"";
             ScriptedConsole console = new ScriptedConsole("", "", "");
 
             assertThat(run("302", console)).isEqualTo(Outcome.FAILED);
             assertThat(console.transcript())
-                    .contains("✘ Error in step ⑨ invalid e-invoice")
-                    .contains("  - error: BR-CO-15 …")
-                    .endsWith("No cancellation was stored; the invoice number is still free.");
+                    .endsWith("Creating the cancellation …\n"
+                            + "✘ The cancellation cannot be created:\n"
+                            + "  - error: BR-CO-15 …\n"
+                            + "  - missing text in the PDF: \"302\"\n"
+                            + "No cancellation was stored; the invoice number is still free.");
             assertThat(archive.stored).isEmpty();
+            assertThat(nextNumber).isEqualTo(310);
         }
     }
 }

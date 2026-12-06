@@ -7,34 +7,28 @@
 
   IMPORTANT: PDF and XML must not contradict each other. Everything that is also in the e-invoice XML
   must come from the variables below, never typed in: seller name, address, e-mail, phone, VAT ID / tax
-  number, IBAN, BIC; all customer and invoice data. Only details that are NOT in the XML may be written
+  number, IBAN, BIC; all buyer and invoice data. Only details that are NOT in the XML may be written
   directly into the template: job title, mobile, website, bank name (marked "display only" below).
 
   Variables:
-    invoice      number, invoiceDate, dueDate (missing for a cancellation), period.from/to, hours,
-                 hourlyRate, netAmount, vatRate (in percent, e.g. 19), vatAmount, grossAmount,
-                 paymentNote (formatted, e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; also in the XML),
+    invoice      the invoice (the same data as in the XML):
+                 invoiceNumber, invoiceDate, dueDate (missing for a cancellation), period.from/to,
+                 item.name/quantity/unitPrice/vatRate (the single line item; quantity in hours,
+                   vatRate in percent, e.g. 19),
+                 totals.netAmount/vatAmount/grossAmount, currency (ISO code, e.g. "EUR"),
+                 paymentTerms (e.g. "Zahlbar bis 02.12.2026 ohne Abzug."),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
-                 invoice as confirmed in the dialog, each may be missing; also in the XML; the contract
-                 is used in the intro sentence "Gemäß unserem ${references.contract} werden ...", so it
-                 must fit after "unserem", e.g. "Vertrag vom 15.01.2026"),
+                   invoice as confirmed in the dialog, each may be missing; the contract is used in the
+                   intro sentence "Gemäß unserem ${references.contract} werden ...", so it must fit after
+                   "unserem", e.g. "Vertrag vom 15.01.2026"),
+                 seller.name/address.street/zip/city/country/vatId/taxNumber/iban/bic/email/phone
+                   (vatId or taxNumber, bic and phone may be missing; iban and bic are missing for a
+                   cancellation),
+                 buyer.name/address.street/zip/city/country/customerNumber/email/contact
+                   (email and contact may be missing),
+                 attachments (list, each with fileName and description, e.g. "Tätigkeitsnachweis 10/2026"),
                  cancellation (true for a cancellation, see below)
-
-  Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
-  differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
-  negative hours and amounts (the hourly rate stays positive); its paymentNote is the cancellation note
-  from settings.yaml. Additional variables:
-    invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
-                 cancellationReason (may be missing)
-  The text check after rendering expects the number of the cancelled invoice and the negative total.
-  Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
-    seller       name, address.street/zip/city/country, vatId, taxNumber, iban, bic, email,
-                 phone (may be missing)
-    customer     name, address.street/zip/city/country, vatId, email, itemText,
-                 fields.<key> (free placeholders from customers.yaml, may be missing)
-                 (customer.references are only the configured defaults: use invoice.references)
-    attachments  list of attachment labels, e.g. "Tätigkeitsnachweis 10/2026"
-    logo         file URI of the logo (missing if no logo is configured)
+    logo         URI of the logo (missing if no logo is configured)
     format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
                  money(amount)    e.g. "3.562,50 €" (with the currency symbol)
                  hours(hours)     e.g. "37,50"
@@ -44,23 +38,36 @@
                  month(date)      e.g. "10/2026"
                  iban(iban)       e.g. "DE89 3704 0044 0532 0130 00" (groups of four)
                  Always print amounts, hours and dates with these helpers. A number without a helper
-                 (e.g. ${invoice.hours}) is printed as "37.5", whatever the configuration says.
+                 (e.g. ${invoice.item.quantity}) is printed as "37.5", whatever the configuration says.
+
+  Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
+  differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
+  negative quantity and amounts (the unit price stays positive); its paymentTerms are the cancellation
+  note from settings.yaml. It has no bank details and no attachments. Additional variables:
+    invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
+                 cancellationReason (may be missing)
+  The text check after rendering expects the number of the cancelled invoice and the negative total.
+  Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
 
   Fonts: only "Carlito" is available (also under the names "Calibri" and "sans-serif"). Text in any
   other font family is left out of the PDF (the invoice is then rejected as incomplete).
-  Logo: PDF (vector) or PNG/JPEG; SVG is not supported.
+  Images: the logo and the images (PDF as vector graphic, PNG, JPEG; not SVG) in the directory of an
+  own template, e.g. <img src="signature.png"/>. They are read at start-up; other files, URLs and
+  style sheets cannot be used.
 
   Missing optional values: ${x!} prints nothing, <#if x??>...</#if> tests for presence.
   Text is escaped automatically (.ftlh), e.g. "&" becomes "&amp;".
 -->
 <#assign documentTitle = invoice.cancellation?then("Stornorechnung", "Rechnung")>
+<#assign seller = invoice.seller>
+<#assign buyer = invoice.buyer>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="de">
 <head>
 <meta charset="UTF-8"/>
-<title>${documentTitle} Nr. ${invoice.number}</title>
+<title>${documentTitle} Nr. ${invoice.invoiceNumber}</title>
 <meta name="author" content="${seller.name}"/>
-<meta name="subject" content="${documentTitle} Nr. ${invoice.number}"/>
+<meta name="subject" content="${documentTitle} Nr. ${invoice.invoiceNumber}"/>
 <style>
   @page {
     size: A4;
@@ -137,11 +144,14 @@
         www.example.com
       </td>
       <td>
+        <#-- a cancellation has no bank details: it asks for no transfer -->
+        <#if seller.iban??>
         Bankverbindung:<br/>
         <#-- display only (not in the XML): -->
         Beispielbank Musterstadt<br/>
         IBAN: ${format.iban(seller.iban)}<br/>
         <#if seller.bic??>BIC: ${seller.bic}</#if>
+        </#if>
       </td>
       <td class="mark"><div></div></td>
     </tr>
@@ -166,10 +176,10 @@
 <div class="address-block">
   <div class="return-address">${seller.name}, ${seller.address.street}, ${cityLine(seller.address)}</div>
   <div class="recipient">
-    ${customer.name}<br/>
-    <#if customer.fields.ansprechpartner??>${customer.fields.ansprechpartner}<br/></#if>
-    ${customer.address.street}
-    <div class="city">${customer.address.zip} ${customer.address.city}</div>
+    ${buyer.name}<br/>
+    <#if buyer.contact??>z. Hd. ${buyer.contact}<br/></#if>
+    ${buyer.address.street}
+    <div class="city">${buyer.address.zip} ${buyer.address.city}</div>
   </div>
 </div>
 
@@ -182,7 +192,7 @@
     <#if references.supplierNumber??><div>Lieferantennummer: ${references.supplierNumber}</div></#if>
   </div>
 
-  <p class="title">${documentTitle} Nr. ${invoice.number}</p>
+  <p class="title">${documentTitle} Nr. ${invoice.invoiceNumber}</p>
 
   <#if invoice.cancellation>
   <p>Die Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} wird hiermit vollständig storniert.</p>
@@ -204,40 +214,40 @@
     </thead>
     <tbody>
       <tr class="item">
-        <td>${customer.itemText}</td>
+        <td>${invoice.item.name}</td>
         <td class="center">${format.shortDate(invoice.period.from)} – ${format.shortDate(invoice.period.to)}</td>
         <td class="center">Stunden</td>
-        <td class="center">${format.hours(invoice.hours)}</td>
-        <td class="num">${format.money(invoice.hourlyRate)}</td>
-        <td class="num">${format.money(invoice.netAmount)}</td>
+        <td class="center">${format.hours(invoice.item.quantity)}</td>
+        <td class="num">${format.money(invoice.item.unitPrice)}</td>
+        <td class="num">${format.money(invoice.totals.netAmount)}</td>
       </tr>
       <tr>
         <td colspan="5">Summe (netto)</td>
-        <td class="num">${format.money(invoice.netAmount)}</td>
+        <td class="num">${format.money(invoice.totals.netAmount)}</td>
       </tr>
       <tr>
-        <td colspan="5">Umsatzsteuer ${format.vatRate(invoice.vatRate)}</td>
-        <td class="num">${format.money(invoice.vatAmount)}</td>
+        <td colspan="5">Umsatzsteuer ${format.vatRate(invoice.item.vatRate)}</td>
+        <td class="num">${format.money(invoice.totals.vatAmount)}</td>
       </tr>
       <tr class="total">
         <td colspan="5">Rechnungsbetrag</td>
-        <td class="num amount">${format.money(invoice.grossAmount)}</td>
+        <td class="num amount">${format.money(invoice.totals.grossAmount)}</td>
       </tr>
     </tbody>
   </table>
 
   <#if invoice.cancellation>
-  <p>${invoice.paymentNote}</p>
+  <p>${invoice.paymentTerms}</p>
   <#else>
-  <p>${invoice.paymentNote}<br/>
+  <p>${invoice.paymentTerms}<br/>
   Vielen Dank für Ihren Auftrag!</p>
   </#if>
 
-  <#if attachments?has_content>
+  <#if invoice.attachments?has_content>
   <div class="attachments">
     <div class="label">Anlagen</div>
-    <#list attachments as attachment>
-    <div>${attachment}</div>
+    <#list invoice.attachments as attachment>
+    <div>${attachment.description}</div>
     </#list>
   </div>
   </#if>

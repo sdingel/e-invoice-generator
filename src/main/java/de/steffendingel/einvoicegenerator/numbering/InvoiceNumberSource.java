@@ -3,7 +3,7 @@ package de.steffendingel.einvoicegenerator.numbering;
 import java.io.IOException;
 
 /**
- * Invoice numbers: step ① takes the next number, step ⑪ marks it as used.
+ * Invoice numbers: the next number is taken when an invoice is built and marked as used after it was stored.
  */
 public interface InvoiceNumberSource {
 

@@ -1,0 +1,148 @@
+package de.steffendingel.einvoicegenerator.zugferd;
+
+import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.TestData;
+import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.imageio.ImageIO;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.verapdf.gf.foundry.VeraGreenfieldFoundryProvider;
+import org.verapdf.pdfa.Foundries;
+import org.verapdf.pdfa.PDFAParser;
+import org.verapdf.pdfa.PDFAValidator;
+import org.verapdf.pdfa.results.TestAssertion;
+import org.verapdf.pdfa.results.ValidationResult;
+
+/**
+ * Helpers for the tests of the ZUGFeRD layer: the layer with the real XML layer, the checked-in example timesheet,
+ * PDF/A check with veraPDF, text extraction and example logos.
+ */
+final class PdfTestSupport {
+
+    /** The producer and creator of the PDFs in the tests. */
+    static final String PRODUCER = "E-Invoice Generator (test)";
+
+    /** A one-page example timesheet, checked in because a newly created PDF differs on every run. */
+    static final String TIMESHEET = "/timesheet/stundennachweis-2026-10.pdf";
+
+    private static ZugferdInvoiceCodec codec;
+
+    private PdfTestSupport() {
+    }
+
+    /** The ZUGFeRD layer with the built-in template, the default formats and the real XML layer. */
+    static synchronized ZugferdInvoiceCodec codec() throws IOException {
+        if (codec == null) {
+            codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults(PRODUCER));
+        }
+        return codec;
+    }
+
+    /** The content of the checked-in example timesheet. */
+    static byte[] timesheet() throws IOException {
+        try (InputStream in = PdfTestSupport.class.getResourceAsStream(TIMESHEET)) {
+            if (in == null) {
+                throw new IOException("test resource not found: " + TIMESHEET);
+            }
+            return in.readAllBytes();
+        }
+    }
+
+    /** The example invoice of the test data with the example timesheet as its attachment. */
+    static Invoice invoice() throws IOException {
+        return withUsableAttachments(TestData.invoice());
+    }
+
+    /**
+     * The invoice with the checked-in timesheet as the content of each attachment: the attachments of the test data
+     * are not usable PDFs, but the layer appends their pages.
+     */
+    static Invoice withUsableAttachments(Invoice invoice) throws IOException {
+        List<Attachment> attachments = new ArrayList<>();
+        for (Attachment attachment : invoice.attachments()) {
+            attachments.add(new Attachment(attachment.fileName(), attachment.description(), timesheet()));
+        }
+        return InvoiceBuilder.copyOf(invoice).attachments(attachments).build();
+    }
+
+    /** Writes the invoice as ZUGFeRD with {@link #codec()}. */
+    static byte[] write(Invoice invoice) throws IOException, InvoiceValidationException {
+        return codec().writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD));
+    }
+
+    /** Returns the failed PDF/A rules; empty if the PDF is compliant with the flavour it declares. */
+    static List<String> pdfAProblems(byte[] pdf) throws Exception {
+        VeraGreenfieldFoundryProvider.initialise();
+        try (PDFAParser parser = Foundries.defaultInstance().createParser(new ByteArrayInputStream(pdf));
+             PDFAValidator validator = Foundries.defaultInstance().createValidator(parser.getFlavour(), false)) {
+            ValidationResult result = validator.validate(parser);
+            if (!"3b".equals(result.getPDFAFlavour().getId())) {
+                return List.of("not PDF/A-3b but " + result.getPDFAFlavour().getId());
+            }
+            return result.getTestAssertions().stream()
+                    .filter(a -> a.getStatus() == TestAssertion.Status.FAILED)
+                    .map(a -> a.getRuleId().getClause() + "-" + a.getRuleId().getTestNumber() + ": " + a.getMessage())
+                    .distinct()
+                    .toList();
+        }
+    }
+
+    static String text(byte[] pdf) throws IOException {
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            return new PDFTextStripper().getText(document);
+        }
+    }
+
+    /** A small vector logo as PDF: grey squares and a red square (example, not a real logo). */
+    static Path writePdfLogo(Path file) throws IOException {
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(59, 60));
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.setNonStrokingColor(0.65f, 0.65f, 0.65f);
+                content.addRect(2, 2, 26, 26);
+                content.addRect(30, 2, 26, 26);
+                content.fill();
+                content.setNonStrokingColor(0.88f, 0.06f, 0.06f);
+                content.addRect(30, 31, 26, 26);
+                content.fill();
+            }
+            document.save(file.toFile());
+        }
+        return file;
+    }
+
+    /** A PNG logo with transparency. */
+    static Path writePngLogo(Path file) throws IOException {
+        BufferedImage image = new BufferedImage(120, 120, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(new Color(166, 166, 166));
+        g.fillRect(0, 60, 58, 58);
+        g.setColor(new Color(225, 16, 16));
+        g.fillRect(62, 0, 58, 58);
+        g.dispose();
+        ImageIO.write(image, "png", file.toFile());
+        return file;
+    }
+}

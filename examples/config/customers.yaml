@@ -10,11 +10,15 @@ customers:
       zip: "54321"                    # always quoted
       city: Beispielstadt
       country: DE
-    vatId: DE987654321                # optional
-    email: buchhaltung@example.com    # optional, for sending invoices later
+    customerNumber: "10001"           # your number for the customer, on every invoice (BT-46); free text,
+                                      # quoted. Choose it freely, e.g. with several digits and not consecutive
+                                      # (so it does not tell how many customers you have); unique, and never
+                                      # change it once it was used on an invoice
+    contact: Erika Musterfrau         # optional: contact person, "z. Hd. Erika Musterfrau" in the address
+    email: buchhaltung@example.com    # optional: invoice e-mail address, also in the e-invoice
     hourlyRate: 95.00                 # net, in the currency of settings.yaml, at most two decimals
     paymentTermDays: 30               # whole number of days, at least 1
-    itemText: Beratungs- und Entwicklungsleistungen
+    itemName: Beratungs- und Entwicklungsleistungen   # the name of the invoice line
     references:                       # optional, each entry optional: only for customers whose receiving
                                       # system needs them (none is mandatory in EN 16931). Free text, quoted.
                                       # The dialog asks each configured one with this value as default.
@@ -25,8 +29,6 @@ customers:
       orderNumber: "<ask>"            # order number (BT-13); "<ask>": asked for each invoice, no default
       buyerReference: "ABC-123"       # buyer reference (BT-10), e.g. a cost centre
       supplierNumber: "70001234"      # your supplier number at the customer (BT-29)
-    fields:                           # optional: free placeholders for the template
-      ansprechpartner: "z. Hd. Erika Musterfrau"
 
   - id: muster
     name: Muster AG
@@ -35,6 +37,7 @@ customers:
       zip: "01067"
       city: Dresden
       country: DE
+    customerNumber: "10027"
     hourlyRate: 110
     paymentTermDays: 14
-    itemText: Softwareentwicklung
+    itemName: Softwareentwicklung
