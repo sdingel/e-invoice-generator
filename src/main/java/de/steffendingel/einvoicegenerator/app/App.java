@@ -51,7 +51,7 @@ public final class App {
     enum Command { RUN, CANCEL, HELP, VERSION }
 
     /** The subcommand that starts the cancellation dialog. */
-    static final String CANCEL = "cancel";
+    static final String CANCEL_SUBCOMMAND = "cancel";
 
     /**
      * Parsed command line.
@@ -194,7 +194,7 @@ public final class App {
                     if (word.startsWith("-")) {
                         throw new IllegalArgumentException("Unknown option: " + word);
                     }
-                    if (!cancel && word.equals(CANCEL)) {
+                    if (!cancel && word.equals(CANCEL_SUBCOMMAND)) {
                         cancel = true;
                     } else if (cancel && number == null) {
                         if (!CancellationDialog.isNumber(word)) {
