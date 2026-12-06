@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
@@ -337,6 +338,9 @@ final class CiiReader {
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
+            // Messages of the parser in English like the rest of the message, not in the default locale.
+            // Locale.ROOT, because Locale.ENGLISH falls back to the default locale (the JDK has no "_en" bundle).
+            factory.setAttribute("http://apache.org/xml/properties/locale", Locale.ROOT);
             builder = factory.newDocumentBuilder();
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException("cannot create the XML parser", e);

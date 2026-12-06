@@ -10,6 +10,7 @@ import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
 import de.steffendingel.einvoicegenerator.api.TestData;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -232,6 +233,21 @@ class CiiReaderTest {
         assertThatThrownBy(() -> read(CANCELLATION.replace(CURRENCY, CURRENCY + paymentMeans)))
                 .isInstanceOf(InvoiceValidationException.class)
                 .hasMessage("invoice: the seller of a cancellation has no bank details");
+    }
+
+    /** The message of the XML parser is English like the rest, whatever the default locale (#86). */
+    @Test
+    void reportsParserErrorsInEnglishInAnyLocale() {
+        Locale before = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.GERMANY);
+
+            assertThatThrownBy(() -> read("x"))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("not a readable XML document: Content is not allowed in prolog.");
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     /** Reading rule 4: everything that is not interpreted is ignored. */
