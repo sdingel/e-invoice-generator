@@ -4,7 +4,6 @@ import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 
 import org.mustangproject.validator.ZUGFeRDValidator;
 import org.w3c.dom.Document;
-import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
@@ -74,7 +73,7 @@ final class ZugferdValidator {
         for (String type : List.of("error", "warning")) {
             NodeList elements = document.getElementsByTagName(type);
             for (int i = 0; i < elements.getLength(); i++) {
-                String text = ((Element) elements.item(i)).getTextContent().replaceAll("\\s+", " ").trim();
+                String text = elements.item(i).getTextContent().replaceAll("\\s+", " ").trim();
                 problems.add(type + ": " + (text.isEmpty() ? "(no description)" : text));
             }
         }
