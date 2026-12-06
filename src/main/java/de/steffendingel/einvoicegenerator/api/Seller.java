@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator.api;
 
 import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireBic;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireIban;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
@@ -33,6 +34,10 @@ public record Seller(String name, Address address, String vatId, String taxNumbe
         iban = iban.replace(" ", "");
         requireIban(iban, "iban");
         bic = optionalText(bic);
+        if (bic != null) {
+            bic = bic.replace(" ", "");
+            requireBic(bic, "bic");
+        }
         requireText(email, "email");
         phone = optionalText(phone);
     }

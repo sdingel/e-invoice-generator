@@ -13,6 +13,7 @@ public final class Checks {
 
     /** Country code, two check digits and 11 to 30 letters or digits: 15 to 34 characters in total. */
     private static final Pattern IBAN = Pattern.compile("[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}");
+    private static final Pattern BIC = Pattern.compile("[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?");
 
     private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
 
@@ -155,6 +156,18 @@ public final class Checks {
         }
         if (remainder != 1) {
             throw new IllegalArgumentException(name + " has wrong check digits: " + iban);
+        }
+    }
+
+    /**
+     * Format of a BIC (ISO 9362) without spaces: 4 letters for the bank, 2 for the country, 2 letters or digits for
+     * the location and optionally 3 for the branch. A BIC has no check digits.
+     */
+    public static void requireBic(String bic, String name) {
+        requireText(bic, name);
+        if (!BIC.matcher(bic).matches()) {
+            throw new IllegalArgumentException(name + " must consist of 8 or 11 upper-case letters or digits (bank,"
+                    + " country, location, optional branch): " + bic);
         }
     }
 }

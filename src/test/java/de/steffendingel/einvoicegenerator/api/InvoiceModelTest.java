@@ -79,6 +79,24 @@ class InvoiceModelTest {
         }
 
         @Test
+        void checksTheFormatOfTheBic() {
+            assertThat(sellerWithBic("COBADEFFXXX").bic()).isEqualTo("COBADEFFXXX");
+            assertThat(sellerWithBic("COBADEFF").bic()).isEqualTo("COBADEFF");
+            assertThat(sellerWithBic("MARK DEF1 100").bic()).isEqualTo("MARKDEF1100");
+
+            for (String invalid : List.of("cobadeffxxx", "COBADEF", "COBADEFFXX", "COBADEFFXXXX", "COB4DEFFXXX",
+                    "COBAD3FFXXX", "COBA-DE-FF")) {
+                assertThatIllegalArgumentException().as(invalid).isThrownBy(() -> sellerWithBic(invalid))
+                        .withMessageContaining("bic must consist of 8 or 11 upper-case letters or digits");
+            }
+        }
+
+        private Seller sellerWithBic(String bic) {
+            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, "DE89370400440532013000", bic,
+                    "m@example.com", null);
+        }
+
+        @Test
         void normalizesIbanAndBlankOptionalValues() {
             Seller seller = new Seller("Max", TestData.sellerAddress(), "DE123456789", "",
                     "DE89 3704 0044 0532 0130 00", " ", "m@example.com", " ");
