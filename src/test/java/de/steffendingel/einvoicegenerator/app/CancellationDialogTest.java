@@ -8,7 +8,6 @@ import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.Seller;
-import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
@@ -254,8 +253,8 @@ class CancellationDialogTest {
     class CustomerOfTheOriginal {
 
         @Test
-        void isFoundByTheTrimmedCustomerNumber() {
-            archive.put(ORIGINAL, withBuyer("Muster AG", " 10027 ", TestData.customer().address()));
+        void isFoundByTheCustomerNumber() {
+            archive.put(ORIGINAL, withBuyer("Muster AG", "10027", TestData.customer().address()));
             // the contact and e-mail of the example buyer differ from those of muster
             ScriptedConsole console = new ScriptedConsole("y", "", "", "");
 

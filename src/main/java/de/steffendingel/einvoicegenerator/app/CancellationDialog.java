@@ -1,10 +1,11 @@
 package de.steffendingel.einvoicegenerator.app;
 
+import static de.steffendingel.einvoicegenerator.app.DialogSupport.row;
+
 import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.Seller;
-import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.NoSuchInvoiceException;
@@ -14,7 +15,6 @@ import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -43,6 +43,7 @@ public final class CancellationDialog {
 
     /** Invoice numbers are purely numeric (see {@code FileInvoiceNumberSource}). */
     private static final Pattern NUMBER = Pattern.compile("[0-9]+");
+    private static final String CANCELLATION = "cancellation";
     /** Answer that leaves the reason out. */
     private static final String NO_REASON = "-";
 
@@ -85,15 +86,7 @@ public final class CancellationDialog {
 
     /** Runs the dialog. */
     public Outcome run() {
-        try {
-            return dialog();
-        } catch (DialogAbortedException e) {
-            console.println();
-            return abort();
-        } catch (IOException | InvoiceValidationException e) {
-            console.println("✘ Error: " + e.getMessage());
-            return Outcome.FAILED;
-        }
+        return support.run(this::dialog, CANCELLATION);
     }
 
     private Outcome dialog() throws IOException, InvoiceValidationException {
@@ -118,7 +111,7 @@ public final class CancellationDialog {
             return Outcome.FAILED;
         }
         if (!confirmDifferences(original, customer.get())) {
-            return abort();
+            return support.abort(CANCELLATION);
         }
         LocalDate cancellationDate = askCancellationDate(original);
         String reason = askReason();
@@ -126,9 +119,14 @@ public final class CancellationDialog {
 
         printSummary(cancellation.invoice());
         if (!support.askYesNo(dryRun ? "Create the cancellation (dry run)?" : "Create the cancellation?", true)) {
-            return abort();
+            return support.abort(CANCELLATION);
         }
-        return generate(cancellation);
+        Outcome outcome = support.generate(service, cancellation, dryRun, CANCELLATION);
+        if (outcome == Outcome.CREATED && !dryRun) {
+            console.println("Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
+                    + " send both to the customer.");
+        }
+        return outcome;
     }
 
     /** Asks for the number until an invoice with this number is found. */
@@ -142,7 +140,7 @@ public final class CancellationDialog {
             try {
                 return service.loadInvoice(answer);
             } catch (NoSuchInvoiceException e) {
-                console.println("  " + capitalize(e.getMessage()));
+                console.println("  " + DialogSupport.capitalize(e.getMessage()));
             }
         }
     }
@@ -175,7 +173,7 @@ public final class CancellationDialog {
         }
         support.printUnreadable(search.unreadable());
         if (!dryRun && !search.unreadable().isEmpty() && !support.askYesNo("Continue anyway?", false)) {
-            return Optional.of(abort());
+            return Optional.of(support.abort(CANCELLATION));
         }
         return Optional.empty();
     }
@@ -273,44 +271,5 @@ public final class CancellationDialog {
         support.printIfPresent("Reason", cancellation.cancellationReason());
         support.printReferences(cancellation.references());
         console.println(DialogSupport.LINE);
-    }
-
-    private Outcome generate(PreparedInvoice cancellation) {
-        console.println("Creating the cancellation …");
-        try {
-            if (dryRun) {
-                String stored = service.generateDryRun(cancellation);
-                console.println();
-                console.println("Dry run created: " + stored);
-                console.println("The invoice counter was not changed; the next invoice or cancellation gets number "
-                        + cancellation.invoice().invoiceNumber() + " again.");
-                return Outcome.CREATED;
-            }
-            String stored = service.generate(cancellation);
-            console.println();
-            console.println("Cancellation created: " + stored);
-            console.println("Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
-                    + " send both to the customer.");
-            return Outcome.CREATED;
-        } catch (InvoiceValidationException e) {
-            support.printFindings(e, "cancellation");
-            return Outcome.FAILED;
-        } catch (IOException e) {
-            support.printError(e);
-            return Outcome.FAILED;
-        }
-    }
-
-    private Outcome abort() {
-        console.println("Aborted, no cancellation was created.");
-        return Outcome.ABORTED;
-    }
-
-    private static String row(String label, String value) {
-        return DialogSupport.row(label, value);
-    }
-
-    private static String capitalize(String text) {
-        return text.isEmpty() ? text : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
     }
 }

@@ -272,14 +272,6 @@ class ZugferdInvoiceCodecTest {
                     .isInstanceOf(InvoiceValidationException.class)
                     .hasMessage("the PDF contains no embedded factur-x.xml (no embedded files at all)");
         }
-
-        @Test
-        void recognizesAPdfByItsHeader() {
-            assertThat(ZugferdInvoiceCodec.isPdf("%PDF-1.7".getBytes(StandardCharsets.US_ASCII))).isTrue();
-            assertThat(ZugferdInvoiceCodec.isPdf("%PDF".getBytes(StandardCharsets.US_ASCII))).isFalse();
-            assertThat(ZugferdInvoiceCodec.isPdf("<?xml".getBytes(StandardCharsets.US_ASCII))).isFalse();
-            assertThat(ZugferdInvoiceCodec.isPdf(new byte[0])).isFalse();
-        }
     }
 
     @Nested

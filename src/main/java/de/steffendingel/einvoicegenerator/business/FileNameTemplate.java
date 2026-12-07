@@ -67,7 +67,7 @@ final class FileNameTemplate {
      *                                  the suffix of a dry run
      */
     FileNameTemplate(String template, String defaultValue, String what) {
-        String value = template == null || template.isBlank() ? defaultValue : template.trim();
+        String value = template == null || template.isBlank() ? defaultValue : template;
         if (!value.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) {
             value = value + EXTENSION;
         }

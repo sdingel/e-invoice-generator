@@ -113,7 +113,7 @@ public class XmlInvoiceCodecTest {
 
         @Test
         void keepsLeadingAndTrailingSpaces() throws Exception {
-            // the reader takes values exactly as written, so spaces survive; References trims them itself
+            // the reader takes values exactly as written, so spaces survive; the model does not trim either
             Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).paymentTerms(" Zahlbar sofort. ").build();
 
             assertThat(CODEC.readInvoice(write(invoice)).invoice().paymentTerms()).isEqualTo(" Zahlbar sofort. ");

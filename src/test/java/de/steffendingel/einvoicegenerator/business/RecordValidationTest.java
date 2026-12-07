@@ -20,8 +20,8 @@ class RecordValidationTest {
     class CustomerTest {
 
         @Test
-        void requiresACustomerNumberAndTrimsIt() {
-            assertThat(customerWithNumber(" K-1 ").customerNumber()).isEqualTo("K-1");
+        void requiresACustomerNumber() {
+            assertThat(customerWithNumber("K-1").customerNumber()).isEqualTo("K-1");
             assertThatIllegalArgumentException().isThrownBy(() -> customerWithNumber(" "))
                     .withMessageContaining("customerNumber");
             assertThatNullPointerException().isThrownBy(() -> customerWithNumber(null))
@@ -88,8 +88,8 @@ class RecordValidationTest {
     class ReferencesTest {
 
         @Test
-        void trimsValuesAndTreatsBlankAsMissing() {
-            ConfiguredReferences references = new ConfiguredReferences("  Vertrag vom 15.01.2026 ", "", " ", null);
+        void treatsBlankAsMissing() {
+            ConfiguredReferences references = new ConfiguredReferences("Vertrag vom 15.01.2026", "", " ", null);
 
             assertThat(references).isEqualTo(new ConfiguredReferences("Vertrag vom 15.01.2026", null, null, null));
             assertThat(new ConfiguredReferences("", " ", "\t", null)).isEqualTo(ConfiguredReferences.NONE);
@@ -97,7 +97,7 @@ class RecordValidationTest {
 
         @Test
         void detectsUnansweredAsk() {
-            assertThat(new ConfiguredReferences(null, " <ask> ", null, null).containsAsk()).isTrue();
+            assertThat(new ConfiguredReferences(null, "<ask>", null, null).containsAsk()).isTrue();
             assertThat(new ConfiguredReferences(null, null, null, "<ask>").containsAsk()).isTrue();
             assertThat(TestData.references().containsAsk()).isFalse();
             assertThat(ConfiguredReferences.NONE.containsAsk()).isFalse();

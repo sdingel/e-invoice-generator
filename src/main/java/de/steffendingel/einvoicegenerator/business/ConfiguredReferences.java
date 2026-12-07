@@ -5,7 +5,7 @@ import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
 /**
  * The references configured for a customer, as defaults for the dialog: some receiving systems need them to
  * assign an invoice, e.g. to an order. None of them is mandatory in EN 16931. Free text without format checks;
- * values are trimmed, a missing or blank value is {@code null}. A value may be {@link #ASK}.
+ * a missing or blank value is {@code null}. A value may be {@link #ASK}.
  *
  * <p>The dialog asks every configured reference; the answers are the
  * {@link de.steffendingel.einvoicegenerator.api.References} of the invoice.
@@ -24,19 +24,15 @@ public record ConfiguredReferences(String contract, String orderNumber, String b
     public static final ConfiguredReferences NONE = new ConfiguredReferences(null, null, null, null);
 
     public ConfiguredReferences {
-        contract = trimmed(contract);
-        orderNumber = trimmed(orderNumber);
-        buyerReference = trimmed(buyerReference);
-        supplierNumber = trimmed(supplierNumber);
+        contract = optionalText(contract);
+        orderNumber = optionalText(orderNumber);
+        buyerReference = optionalText(buyerReference);
+        supplierNumber = optionalText(supplierNumber);
     }
 
     /** Whether one of the values is {@link #ASK}, i.e. not yet answered. */
     public boolean containsAsk() {
         return ASK.equals(contract) || ASK.equals(orderNumber) || ASK.equals(buyerReference)
                 || ASK.equals(supplierNumber);
-    }
-
-    private static String trimmed(String value) {
-        return value == null ? null : optionalText(value.trim());
     }
 }

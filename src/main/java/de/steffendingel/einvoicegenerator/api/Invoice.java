@@ -45,8 +45,8 @@ import java.util.Set;
  * @param paymentTerms       payment terms (BT-20), e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; for a cancellation
  *                           the cancellation note, e.g. "Wird mit der korrigierten Rechnung verrechnet."
  * @param precedingInvoice   the cancelled invoice (BT-25, BT-26); set exactly for a cancellation
- * @param cancellationReason why the invoice is cancelled (BT-22), optional and only for a cancellation; trimmed,
- *                           a blank reason is {@code null}
+ * @param cancellationReason why the invoice is cancelled (BT-22), optional and only for a cancellation; a blank
+ *                           reason is {@code null}
  * @param attachments        attached documents (BG-24) with unique file names; none for a cancellation
  */
 public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
@@ -67,7 +67,7 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
         requireCurrency(currency, "currency");
         Objects.requireNonNull(totals, "totals must not be null");
         requireText(paymentTerms, "paymentTerms");
-        cancellationReason = cancellationReason == null ? null : optionalText(cancellationReason.trim());
+        cancellationReason = optionalText(cancellationReason);
         Objects.requireNonNull(attachments, "attachments must not be null");
         attachments = List.copyOf(attachments); // also rejects null elements
 

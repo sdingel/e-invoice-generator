@@ -22,17 +22,24 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.deser.std.StringDeserializer;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
@@ -47,6 +54,11 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
  * Floating-point numbers for integers (e.g. {@code paymentTermDays: 14.7}) are rejected instead of being
  * truncated. Paths may start with "~/" or "~\\" (home directory, see {@link HomePaths}) or be relative to
  * the directory of {@code settings.yaml}.
+ *
+ * <p>All text values are trimmed here ({@link TrimmingStringDeserializer}), so that the records need no trimming
+ * of their own; the model never trims. The only exceptions are {@code displayFormat.decimalSeparator} and
+ * {@code displayFormat.groupingSeparator}: a space is a valid grouping separator (e.g. "1 234,50") and would
+ * otherwise silently become "no grouping".
  */
 public final class ConfigLoader {
 
@@ -56,12 +68,7 @@ public final class ConfigLoader {
     private final ObjectMapper mapper = createMapper();
     private final Path homeDir;
 
-    /** Resolves "~" to the home directory of the current user. */
-    public ConfigLoader() {
-        this(Path.of(System.getProperty("user.home")));
-    }
-
-    /** Resolves "~" to the given directory (for tests). */
+    /** Resolves "~" to the given directory, normally the home directory of the current user. */
     public ConfigLoader(Path homeDir) {
         this.homeDir = Objects.requireNonNull(homeDir, "homeDir must not be null");
     }
@@ -73,7 +80,19 @@ public final class ConfigLoader {
                                 String currency) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
-                                     String vatRate, String decimalSeparator, String groupingSeparator) {}
+                                     String vatRate,
+                                     @JsonDeserialize(using = StringDeserializer.class) String decimalSeparator,
+                                     @JsonDeserialize(using = StringDeserializer.class) String groupingSeparator) {}
+
+    /** Trims every text value of the configuration; whitespace around a value is never meant. */
+    private static final class TrimmingStringDeserializer extends StringDeserializer {
+
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            String value = super.deserialize(parser, context);
+            return value == null ? null : value.trim();
+        }
+    }
 
     private record CustomersFile(List<Customer> customers) {}
 
@@ -112,20 +131,15 @@ public final class ConfigLoader {
                 new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd);
     }
 
-    /** Builds a value whose constructor checks it, e.g. a text template. */
-    private interface Creator<T> {
-        T create();
-    }
-
     /**
-     * Builds the value; a failed check of its constructor becomes a {@link ConfigException} that names the file.
+     * Builds a value whose constructor checks it, e.g. a text template; a failed check of its constructor becomes a {@link ConfigException} that names the file.
      *
      * @param key the key that the message of the constructor is about, e.g. "paymentNote: ", or empty if the
      *            message names it itself
      */
-    private static <T> T create(Path file, String key, Creator<T> creator) throws ConfigException {
+    private static <T> T create(Path file, String key, Supplier<T> creator) throws ConfigException {
         try {
-            return creator.create();
+            return creator.get();
         } catch (IllegalArgumentException e) {
             throw new ConfigException(file + ": " + key + e.getMessage(), e);
         }
@@ -161,24 +175,23 @@ public final class ConfigLoader {
         if (customers.isEmpty()) {
             throw new ConfigException(file + ": no customers defined");
         }
-        Set<String> ids = new HashSet<>();
+        requireUnique(customers, Customer::id, "customer id(s)", file);
+        // The customer number identifies the buyer on the invoice (BT-46), so two customers must not share it
+        requireUnique(customers, Customer::customerNumber, "customer number(s)", file);
+        return customers;
+    }
+
+    /** E.g. "duplicate customer id(s): a, b", sorted. */
+    private static void requireUnique(List<Customer> customers, Function<Customer, String> key, String what, Path file)
+            throws ConfigException {
+        Set<String> seen = new HashSet<>();
         Set<String> duplicates = customers.stream()
-                .map(Customer::id)
-                .filter(id -> !ids.add(id))
+                .map(key)
+                .filter(value -> !seen.add(value))
                 .collect(Collectors.toCollection(TreeSet::new));
         if (!duplicates.isEmpty()) {
-            throw new ConfigException(file + ": duplicate customer id(s): " + String.join(", ", duplicates));
+            throw new ConfigException(file + ": duplicate " + what + ": " + String.join(", ", duplicates));
         }
-        // The customer number identifies the buyer on the invoice (BT-46), so two customers must not share it
-        Set<String> numbers = new HashSet<>();
-        Set<String> duplicateNumbers = customers.stream()
-                .map(Customer::customerNumber)
-                .filter(number -> !numbers.add(number))
-                .collect(Collectors.toCollection(TreeSet::new));
-        if (!duplicateNumbers.isEmpty()) {
-            throw new ConfigException(file + ": duplicate customer number(s): " + String.join(", ", duplicateNumbers));
-        }
-        return customers;
     }
 
     private static ObjectMapper createMapper() {
@@ -187,6 +200,7 @@ public final class ConfigLoader {
                 // otherwise a missing number (e.g. paymentTermDays) would silently become 0
                 .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .addModule(new SimpleModule().addDeserializer(String.class, new TrimmingStringDeserializer()))
                 .build();
         // Unquoted numbers for text values (e.g. zip: 01067) would lose leading zeros
         mapper.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
@@ -260,11 +274,10 @@ public final class ConfigLoader {
 
     /** Resolves a path of the settings; a path the file system rejects (e.g. "|" on Windows) names the key. */
     private Path resolve(String value, String key, Path baseDir, Path file) throws ConfigException {
-        String trimmed = value.trim();
         try {
-            return HomePaths.resolve(trimmed, homeDir, baseDir).toAbsolutePath().normalize();
+            return HomePaths.resolve(value, homeDir, baseDir).toAbsolutePath().normalize();
         } catch (InvalidPathException e) {
-            throw new ConfigException(file + ": " + key + ": invalid path \"" + trimmed + "\": " + e.getReason(), e);
+            throw new ConfigException(file + ": " + key + ": invalid path \"" + value + "\": " + e.getReason(), e);
         }
     }
 }

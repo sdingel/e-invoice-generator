@@ -1,5 +1,7 @@
 package de.steffendingel.einvoicegenerator.business;
 
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -37,7 +39,7 @@ public final class TextTemplate {
             throw new IllegalArgumentException(what + " must not be blank (leave the key out for the default \""
                     + defaultValue + "\")");
         }
-        this.template = text.trim();
+        this.template = text;
         Matcher matcher = PLACEHOLDER.matcher(this.template);
         StringBuilder rest = new StringBuilder();
         while (matcher.find()) {

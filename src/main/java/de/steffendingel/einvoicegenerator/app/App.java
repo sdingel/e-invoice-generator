@@ -147,7 +147,7 @@ public final class App {
     }
 
     /** The exit code for how the dialog ended. */
-    static int exitCode(InteractiveDialog.Outcome outcome) {
+    static int exitCode(Outcome outcome) {
         return switch (outcome) {
             case CREATED -> EXIT_SUCCESS;
             case FAILED -> EXIT_ERROR;

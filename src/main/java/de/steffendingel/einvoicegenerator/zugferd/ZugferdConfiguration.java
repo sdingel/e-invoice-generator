@@ -1,5 +1,7 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
+
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.nio.file.Path;
@@ -33,12 +35,5 @@ public record ZugferdConfiguration(Path template, Path logo, DisplayFormat displ
      */
     public static ZugferdConfiguration defaults(String producer) {
         return new ZugferdConfiguration(null, null, DisplayFormat.defaults(), producer, producer);
-    }
-
-    private static void requireText(String value, String name) {
-        Objects.requireNonNull(value, name + " must not be null");
-        if (value.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
     }
 }

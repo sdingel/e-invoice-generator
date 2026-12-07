@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * @param customerNumber  the customer number on the invoice (buyer identifier, BT-46): free text, unique among
  *                        the customers and never changed once it was used on an invoice
  * @param contact         contact person at the customer (BT-56), e.g. "Erika Musterfrau", optional
- * @param email           invoice e-mail address (BT-58), optional
+ * @param email           invoice e-mail address, the electronic address of the buyer (BT-49), optional
  * @param hourlyRate      net price per hour, at most two decimals (whole cents)
  * @param paymentTermDays days between invoice date and due date, at least 1
  * @param itemName        name of the single invoice line (BT-153)
@@ -46,7 +46,6 @@ public record Customer(String id, String name, String shortName, Address address
         shortName = optionalText(shortName) == null ? name : shortName;
         Objects.requireNonNull(address, "address must not be null");
         requireText(customerNumber, "customerNumber");
-        customerNumber = customerNumber.trim();
         contact = optionalText(contact);
         email = optionalText(email);
         requirePositiveWithTwoDecimals(hourlyRate, "hourlyRate");
@@ -62,6 +61,6 @@ public record Customer(String id, String name, String shortName, Address address
      * change of the name or address.
      */
     public boolean isBuyerOf(Invoice invoice) {
-        return customerNumber.equals(invoice.buyer().customerNumber().trim());
+        return customerNumber.equals(invoice.buyer().customerNumber());
     }
 }

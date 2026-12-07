@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.References;
-import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
 import de.steffendingel.einvoicegenerator.business.Customer;
@@ -180,7 +179,7 @@ class InteractiveDialogTest {
                     .contains("Create the invoice (dry run)? [Y/n]: ")
                     .contains("Creating the invoice …")
                     .contains("Dry run created: /invoices/Rechnung 304-dry-run.pdf")
-                    .contains("The invoice counter was not changed; the next invoice gets number 304 again.")
+                    .contains("The invoice counter was not changed; the next invoice or cancellation gets number 304 again.")
                     .doesNotContain("Invoice created");
             assertThat(console.allAnswersUsed()).isTrue();
         }
