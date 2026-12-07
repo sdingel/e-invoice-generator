@@ -249,7 +249,9 @@ templates (`InvoiceArchive.find`), and the service reads each of them through th
 and preceding invoice. A file that cannot be read (also one that disappears or was not created by the
 tool) becomes an `UnreadableFile` with its location and reason instead of an error, because one foreign file in
 the output directory must not block the tool; the dialogs name it in a warning and ask whether to continue,
-because it could be the invoice or cancellation that is looked for. Dry runs are never read.
+because it could be the invoice or cancellation that is looked for. For the same reason an unexpected
+`RuntimeException` while reading a single file (e.g. from PDFBox for a damaged PDF) also makes it an
+`UnreadableFile` (#105). Dry runs are never read.
 
 - **New invoice** (`findExisting`): all files of the month (`find(period)`), of which those whose buyer has the
   customer number of the customer are kept, so an invoice is found even if the customer's name or short name has
@@ -437,7 +439,10 @@ configuration, knows only `api` and is the delegate of the ZUGFeRD layer in the 
   1. **Values that are read are checked:** each occurs exactly once (an optional one at most once), dates have
      format 102, decimals have no exponent, and the constructors of the model check the rest (e.g. the
      calculation rule, invoice or cancellation). Values are taken exactly as written, not trimmed. Values that
-     the writer derives by a fixed rule (see Content) must be the derived ones.
+     the writer derives by a fixed rule (see Content) must be the derived ones. Values that the model requires
+     depending on the type (the due date of an invoice, the preceding invoice of a cancellation) are checked by
+     the reader, because the model rejects them with a `NullPointerException` (#105): reading never throws a
+     `RuntimeException` for invalid input.
   2. **Fixed values of the template on which the meaning depends** are checked: specification identifier
      (format detection; anything else, e.g. XRechnung or another ZUGFeRD profile, is not supported), type code
      380 or 384, unit `HUR`, tax type `VAT` and category `S` (line and breakdown), payment means `58`, scheme
@@ -569,8 +574,9 @@ Further design decisions:
   digits, VAT rate and currency, the file name templates) are checked in the constructors of the classes that
   use them, so they also hold for values from the dialog and in tests; `ConfigLoader` turns their errors into a
   `ConfigException` that names the file. It checks itself only required keys, paths and what spans several
-  keys (the VAT rate must fit `displayFormat.vatRate`; customer IDs and numbers are unique). The defaults of VAT
-  rate and currency are in `InvoiceFactory`.
+  keys (the VAT rate must fit `displayFormat.vatRate`; customer IDs and numbers are unique). A path that the
+  file system rejects (e.g. `|` on Windows) is a `ConfigException` that names file and key, not an unexpected
+  error (#105). The defaults of VAT rate and currency are in `InvoiceFactory`.
 - **Paths with "~":** `HomePaths` in `app` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`.
 - **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
@@ -812,6 +818,17 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - Non-ASCII file names need a UTF-8 locale; without it there is a clear error (tests set
   `LC_ALL=C.UTF-8`).
 
+### Accepted technical risks (one user)
+
+The tool is used by a single person on a single computer. Therefore (#105):
+
+- **No forced write to disk:** invoices and the counter are written via a temporary file and renamed, but not
+  forced to disk (`FileChannel.force`). A power failure or system crash right after writing could leave an
+  empty file; this is accepted.
+- **No lock against parallel runs:** two dialogs started at the same time almost always end with an error (the
+  number check before writing and the duplicate number check of the archive); in a small window two invoices
+  with the same number could be stored. This is accepted.
+
 ## Build and packaging
 
 - Java 17 is the minimum version (compiler `release` 17, enforcer, CI). JLine is used in its `jdk11`
@@ -844,6 +861,12 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
 - `*IT` tests (Failsafe) run against the finished JAR: help, version, the start script of the current
   system, a complete run to a valid e-invoice, and that every `Class-Path` entry exists in `lib/`. The start script test also covers the filtered JAR name.
   `LicenseFilesIT` checks the license files of the download (see Licenses).
+
+### Windows
+
+The tool runs on Windows in production. The CI builds and tests only on Linux; the Windows specific parts
+(start script `e-invoice-generator.cmd`, paths with `~\` and drive letters, non-ASCII file names, the console)
+are tested by hand on Windows, e.g. before a release (#105).
 
 ## Licenses
 
