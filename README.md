@@ -140,7 +140,7 @@ Requirements: Java 17 or newer.
    The license files are next to them (see [Licenses](#licenses)).
 3. On Linux/WSL/macOS make the script executable: `chmod +x e-invoice-generator` (ZIP files do not keep this
    permission). Optionally put the directory on your `PATH`.
-4. Create the configuration in `~/rechnungen/config` (see [Configuration](#configuration)).
+4. Create the configuration in `~/invoices/config` (see [Configuration](#configuration)).
 
 ```sh
 e-invoice-generator                       # Linux, WSL, macOS
@@ -189,7 +189,7 @@ Attachment               Tätigkeitsnachweis 10/2026 (Tätigkeitsnachweis 2026-1
 Create the invoice? [Y/n]:
 Creating the invoice …
 
-Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf
+Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf
 ```
 
 - Dates, the billing period, hours and amounts are shown and entered in the [formats of the
@@ -308,7 +308,7 @@ Supplier number          70001234
 Create the cancellation? [Y/n]:
 Creating the cancellation …
 
-Cancellation created: /home/max/rechnungen/2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf
+Cancellation created: /home/max/invoices/2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf
 Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and send both to the customer.
 ```
 
@@ -366,8 +366,10 @@ changed or deleted.
 
 ## Configuration
 
-The configuration directory (default `~/rechnungen/config`, another one with `--config`) contains three
-files. Commented examples with fictitious data are in [`examples/config/`](examples/config/).
+The configuration directory (default `~/invoices/config`, another one with `--config`) contains three
+files. Commented examples with fictitious data are in [`examples/config/`](examples/config/). Earlier versions used
+`~/rechnungen/config` as the default; there is no fallback to the old directory: move it (and adjust `outputDir` in
+`settings.yaml` if you like) or start the tool with `--config ~/rechnungen/config`.
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)

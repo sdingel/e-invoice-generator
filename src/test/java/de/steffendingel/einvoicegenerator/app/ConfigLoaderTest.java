@@ -82,7 +82,7 @@ class ConfigLoaderTest {
             assertThat(seller.taxNumber()).isNull();
             assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
             assertThat(seller.phone()).isEqualTo("+49 000 0000000");
-            assertThat(settings.archive().directory()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+            assertThat(settings.archive().directory()).isEqualTo(home.resolve("invoices").toAbsolutePath());
             assertThat(settings.zugferd().logo()).isNull();
             assertThat(settings.zugferd().template()).isNull();
             assertThat(settings.archive().fileNameTemplate())
@@ -236,9 +236,9 @@ class ConfigLoaderTest {
 
         @Test
         void resolvesTheWindowsSpellingOfTheTildeOnEverySystem() throws Exception {
-            Path file = write("settings.yaml", SELLER + "outputDir: ~\\rechnungen\n");
+            Path file = write("settings.yaml", SELLER + "outputDir: ~\\invoices\n");
 
-            assertThat(loader().loadSettings(file).archive().directory()).isEqualTo(home.resolve("rechnungen").toAbsolutePath());
+            assertThat(loader().loadSettings(file).archive().directory()).isEqualTo(home.resolve("invoices").toAbsolutePath());
         }
 
         @Test

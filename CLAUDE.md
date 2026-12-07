@@ -78,4 +78,4 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
   JAR); unit tests only: `mvn test`
 - Application (dialog): `target/e-invoice-generator` after `mvn verify`, or
   `mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App`
-  (optional `-Dexec.args="--config <directory>"`, default `~/rechnungen/config`)
+  (optional `-Dexec.args="--config <directory>"`, default `~/invoices/config`)

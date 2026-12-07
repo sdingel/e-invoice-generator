@@ -125,7 +125,7 @@ class ExecutableJarIT {
 
     /** The example configuration with the counter at 302, and a timesheet in the working directory. */
     private Path createConfiguration() throws IOException {
-        Path configDir = Files.createDirectories(home.resolve("rechnungen/config"));
+        Path configDir = Files.createDirectories(home.resolve("invoices/config"));
         Files.copy(Path.of("examples/config/settings.yaml"), configDir.resolve("settings.yaml"));
         Files.copy(Path.of("examples/config/customers.yaml"), configDir.resolve("customers.yaml"));
         Files.writeString(configDir.resolve("invoice-counter"), "302\n");
@@ -153,7 +153,7 @@ class ExecutableJarIT {
                 .contains("Order number             4500012345")
                 .contains("Creating the invoice …")
                 .contains("Invoice created:");
-        Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
+        Path invoice = home.resolve("invoices/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
         assertThat(MustangTestValidator.problems(Files.readAllBytes(invoice), "invoice.pdf")).isEmpty();
         assertThat(Files.readString(configDir.resolve("invoice-counter")).trim()).isEqualTo("303");
@@ -176,7 +176,7 @@ class ExecutableJarIT {
                 .contains("Creating the cancellation …")
                 .contains("Cancellation created:");
         Path cancellation;
-        try (var files = Files.list(home.resolve("rechnungen"))) {
+        try (var files = Files.list(home.resolve("invoices"))) {
             cancellation = files.filter(file -> file.getFileName().toString()
                     .endsWith(" Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf")).findFirst().orElseThrow();
         }

@@ -37,7 +37,7 @@ class AppTest {
 
     @BeforeEach
     void copyExampleConfiguration() throws IOException {
-        configDir = Files.createDirectories(home.resolve("rechnungen/config"));
+        configDir = Files.createDirectories(home.resolve("invoices/config"));
         Files.copy(EXAMPLES.resolve("settings.yaml"), configDir.resolve("settings.yaml"));
         Files.copy(EXAMPLES.resolve("customers.yaml"), configDir.resolve("customers.yaml"));
         Files.writeString(configDir.resolve("invoice-counter"), "302\n");
@@ -76,7 +76,7 @@ class AppTest {
         int exitCode = run(console);
 
         assertThat(exitCode).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
-        Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
+        Path invoice = home.resolve("invoices/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
         assertThat(invoice).exists();
         assertThat(MustangTestValidator.problems(Files.readAllBytes(invoice), "invoice.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("303");
@@ -95,7 +95,7 @@ class AppTest {
 
         assertThat(exitCode).as(dryRunConsole.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path dryRun = home.resolve(
-                "rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung ENTWURF-302 für 2026-10-dry-run.pdf");
+                "invoices/2026-11-02 Max Mustermann Beispielkunde Rechnung ENTWURF-302 für 2026-10-dry-run.pdf");
         assertThat(MustangTestValidator.problems(Files.readAllBytes(dryRun), "dry-run.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("302");
         assertThat(dryRunConsole.transcript()).contains("Dry run created: " + dryRun);
@@ -104,7 +104,7 @@ class AppTest {
         ScriptedConsole console = answers();
         assertThat(run(console)).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         assertThat(console.allAnswersUsed()).isTrue();
-        assertThat(home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf"))
+        assertThat(home.resolve("invoices/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf"))
                 .exists();
         assertThat(dryRun).exists();
         assertThat(counter()).isEqualTo("303");
@@ -114,7 +114,7 @@ class AppTest {
     void cancelsAnInvoiceAndWarnsOnlyAboutInvoicesThatAreNotCancelled() throws Exception {
         createTimesheet();
         assertThat(run(answers())).isEqualTo(App.EXIT_SUCCESS);
-        Path invoice = home.resolve("rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
+        Path invoice = home.resolve("invoices/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10.pdf");
 
         // Cancellation date today (13.11.2026), with a reason
         ScriptedConsole cancel = new ScriptedConsole("", "Falscher Stundensatz", "");
@@ -122,7 +122,7 @@ class AppTest {
 
         assertThat(exitCode).as(cancel.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path cancellation = home.resolve(
-                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf");
+                "invoices/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf");
         assertThat(MustangTestValidator.problems(Files.readAllBytes(cancellation), "cancellation.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("304");
         assertThat(cancel.transcript())
@@ -164,7 +164,7 @@ class AppTest {
 
         assertThat(run(console, "cancel", "--dry-run")).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         assertThat(home.resolve(
-                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung ENTWURF-303 für 2026-10-dry-run.pdf"))
+                "invoices/2026-11-13 Max Mustermann Beispielkunde Stornorechnung ENTWURF-303 für 2026-10-dry-run.pdf"))
                 .exists();
         assertThat(counter()).isEqualTo("303");
     }
@@ -329,7 +329,7 @@ class AppTest {
         Path homeDir = Path.of("/home/test").toAbsolutePath();
 
         assertThat(App.parse(new String[0], homeDir))
-                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("rechnungen/config"), false));
+                .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("invoices/config"), false));
         assertThat(App.parse(new String[] {"--config", "~/cfg"}, homeDir))
                 .isEqualTo(new App.Options(App.Command.RUN, homeDir.resolve("cfg"), false));
         assertThat(App.parse(new String[] {"--config", "~\\cfg"}, homeDir))
@@ -357,7 +357,7 @@ class AppTest {
     @Test
     void parsesTheCancelCommand() {
         Path homeDir = Path.of("/home/test").toAbsolutePath();
-        Path config = homeDir.resolve("rechnungen/config");
+        Path config = homeDir.resolve("invoices/config");
 
         assertThat(App.parse(new String[] {"cancel"}, homeDir))
                 .isEqualTo(new App.Options(App.Command.CANCEL, config, false, null));

@@ -21,8 +21,8 @@ class HomePathsTest {
 
     @Test
     void bothSlashesAfterTheTildeReferToTheHomeDirectoryOnEverySystem() {
-        assertThat(HomePaths.resolve("~/rechnungen/config", HOME, BASE)).isEqualTo(HOME.resolve("rechnungen/config"));
-        assertThat(HomePaths.resolve("~\\rechnungen", HOME, BASE)).isEqualTo(HOME.resolve("rechnungen"));
+        assertThat(HomePaths.resolve("~/invoices/config", HOME, BASE)).isEqualTo(HOME.resolve("invoices/config"));
+        assertThat(HomePaths.resolve("~\\invoices", HOME, BASE)).isEqualTo(HOME.resolve("invoices"));
     }
 
     @Test
