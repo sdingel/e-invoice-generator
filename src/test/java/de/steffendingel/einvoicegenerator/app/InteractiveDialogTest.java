@@ -295,6 +295,30 @@ class InteractiveDialogTest {
                 .isEqualByComparingTo(expected));
     }
 
+    @Test
+    void moreThanTwoHundredHoursHaveToBeConfirmed() {
+        ScriptedConsole console = new ScriptedConsole("", "", "", "375", "", "200,25", "y", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript())
+                .contains("Hours: 375\n"
+                        + "⚠ 375,00 hours are more than 200,00 hours in one billing period.\n"
+                        + "Continue anyway? [y/N]: \n"
+                        + "Hours: 200,25\n"
+                        + "⚠ 200,25 hours are more than 200,00 hours in one billing period.\n"
+                        + "Continue anyway? [y/N]: y\n");
+        assertThat(generated).singleElement().satisfies(prepared -> assertThat(prepared.invoice().item().quantity())
+                .isEqualByComparingTo("200.25"));
+    }
+
+    @Test
+    void twoHundredHoursAreNotAskedAbout() {
+        ScriptedConsole console = new ScriptedConsole("", "", "", "200", "nachweis.pdf", "");
+
+        assertThat(run(console)).isEqualTo(Outcome.CREATED);
+        assertThat(console.transcript()).doesNotContain("Continue anyway?");
+    }
+
     @ParameterizedTest(name = "\"{0}\" is rejected")
     @ValueSource(strings = {"37,555", "37.5", "37.25", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5,",
             "0,00"})

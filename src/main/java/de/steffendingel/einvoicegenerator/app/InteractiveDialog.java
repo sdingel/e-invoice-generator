@@ -36,6 +36,10 @@ import java.util.regex.Pattern;
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code displayFormat} in {@code settings.yaml}).
  *
+ * <p>Implausible values have to be confirmed, otherwise they are asked again: an invoice date other than today, a
+ * billing period that ends after the invoice date or starts long before it, and more than
+ * {@link #MAX_PLAUSIBLE_HOURS} hours.
+ *
  * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
  * was not cancelled, or a stored file that cannot be read, has to be confirmed; a cancelled invoice is only a
  * note.
@@ -56,6 +60,8 @@ public final class InteractiveDialog {
      * invoices are normally created at the start of the following month.
      */
     private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
+    /** More hours than this in one billing period are probably a typo (e.g. 375 instead of 37,5). */
+    private static final BigDecimal MAX_PLAUSIBLE_HOURS = new BigDecimal("200");
     private static final String INVOICE = "invoice";
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
@@ -213,7 +219,22 @@ public final class InteractiveDialog {
         }
     }
 
+    /**
+     * Asks for the hours; more than {@link #MAX_PLAUSIBLE_HOURS} have to be confirmed, otherwise they are asked
+     * again.
+     */
     private BigDecimal askHours() {
+        while (true) {
+            BigDecimal hours = askPositiveHours();
+            if (hours.compareTo(MAX_PLAUSIBLE_HOURS) <= 0
+                    || support.confirmWarning(format.hours(hours) + " hours are more than "
+                    + format.hours(MAX_PLAUSIBLE_HOURS) + " hours in one billing period.")) {
+                return hours;
+            }
+        }
+    }
+
+    private BigDecimal askPositiveHours() {
         while (true) {
             String answer = console.readLine("Hours: ").trim();
             if (hoursInput.matcher(answer).matches()) {

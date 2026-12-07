@@ -210,10 +210,10 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
     - not PDF/A-3b: rule 6.2.4.3-4: DeviceCMYK …
   No invoice was stored; the invoice number is still free.
   ```
-- An implausible invoice date or billing period is warned about with the question whether to continue
-  (default: no, which asks for the value again): an invoice date other than today, a billing period that
-  ends after the invoice date (the service is not complete yet) and a billing period that starts more than
-  50 days before the invoice date (probably the wrong month).
+- An implausible invoice date, billing period or number of hours is warned about with the question whether
+  to continue (default: no, which asks for the value again): an invoice date other than today, a billing
+  period that ends after the invoice date (the service is not complete yet), a billing period that starts more
+  than 50 days before the invoice date (probably the wrong month) and more than 200 hours (probably a typo).
 - If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
   names all such files and asks whether to continue (default: no). An invoice that was
   [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
