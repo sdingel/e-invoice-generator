@@ -172,7 +172,7 @@ public final class InvoiceFactory {
         Totals totals = Totals.calculate(item);
         requireNegated(totals.netAmount(), original.totals().netAmount(), "net");
         requireNegated(totals.vatAmount(), original.totals().vatAmount(), "VAT");
-        requireNegated(totals.grossAmount(), original.totals().grossAmount(), "gross");
+        // so is the gross amount, as Totals guarantees gross = net + VAT
         PrecedingInvoice preceding = new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate());
 
         return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(),

@@ -5,9 +5,9 @@ import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.Pdf;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
@@ -91,7 +91,7 @@ public final class ZugferdInvoiceCodec implements InvoiceCodec {
     @Override
     public InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException {
         Objects.requireNonNull(input, "input must not be null");
-        if (!isPdf(input)) {
+        if (!Pdf.isPdf(input)) {
             return delegate.readInvoice(input);
         }
         byte[] xml = extractor.extract(input);
@@ -106,10 +106,5 @@ public final class ZugferdInvoiceCodec implements InvoiceCodec {
                     + " but " + read.format());
         }
         return new InvoiceWithFormat(read.invoice(), InvoiceFormat.ZUGFERD);
-    }
-
-    /** A PDF starts with "%PDF-". */
-    static boolean isPdf(byte[] input) {
-        return input.length >= 5 && new String(input, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-");
     }
 }

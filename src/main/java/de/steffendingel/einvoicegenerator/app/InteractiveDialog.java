@@ -4,6 +4,7 @@ import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.Pdf;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
 import de.steffendingel.einvoicegenerator.business.Customer;
@@ -15,7 +16,6 @@ import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -258,7 +258,7 @@ public final class InteractiveDialog {
             if (content.isEmpty()) {
                 continue;
             }
-            if (!isPdf(content.get())) {
+            if (!Pdf.isPdf(content.get())) {
                 console.println("  Not a PDF file: " + file.get());
                 continue;
             }
@@ -268,10 +268,6 @@ public final class InteractiveDialog {
 
     /** The timesheet as read in the dialog. */
     private record TimesheetFile(String fileName, byte[] content) {}
-
-    private static boolean isPdf(byte[] content) {
-        return content.length >= 5 && new String(content, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-");
-    }
 
     /**
      * Asks every configured reference: a configured value is the default ("-" leaves it out),

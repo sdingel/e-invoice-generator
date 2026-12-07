@@ -18,7 +18,7 @@ public final class Checks {
     private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
 
     /** Quantities, prices and amounts have two decimals (whole cents, quarter hours). */
-    private static final int DECIMALS = 2;
+    static final int DECIMALS = 2;
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
@@ -58,45 +58,6 @@ public final class Checks {
         Objects.requireNonNull(value, name + " must not be null");
         if (value.signum() <= 0) {
             throw new IllegalArgumentException(name + " must be positive: " + value);
-        }
-    }
-
-    /**
-     * 0 or greater.
-     *
-     * @param value the value
-     * @param name  the name of the value in the error message
-     */
-    public static void requireNotNegative(BigDecimal value, String name) {
-        Objects.requireNonNull(value, name + " must not be null");
-        if (value.signum() < 0) {
-            throw new IllegalArgumentException(name + " must not be negative: " + value);
-        }
-    }
-
-    /**
-     * Less than 0.
-     *
-     * @param value the value
-     * @param name  the name of the value in the error message
-     */
-    public static void requireNegative(BigDecimal value, String name) {
-        Objects.requireNonNull(value, name + " must not be null");
-        if (value.signum() >= 0) {
-            throw new IllegalArgumentException(name + " must be negative: " + value);
-        }
-    }
-
-    /**
-     * 0 or less.
-     *
-     * @param value the value
-     * @param name  the name of the value in the error message
-     */
-    public static void requireNotPositive(BigDecimal value, String name) {
-        Objects.requireNonNull(value, name + " must not be null");
-        if (value.signum() > 0) {
-            throw new IllegalArgumentException(name + " must not be positive: " + value);
         }
     }
 

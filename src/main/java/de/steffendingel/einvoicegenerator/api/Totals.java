@@ -20,8 +20,6 @@ import java.util.Objects;
  */
 public record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal grossAmount) {
 
-    private static final int DECIMALS = 2;
-
     public Totals {
         netAmount = requireTwoDecimals(netAmount, "netAmount");
         vatAmount = requireTwoDecimals(vatAmount, "vatAmount");
@@ -61,6 +59,6 @@ public record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal gros
     }
 
     private static BigDecimal round(BigDecimal amount) {
-        return amount.setScale(DECIMALS, RoundingMode.HALF_UP);
+        return amount.setScale(Checks.DECIMALS, RoundingMode.HALF_UP);
     }
 }
