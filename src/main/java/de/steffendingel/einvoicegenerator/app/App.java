@@ -22,11 +22,11 @@ import java.util.logging.Logger;
  *
  * <p>Usage: {@code e-invoice-generator [cancel [<number>]] [--config <directory>] [--dry-run] [--help]
  * [--version]}; without {@code cancel} the invoice dialog starts, with it the cancellation dialog. The default
- * configuration directory is {@code ~/rechnungen/config}.
+ * configuration directory is {@code ~/invoices/config}.
  */
 public final class App {
 
-    static final String DEFAULT_CONFIG_DIRECTORY = "rechnungen/config";
+    static final String DEFAULT_CONFIG_DIRECTORY = "invoices/config";
 
     /** Exit code: invoice or cancellation (or dry run) created, help or version shown. */
     static final int EXIT_SUCCESS = 0;
@@ -41,7 +41,7 @@ public final class App {
               cancel [<number>]     cancel the invoice with this number completely (asked if not given);
                                     create the corrected invoice afterwards without cancel
               --config <directory>  configuration directory with settings.yaml, customers.yaml and
-                                    invoice-counter (default: ~/rechnungen/config)
+                                    invoice-counter (default: ~/invoices/config)
               --dry-run             create the next invoice or cancellation for testing (e.g. a template):
                                     the number gets the prefix of dryRunPrefix (default ENTWURF-), the files
                                     are stored with the suffix -dry-run, the invoice counter is not changed

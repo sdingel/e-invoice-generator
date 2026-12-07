@@ -19,7 +19,7 @@ seller:
 
 # Paths: "~/" (or "~\" on Windows) is the home directory, relative paths are relative to this file.
 # (A bare "~" means "empty" in YAML, so always write "~/...".)
-outputDir: ~/rechnungen
+outputDir: ~/invoices
 logo:                       # optional: PDF, PNG or JPEG, e.g. logo.pdf
 template:                   # optional, e.g. invoice.ftlh (otherwise the built-in template is used:
                             # copy src/main/resources/templates/invoice.ftlh as a starting point)
