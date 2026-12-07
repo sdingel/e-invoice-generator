@@ -162,7 +162,8 @@ goes through the layers:
 
 `InvoiceService.loadInvoice` runs them and checks that the file is a ZUGFeRD invoice (the codec would also read
 plain CII) and that the number in the XML is the requested one, so a file that matches only by its name is an
-error. An invoice that cannot be read is an `InvoiceValidationException` whose message names the file.
+error. An invoice that cannot be read is an `InvoiceValidationException` whose message names the file, also for
+an unexpected `RuntimeException` while reading it (e.g. from PDFBox for a damaged PDF, #105).
 
 - **Finding the file:** `load` matches the file names against the file name template with
   `patternForNumber`, like the duplicate number check when storing, and ignores dry runs. No match is a
@@ -578,7 +579,8 @@ Further design decisions:
   file system rejects (e.g. `|` on Windows) is a `ConfigException` that names file and key, not an unexpected
   error (#105). The defaults of VAT rate and currency are in `InvoiceFactory`.
 - **Paths with "~":** `HomePaths` in `app` resolves `~`, `~/` and `~\` on every system, for the
-  paths in `settings.yaml`, the timesheet in the dialog and `--config`.
+  paths in `settings.yaml`, the timesheet in the dialog and `--config`. An invalid path for `--config` is a
+  usage error that names the option (#105).
 - **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
   `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
   start-up and passed to the factory (payment terms, description of the timesheet), the ZUGFeRD layer
