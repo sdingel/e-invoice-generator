@@ -227,6 +227,21 @@ class CiiReaderTest {
                 .hasMessage("2 preceding invoices (BG-3) instead of at most one");
     }
 
+    /** Values that the model requires depending on the type are a validation error, not a NullPointerException. */
+    @Test
+    void rejectsAnInvoiceWithoutDueDate() {
+        assertThatThrownBy(() -> read(removeElement("ram:DueDateDateTime").apply(INVOICE)))
+                .isInstanceOf(InvoiceValidationException.class)
+                .hasMessage("the due date (BT-9) is missing");
+    }
+
+    @Test
+    void rejectsACancellationWithoutPrecedingInvoice() {
+        assertThatThrownBy(() -> read(removeElement("ram:InvoiceReferencedDocument").apply(CANCELLATION)))
+                .isInstanceOf(InvoiceValidationException.class)
+                .hasMessage("the preceding invoice (BG-3) is missing");
+    }
+
     @Test
     void rejectsACancellationWithBankDetails() {
         String paymentMeans = lines(INVOICE, "ram:SpecifiedTradeSettlementPaymentMeans");

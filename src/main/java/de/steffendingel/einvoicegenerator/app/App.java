@@ -10,6 +10,7 @@ import com.openhtmltopdf.util.XRLog;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
@@ -186,7 +187,13 @@ public final class App {
                         throw new IllegalArgumentException("--config needs a directory.");
                     }
                     // "~" is expanded here because not every shell does it (e.g. cmd.exe)
-                    directory = HomePaths.resolve(args[++i], home, Path.of(""));
+                    String value = args[++i];
+                    try {
+                        directory = HomePaths.resolve(value, home, Path.of(""));
+                    } catch (InvalidPathException e) { // e.g. "|" on Windows
+                        throw new IllegalArgumentException("--config: invalid path \"" + value + "\": "
+                                + e.getReason(), e);
+                    }
                 }
                 case "--dry-run" -> dryRun = true;
                 default -> {

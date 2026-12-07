@@ -2,6 +2,7 @@ package de.steffendingel.einvoicegenerator.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.xml.MustangTestValidator;
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 
@@ -339,6 +341,17 @@ class AppTest {
         assertThat(App.parse(new String[] {"-h"}, homeDir).command()).isEqualTo(App.Command.HELP);
         assertThat(App.parse(new String[] {"--version"}, homeDir).command()).isEqualTo(App.Command.VERSION);
         assertThatIllegalArgumentException().isThrownBy(() -> App.parse(new String[] {"--config"}, homeDir));
+    }
+
+    /** The reason comes from the file system and differs between systems, so it is taken from there. */
+    @Test
+    void reportsAnInvalidConfigDirectory() {
+        Path homeDir = Path.of("/home/test").toAbsolutePath();
+        String reason = assertThrows(InvalidPathException.class, () -> Path.of("a\0b")).getReason();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> App.parse(new String[] {"--config", "a\0b"}, homeDir))
+                .withMessage("--config: invalid path \"a\0b\": " + reason);
     }
 
     @Test

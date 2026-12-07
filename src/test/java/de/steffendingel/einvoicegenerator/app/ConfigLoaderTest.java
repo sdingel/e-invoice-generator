@@ -2,6 +2,7 @@ package de.steffendingel.einvoicegenerator.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
@@ -15,6 +16,7 @@ import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigLoaderTest {
 
@@ -195,6 +198,22 @@ class ConfigLoaderTest {
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("logo not found")
                     .hasMessageContaining("missing.svg");
+        }
+
+        /**
+         * E.g. "|" on Windows; the NUL character is invalid on every system (on Linux the only one). The reason
+         * comes from the file system and differs between systems, so it is taken from there.
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {"outputDir", "logo", "template"})
+        void reportsAnInvalidPathWithItsKey(String key) throws IOException {
+            String settings = SELLER + (key.equals("outputDir") ? "" : "outputDir: out\n") + key + ": \"a\\0b\"\n";
+            Path file = write("settings.yaml", settings);
+            String reason = assertThrows(InvalidPathException.class, () -> configDir.resolve("a\0b")).getReason();
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessage(file + ": " + key + ": invalid path \"a\0b\": " + reason);
         }
 
         @Test

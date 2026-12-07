@@ -182,7 +182,10 @@ public final class InvoiceService {
 
     private record StoredFiles(List<StoredFileContent> read, List<UnreadableFile> unreadable) {}
 
-    /** Reads every file; a file that cannot be read is reported, not an error. */
+    /**
+     * Reads every file; a file that cannot be read is reported, not an error. This includes an unexpected
+     * {@link RuntimeException} while reading a single file.
+     */
     private StoredFiles readAll(List<String> locations) {
         List<StoredFileContent> read = new ArrayList<>();
         List<UnreadableFile> unreadable = new ArrayList<>();
@@ -199,9 +202,18 @@ public final class InvoiceService {
                 read.add(new StoredFileContent(location, readZugferd(file.eInvoice())));
             } catch (InvoiceValidationException e) {
                 unreadable.add(new UnreadableFile(location, e.getMessage()));
+            } catch (RuntimeException e) {
+                // e.g. from PDFBox for a damaged PDF: one foreign file must never block the tool
+                unreadable.add(new UnreadableFile(location, unexpected(e)));
             }
         }
         return new StoredFiles(read, unreadable);
+    }
+
+    /** The reason for an unexpected error while reading a file, e.g. from PDFBox for a damaged PDF. */
+    private static String unexpected(RuntimeException e) {
+        return "unexpected error: " + e.getClass().getSimpleName()
+                + (e.getMessage() == null ? "" : ": " + e.getMessage());
     }
 
     /** Reads an invoice that this tool has stored: a ZUGFeRD invoice. */
@@ -219,8 +231,9 @@ public final class InvoiceService {
      *
      * @throws NoSuchInvoiceException     if there is no such invoice
      * @throws IOException                if there is more than one or it cannot be read
-     * @throws InvoiceValidationException if it is not an invoice of this tool or contains another number (a file
-     *                                    that matches only by its name); the message names the file
+     * @throws InvoiceValidationException if it is not an invoice of this tool, reading it fails unexpectedly or it
+     *                                    contains another number (a file that matches only by its name); the
+     *                                    message names the file
      */
     public Invoice loadInvoice(String number) throws IOException, InvoiceValidationException {
         Objects.requireNonNull(number, "number must not be null");
@@ -230,6 +243,9 @@ public final class InvoiceService {
             invoice = readZugferd(file.eInvoice());
         } catch (InvoiceValidationException e) {
             throw new InvoiceValidationException("cannot read " + file.location() + ": " + e.getMessage(), e);
+        } catch (RuntimeException e) {
+            // e.g. from PDFBox for a damaged PDF: an input problem like the others, not a bug of the tool
+            throw new InvoiceValidationException("cannot read " + file.location() + ": " + unexpected(e), e);
         }
         if (!invoice.invoiceNumber().equals(number)) {
             throw new InvoiceValidationException(file.location() + " contains invoice number "

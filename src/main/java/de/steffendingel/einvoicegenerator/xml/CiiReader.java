@@ -154,6 +154,13 @@ final class CiiReader {
                 "due date (BT-9)");
         String paymentTerms = x.required(PAYMENT_TERMS + "/ram:Description", "payment terms (BT-20)");
         String cancellationReason = x.optional(DOCUMENT + "/ram:IncludedNote/ram:Content", "invoice note (BT-22)");
+        // the model rejects these with a NullPointerException, as they are missing values, not invalid ones
+        if (type == InvoiceType.INVOICE && dueDate == null) {
+            throw new InvoiceValidationException("the due date (BT-9) is missing");
+        }
+        if (type == InvoiceType.CANCELLATION && precedingInvoice == null) {
+            throw new InvoiceValidationException("the preceding invoice (BG-3) is missing");
+        }
         return build("invoice", () -> new Invoice(type, invoiceNumber, invoiceDate, dueDate, period, seller, buyer,
                 references, item, currency, totals, paymentTerms, precedingInvoice, cancellationReason,
                 attachments));

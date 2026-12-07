@@ -54,10 +54,12 @@ class InvoiceServiceTest {
 
     /**
      * A codec that writes "ZUGFeRD <number>" and reads back what it has written (or what {@link #put} gives it);
-     * anything else cannot be read. Writing fails with {@link #findings}, if set.
+     * anything else cannot be read. Writing fails with {@link #findings}, if set; reading content in
+     * {@link #crashes} throws that exception (like PDFBox for a damaged PDF).
      */
     static final class Codec implements InvoiceCodec {
         final Map<String, InvoiceWithFormat> contents = new LinkedHashMap<>();
+        final Map<String, RuntimeException> crashes = new LinkedHashMap<>();
         final List<InvoiceWithFormat> written = new ArrayList<>();
         String findings;
 
@@ -78,7 +80,11 @@ class InvoiceServiceTest {
 
         @Override
         public InvoiceWithFormat readInvoice(byte[] input) throws InvoiceValidationException {
-            InvoiceWithFormat read = contents.get(new String(input, StandardCharsets.UTF_8));
+            String content = new String(input, StandardCharsets.UTF_8);
+            if (crashes.containsKey(content)) {
+                throw crashes.get(content);
+            }
+            InvoiceWithFormat read = contents.get(content);
             if (read == null) {
                 throw new InvoiceValidationException("the PDF contains no embedded factur-x.xml");
             }
@@ -369,6 +375,24 @@ class InvoiceServiceTest {
                     new InvoiceService.UnreadableFile("311_beispiel.pdf", "the PDF contains no embedded factur-x.xml"));
         }
 
+        /** One foreign file must never block the tool, even if the codec fails unexpectedly on it. */
+        @Test
+        void aFileOnWhichTheCodecFailsUnexpectedlyIsUnreadable() throws IOException {
+            codec.crashes.put("damaged", new IllegalStateException("broken cross-reference table"));
+            archive.files.put("301_beispiel.pdf", "damaged".getBytes(StandardCharsets.UTF_8));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "302"));
+
+            InvoiceService.UnreadableFile unreadable = new InvoiceService.UnreadableFile("301_beispiel.pdf",
+                    "unexpected error: IllegalStateException: broken cross-reference table");
+            assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
+                    new InvoiceService.ExistingInvoices(List.of(),
+                            List.of(new InvoiceService.CancelledInvoice("302", "310")), List.of(unreadable)));
+            InvoiceService.CancellationSearch search = service().findCancellation(TestData.invoice("302"));
+            assertThat(search.cancellation()).isPresent();
+            assertThat(search.unreadable()).containsExactly(unreadable);
+        }
+
         @Test
         void aFileThatDisappearsIsReportedAsUnreadable() throws IOException {
             InvoiceArchive vanishing = new Archive() {
@@ -452,6 +476,17 @@ class InvoiceServiceTest {
             assertThatThrownBy(() -> service().loadInvoice("302"))
                     .isInstanceOf(InvoiceValidationException.class)
                     .hasMessage("cannot read 302_beispiel.pdf: the PDF contains no embedded factur-x.xml");
+        }
+
+        @Test
+        void reportsAnUnexpectedErrorWhileReadingAsUnreadable() {
+            codec.crashes.put("damaged", new IllegalStateException("broken cross-reference table"));
+            archive.files.put("302_beispiel.pdf", "damaged".getBytes(StandardCharsets.UTF_8));
+
+            assertThatThrownBy(() -> service().loadInvoice("302"))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("cannot read 302_beispiel.pdf: unexpected error: IllegalStateException: broken"
+                            + " cross-reference table");
         }
 
         @Test
