@@ -479,6 +479,17 @@ class InvoiceServiceTest {
         }
 
         @Test
+        void reportsAnUnexpectedErrorWhileReadingAsUnreadable() {
+            codec.crashes.put("damaged", new IllegalStateException("broken cross-reference table"));
+            archive.files.put("302_beispiel.pdf", "damaged".getBytes(StandardCharsets.UTF_8));
+
+            assertThatThrownBy(() -> service().loadInvoice("302"))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("cannot read 302_beispiel.pdf: unexpected error: IllegalStateException: broken"
+                            + " cross-reference table");
+        }
+
+        @Test
         void requiresAZugferdInvoice() {
             codec.contents.put("cii", new InvoiceWithFormat(TestData.invoice(), InvoiceFormat.CII));
             archive.files.put("302_beispiel.xml", "cii".getBytes(StandardCharsets.UTF_8));
