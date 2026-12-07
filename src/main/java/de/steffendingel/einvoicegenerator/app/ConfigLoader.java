@@ -14,6 +14,7 @@ import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -100,7 +101,7 @@ public final class ConfigLoader {
         InvoiceFactory invoiceFactory = create(file, "", () -> new InvoiceFactory(raw.seller(), displayFormat,
                 paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
         checkVatRateFitsFormat(invoiceFactory.vatRate(), displayFormat, file);
-        Path outputDir = resolve(raw.outputDir(), baseDir);
+        Path outputDir = resolve(raw.outputDir(), "outputDir", baseDir, file);
         FileInvoiceArchive archive = create(file, "", () -> new FileInvoiceArchive(outputDir, raw.fileName(),
                 raw.cancellationFileName()));
         Path logo = existingFile(raw.logo(), "logo", baseDir, file);
@@ -250,14 +251,20 @@ public final class ConfigLoader {
         if (value == null || value.isBlank()) {
             return null;
         }
-        Path path = resolve(value, baseDir);
+        Path path = resolve(value, name, baseDir, file);
         if (!Files.isRegularFile(path)) {
             throw new ConfigException(file + ": " + name + " not found: " + path);
         }
         return path;
     }
 
-    private Path resolve(String value, Path baseDir) {
-        return HomePaths.resolve(value.trim(), homeDir, baseDir).toAbsolutePath().normalize();
+    /** Resolves a path of the settings; a path the file system rejects (e.g. "|" on Windows) names the key. */
+    private Path resolve(String value, String key, Path baseDir, Path file) throws ConfigException {
+        String trimmed = value.trim();
+        try {
+            return HomePaths.resolve(trimmed, homeDir, baseDir).toAbsolutePath().normalize();
+        } catch (InvalidPathException e) {
+            throw new ConfigException(file + ": " + key + ": invalid path \"" + trimmed + "\": " + e.getReason(), e);
+        }
     }
 }

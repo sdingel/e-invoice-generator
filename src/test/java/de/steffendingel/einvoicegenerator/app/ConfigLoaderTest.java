@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigLoaderTest {
 
@@ -195,6 +196,18 @@ class ConfigLoaderTest {
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("logo not found")
                     .hasMessageContaining("missing.svg");
+        }
+
+        /** E.g. "|" on Windows; on Linux only the NUL character is invalid in a path. */
+        @ParameterizedTest
+        @ValueSource(strings = {"outputDir", "logo", "template"})
+        void reportsAnInvalidPathWithItsKey(String key) throws IOException {
+            String settings = SELLER + (key.equals("outputDir") ? "" : "outputDir: out\n") + key + ": \"a\\0b\"\n";
+            Path file = write("settings.yaml", settings);
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessage(file + ": " + key + ": invalid path \"a\0b\": Nul character not allowed");
         }
 
         @Test
