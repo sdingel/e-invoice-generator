@@ -182,7 +182,10 @@ public final class InvoiceService {
 
     private record StoredFiles(List<StoredFileContent> read, List<UnreadableFile> unreadable) {}
 
-    /** Reads every file; a file that cannot be read is reported, not an error. */
+    /**
+     * Reads every file; a file that cannot be read is reported, not an error. This includes an unexpected
+     * {@link RuntimeException} while reading a single file.
+     */
     private StoredFiles readAll(List<String> locations) {
         List<StoredFileContent> read = new ArrayList<>();
         List<UnreadableFile> unreadable = new ArrayList<>();
@@ -199,6 +202,10 @@ public final class InvoiceService {
                 read.add(new StoredFileContent(location, readZugferd(file.eInvoice())));
             } catch (InvoiceValidationException e) {
                 unreadable.add(new UnreadableFile(location, e.getMessage()));
+            } catch (RuntimeException e) {
+                // e.g. from PDFBox for a damaged PDF: one foreign file must never block the tool
+                unreadable.add(new UnreadableFile(location, "unexpected error: " + e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage())));
             }
         }
         return new StoredFiles(read, unreadable);
