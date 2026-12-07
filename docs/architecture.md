@@ -233,8 +233,8 @@ advice.)
   (`Customer.isBuyerOf`; numbers are unique there and must never change once used, #88). There is no matching
   by name and no choice of the customer: a name or address may change, the number may not. A number that is
   not configured stops the dialog with a message that hints at a changed customer number.
-- **Differences:** buyer (name, address, contact, e-mail) and seller (name, address, VAT ID) of the original are
-  compared exactly with `customers.yaml` and the seller of `settings.yaml` (`InvoiceService.seller()`); all
+- **Differences:** buyer (name, address, contact, e-mail) and seller (name, address, VAT ID, tax number,
+  e-mail, phone: everything of the seller in the XML of a cancellation, #107) of the original are compared exactly with `customers.yaml` and the seller of `settings.yaml` (`InvoiceService.seller()`); all
   differences are shown in one block right after the original and have to be confirmed ("Continue anyway?",
   default no). Without a difference nothing is asked. The cancellation takes buyer and seller from the
   configuration anyway, so the block says what will change on the cancellation.

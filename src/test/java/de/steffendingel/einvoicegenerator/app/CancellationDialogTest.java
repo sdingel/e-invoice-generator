@@ -308,6 +308,15 @@ class CancellationDialogTest {
                             + "  Seller VAT ID:\n"
                             + "    Invoice 302          DE999999999\n"
                             + "    Configuration        DE123456789\n"
+                            + "  Seller tax number:\n"
+                            + "    Invoice 302          123/456/78901\n"
+                            + "    Configuration        (none)\n"
+                            + "  Seller e-mail:\n"
+                            + "    Invoice 302          it@example.com\n"
+                            + "    Configuration        max@example.com\n"
+                            + "  Seller phone:\n"
+                            + "    Invoice 302          (none)\n"
+                            + "    Configuration        +49 000 0000000\n"
                             + "Continue anyway? [y/N]: \n"
                             + "Aborted, no cancellation was created.");
             assertThat(archive.stored).isEmpty();
@@ -343,11 +352,13 @@ class CancellationDialogTest {
             });
         }
 
-        /** The example seller with another name and VAT ID, as on an older invoice. */
+        /**
+         * The example seller with another name, VAT ID, tax number, e-mail and without phone, as on an older invoice.
+         */
         private Seller otherSeller() {
             Seller seller = TestData.seller();
-            return new Seller("Max Mustermann IT", seller.address(), "DE999999999", seller.taxNumber(), seller.iban(),
-                    seller.bic(), seller.email(), seller.phone());
+            return new Seller("Max Mustermann IT", seller.address(), "DE999999999", "123/456/78901", seller.iban(),
+                    seller.bic(), "it@example.com", null);
         }
     }
 

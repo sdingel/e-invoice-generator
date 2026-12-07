@@ -33,8 +33,9 @@ import java.util.stream.Stream;
  * cancellation.
  *
  * <p>The cancellation gets buyer and seller from the current configuration, everything else from the original
- * (decided in #82). If the buyer (name, address, contact, e-mail) or the seller (name, address, VAT ID) in the
- * configuration differs from the original, the differences are shown and have to be confirmed.
+ * (decided in #82). If the buyer (name, address, contact, e-mail) or the seller (name, address, VAT ID, tax number,
+ * e-mail, phone: everything of the seller that is in the XML of a cancellation) in the configuration differs from
+ * the original, the differences are shown and have to be confirmed.
  *
  * <p>In a dry run the cancellation is stored as a dry run and the invoice counter is not changed; an earlier
  * cancellation of the invoice is then only a note.
@@ -215,7 +216,10 @@ public final class CancellationDialog {
                         new Difference("Seller name", seller.name(), current.name()),
                         new Difference("Seller address", DialogSupport.address(seller.address()),
                                 DialogSupport.address(current.address())),
-                        new Difference("Seller VAT ID", seller.vatId(), current.vatId()))
+                        new Difference("Seller VAT ID", seller.vatId(), current.vatId()),
+                        new Difference("Seller tax number", seller.taxNumber(), current.taxNumber()),
+                        new Difference("Seller e-mail", seller.email(), current.email()),
+                        new Difference("Seller phone", seller.phone(), current.phone()))
                 .filter(difference -> !Objects.equals(difference.original(), difference.current()))
                 .toList();
         if (differences.isEmpty()) {

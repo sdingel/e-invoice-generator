@@ -319,7 +319,7 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
 - The customer is found in `customers.yaml` by the customer number on the invoice. If no customer has this
   number, the dialog stops with an error: the customer number must not be changed once it was used on an
   invoice (see [Configuration](#configuration)). If the buyer (name, address, contact, e-mail) or the seller
-  (name, address, VAT ID) in the configuration differs from the invoice, the dialog shows all differences
+  (name, address, VAT ID, tax number, e-mail, phone) in the configuration differs from the invoice, the dialog shows all differences
   together and asks whether to continue (default: no); the cancellation gets them from the configuration.
 - The cancellation date is today by default; another date has to be confirmed, and a date before the date of
   the invoice is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
