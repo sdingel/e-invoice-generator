@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
@@ -78,7 +79,7 @@ public final class ConfigLoader {
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
                                 String cancellationFileName, DisplayFormatFile displayFormat, String paymentNote,
                                 String paymentReference, String cancellationNote, String timesheetLabel, BigDecimal vatRate,
-                                String currency) {}
+                                String currency, String dryRunPrefix) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate,
@@ -131,7 +132,20 @@ public final class ConfigLoader {
         ZugferdConfiguration zugferd = new ZugferdConfiguration(template, logo, displayFormat,
                 AppInfo.nameAndVersion(), AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
         return new Settings(displayFormat, invoiceFactory, archive,
-                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd);
+                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd, dryRunPrefix(raw, file));
+    }
+
+    /** The prefix of the invoice number in a dry run; not blank, so that a dry run is always recognizable. */
+    private static String dryRunPrefix(SettingsFile raw, Path file) throws ConfigException {
+        if (raw.dryRunPrefix() == null) {
+            return InvoiceService.DEFAULT_DRY_RUN_PREFIX;
+        }
+        if (raw.dryRunPrefix().isEmpty()) { // trimmed like every value, so also a prefix of spaces
+            throw new ConfigException(file + ": dryRunPrefix must not be blank, so that a dry run is always"
+                    + " recognizable (leave the key out for the default \"" + InvoiceService.DEFAULT_DRY_RUN_PREFIX
+                    + "\")");
+        }
+        return raw.dryRunPrefix();
     }
 
     /**

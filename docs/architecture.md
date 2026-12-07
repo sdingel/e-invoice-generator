@@ -35,14 +35,23 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
   sorts out cancelled invoices (see Double billing).
 - `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
 - `prepare`: takes the next number (`peekNext`, without using it up) and builds the invoice with the
-  factory; the dialog shows it as summary.
+  factory; the dialog shows it as summary. For a dry run the number gets the prefix `dryRunPrefix` (see below),
+  so the service has to know already when preparing whether it is a dry run.
 - `prepareCancellation`: the same for the full cancellation of a stored invoice (see Cancellations), with a
   number from the same counter.
 - `generate`: after confirmation, checks that the number is still the next one, writes the invoice with the
   codec as ZUGFeRD, stores it and uses up the number (`markUsed`).
 - `generateDryRun` (`--dry-run`): the same up to storing, then `InvoiceArchive.storeDryRun`; the number stays
-  unused. The invoice is the one the next real run would create (same number, content and metadata), so a
-  template can be tested on the finished PDF.
+  unused. The invoice is the one the next real run would create (same content and metadata), except for the
+  prefix of its number, so a template can be tested on the finished PDF.
+- **Prefix of a dry run** (#107): `dryRunPrefix` in `settings.yaml` (default "ENTWURF-", the separator is part of
+  it) comes before the number of a dry run, e.g. "ENTWURF-302": in the model and therefore in the PDF, in the XML
+  (BT-1), in the payment reference and through `{number}` in the file name. A dry run is otherwise a valid
+  e-invoice; with the next real number, one sent by mistake would make that number exist twice. The prefix must
+  not be blank, so that a dry run is always recognizable; it is trimmed like every value of the configuration, so
+  its separator cannot be a space. The check that the number is still the next one compares the number without
+  the prefix (`numberWithoutDryRunPrefix`), and `generateDryRun` refuses an invoice without the prefix. The suffix
+  `-dry-run` of the file name stays, so that the archive keeps recognizing dry runs by their names.
 - `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices).
 - `findPrevious`: loads the invoice or cancellation with the number before the next one (`loadInvoice`), for the
   check of the date order in the dialogs (#107). No such file (e.g. before the first invoice created with the

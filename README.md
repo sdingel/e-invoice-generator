@@ -242,16 +242,19 @@ into the document information and the XMP metadata; a value the template does no
 
 ### Dry run
 
-`--dry-run` creates exactly the invoice that the next real run would create, e.g. to test an own
+`--dry-run` creates the invoice that the next real run would create, e.g. to test an own
 [template](#invoice-template) or new settings on the finished PDF, without using up the invoice number:
 
 - The dialog runs as usual and says at the start that this is a dry run; the invoice is created with all
-  checks. The invoice gets the next invoice number, the same content and metadata; nothing in the PDF marks
-  it as a dry run.
+  checks. The invoice has the same content and metadata as the next real invoice, except for its number: the
+  next invoice number with the prefix `dryRunPrefix` from `settings.yaml` (default `ENTWURF-`), e.g.
+  "ENTWURF-304", on the PDF, in the XML, in the payment reference and in the file name. So a dry run sent by
+  mistake can never be taken for the real invoice. The prefix must not be empty; the separator is part of it
+  (it cannot be a space, as values are trimmed).
 - It is stored in the output directory with the suffix `-dry-run` before the extension, e.g.
-  `2026-11-09 Max Mustermann Beispielkunde Rechnung 304 für 2026-10-dry-run.pdf`. A dry run file of the same
-  name from an earlier dry run is replaced.
-- The invoice counter is not changed, so the next real invoice gets the same number.
+  `2026-11-09 Max Mustermann Beispielkunde Rechnung ENTWURF-304 für 2026-10-dry-run.pdf`. A dry run file of the
+  same name from an earlier dry run is replaced.
+- The invoice counter is not changed, so the next real invoice gets the same number (without the prefix).
 - There is no warning about an existing invoice for the customer and month, and no check whether the
   invoice number is already used. In a real run, dry run files are ignored by both checks.
 - Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
@@ -368,7 +371,8 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
-  (and the note of a cancellation), payment reference and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  (and the note of a cancellation), payment reference, timesheet label and the prefix of the invoice number
+  in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
   E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
@@ -559,7 +563,7 @@ number. For such customers, `customers.yaml` takes an optional block `references
 The built-in template (`src/main/resources/templates/invoice.ftlh`) contains only example data. For your
 own invoices, copy it into the configuration directory, adjust it and set `template:` in
 `settings.yaml`; no new build is needed. Test it with a [dry run](#dry-run) (`--dry-run`), which creates
-the next invoice without using up its number.
+the next invoice (with the prefix of a dry run before its number) without using up the number.
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).

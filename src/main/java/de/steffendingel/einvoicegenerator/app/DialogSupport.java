@@ -228,6 +228,16 @@ final class DialogSupport {
         console.println("✘ Error: " + e.getMessage());
     }
 
+    /**
+     * Says at the start of a dry run how it differs from a real run.
+     *
+     * @param what "invoice" or "cancellation"
+     */
+    void printDryRun(InvoiceService service, String what) {
+        console.println("Dry run: the " + what + " number gets the prefix \"" + service.dryRunPrefix() + "\", the "
+                + what + " is stored with the suffix -dry-run, the invoice counter is not changed.");
+    }
+
     /** Runs the dialog; an abort or an error ends it with a message. */
     Outcome run(Dialog dialog, String what) {
         try {
@@ -255,7 +265,7 @@ final class DialogSupport {
                 console.println();
                 console.println("Dry run created: " + stored);
                 console.println("The invoice counter was not changed; the next invoice or cancellation gets number "
-                        + prepared.invoice().invoiceNumber() + " again.");
+                        + service.numberWithoutDryRunPrefix(prepared, true) + " again.");
                 return Outcome.CREATED;
             }
             String stored = service.generate(prepared);

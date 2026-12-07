@@ -55,7 +55,7 @@ class KositValidationTest {
                 new InvoiceFactory(TestData.seller()),
                 new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults("KoSIT test")),
                 new FileInvoiceArchive(tempDir.resolve("invoices"), null));
-        PreparedInvoice prepared = service.prepare(TestData.request("37.5"));
+        PreparedInvoice prepared = service.prepare(TestData.request("37.5"), false);
         invoice = prepared.invoice();
         String stored = service.generate(prepared);
 

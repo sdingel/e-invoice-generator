@@ -41,7 +41,8 @@ import java.util.stream.Stream;
  * <p>The cancellation date has to be confirmed if it is not today or before the date of the stored invoice (or
  * cancellation) with the previous number, as the dates must follow the order of the numbers.
  *
- * <p>In a dry run the cancellation is stored as a dry run and the invoice counter is not changed; an earlier
+ * <p>In a dry run the number of the cancellation has the prefix of a dry run, the cancellation is stored as a dry
+ * run and the invoice counter is not changed; an earlier
  * cancellation of the invoice is then only a note.
  */
 public final class CancellationDialog {
@@ -96,8 +97,7 @@ public final class CancellationDialog {
 
     private Outcome dialog() throws IOException, InvoiceValidationException {
         if (dryRun) {
-            console.println("Dry run: the cancellation is stored with the suffix -dry-run, the invoice counter is not"
-                    + " changed.");
+            support.printDryRun(service, CANCELLATION);
         }
         Invoice original = number == null ? askOriginal() : service.loadInvoice(number);
         printOriginal(original);
@@ -121,7 +121,7 @@ public final class CancellationDialog {
         LocalDate cancellationDate = askCancellationDate(original, support.previousInvoice(service));
         String reason = askReason();
         Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepareCancellation(original,
-                customer.get(), cancellationDate, reason), CANCELLATION);
+                customer.get(), cancellationDate, reason, dryRun), CANCELLATION);
         if (preparation.isEmpty()) {
             return Outcome.FAILED;
         }

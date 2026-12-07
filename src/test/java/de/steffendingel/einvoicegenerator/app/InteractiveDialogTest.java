@@ -192,15 +192,16 @@ class InteractiveDialogTest {
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(generated).isEmpty();
             assertThat(dryRuns).singleElement().extracting(prepared -> prepared.invoice().invoiceNumber())
-                    .isEqualTo("304");
+                    .isEqualTo("ENTWURF-304");
             assertThat(nextNumber).isEqualTo(304);
             assertThat(console.transcript())
-                    .startsWith("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
-                            + " changed.")
-                    .contains("Invoice no. 304 to Beispiel GmbH")
+                    .startsWith("Dry run: the invoice number gets the prefix \"ENTWURF-\", the invoice is stored with"
+                            + " the suffix -dry-run, the invoice counter is not changed.")
+                    .contains("Invoice no. ENTWURF-304 to Beispiel GmbH")
+                    .contains("Payment reference        Rechnung ENTWURF-304 vom 13.11.2026")
                     .contains("Create the invoice (dry run)? [Y/n]: ")
                     .contains("Creating the invoice …")
-                    .contains("Dry run created: /invoices/Rechnung 304-dry-run.pdf")
+                    .contains("Dry run created: /invoices/Rechnung ENTWURF-304-dry-run.pdf")
                     .contains("The invoice counter was not changed; the next invoice or cancellation gets number 304 again.")
                     .doesNotContain("Invoice created");
             assertThat(console.allAnswersUsed()).isTrue();

@@ -9,6 +9,7 @@ import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
@@ -97,6 +98,7 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
             assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
             assertThat(settings.invoiceNumbers().file()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
+            assertThat(settings.dryRunPrefix()).isEqualTo(InvoiceService.DEFAULT_DRY_RUN_PREFIX).isEqualTo("ENTWURF-");
         }
 
         @Test
@@ -511,6 +513,29 @@ class ConfigLoaderTest {
                     .isInstanceOf(ConfigException.class)
                     .hasMessageContaining("settings.yaml: paymentReference: unknown placeholder in payment reference:"
                             + " {number}");
+        }
+
+        @Test
+        void readsTheDryRunPrefix() throws Exception {
+            Path configured = write("configured.yaml", SELLER + "outputDir: out\ndryRunPrefix: \"TEST_\"\n");
+            Path trimmed = write("trimmed.yaml", SELLER + "outputDir: out\ndryRunPrefix: \"ENTWURF \"\n");
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\ndryRunPrefix:\n");
+
+            assertThat(loader().loadSettings(configured).dryRunPrefix()).isEqualTo("TEST_");
+            // trimmed like every value, so the separator cannot be a space
+            assertThat(loader().loadSettings(trimmed).dryRunPrefix()).isEqualTo("ENTWURF");
+            assertThat(loader().loadSettings(missing).dryRunPrefix()).isEqualTo("ENTWURF-");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\"\"", "\"  \""})
+        void rejectsABlankDryRunPrefix(String value) throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\ndryRunPrefix: " + value + "\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageEndingWith("settings.yaml: dryRunPrefix must not be blank, so that a dry run is always"
+                            + " recognizable (leave the key out for the default \"ENTWURF-\")");
         }
 
         @Test

@@ -150,7 +150,11 @@ class InvoiceServiceTest {
     }
 
     private PreparedInvoice prepared() throws IOException {
-        return service().prepare(TestData.request("37.5"));
+        return service().prepare(TestData.request("37.5"), false);
+    }
+
+    private PreparedInvoice preparedDryRun() throws IOException {
+        return service().prepare(TestData.request("37.5"), true);
     }
 
     @Test
@@ -176,22 +180,65 @@ class InvoiceServiceTest {
     class DryRun {
 
         @Test
-        void createsTheSameInvoiceAsTheRealRunButKeepsTheNumber() throws Exception {
-            String dryRun = service().generateDryRun(prepared());
+        void createsTheSameInvoiceAsTheRealRunExceptForThePrefixOfTheNumber() throws Exception {
+            PreparedInvoice prepared = preparedDryRun();
+            String dryRun = service().generateDryRun(prepared);
 
-            assertThat(dryRun).isEqualTo("302_beispiel-dry-run.pdf");
+            assertThat(prepared.invoice()).isEqualTo(InvoiceBuilder.copyOf(TestData.invoice())
+                    .invoiceNumber("ENTWURF-302").paymentReference("Rechnung ENTWURF-302 vom 02.11.2026").build());
+            assertThat(dryRun).isEqualTo("ENTWURF-302_beispiel-dry-run.pdf");
+            assertThat(new String(archive.dryRuns.get(dryRun), StandardCharsets.UTF_8)).isEqualTo("ZUGFeRD ENTWURF-302");
             assertThat(archive.files).isEmpty();
             assertThat(numbers.peekNext()).isEqualTo("302");
 
             String stored = service().generate(prepared());
 
-            assertThat(archive.files.get(stored)).isEqualTo(archive.dryRuns.get(dryRun));
+            assertThat(new String(archive.files.get(stored), StandardCharsets.UTF_8)).isEqualTo("ZUGFeRD 302");
+        }
+
+        @Test
+        void usesTheConfiguredPrefix() throws Exception {
+            InvoiceService service = new InvoiceService(numbers, new InvoiceFactory(TestData.seller()), codec, archive,
+                    "TEST_");
+
+            assertThat(service.dryRunPrefix()).isEqualTo("TEST_");
+            assertThat(service.prepare(TestData.request("37.5"), true).invoice().invoiceNumber()).isEqualTo("TEST_302");
+            assertThat(service.prepareCancellation(TestData.invoice(), TestData.customer(), TestData.CANCELLATION_DATE,
+                    null, true).invoice().invoiceNumber()).isEqualTo("TEST_302");
+        }
+
+        @Test
+        void requiresAPrefix() {
+            InvoiceFactory factory = new InvoiceFactory(TestData.seller());
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new InvoiceService(numbers, factory, codec, archive, " "))
+                    .withMessage("dryRunPrefix must not be blank");
+        }
+
+        @Test
+        void refusesAnInvoiceThatWasNotPreparedAsADryRun() throws Exception {
+            PreparedInvoice prepared = prepared();
+
+            assertThatIllegalArgumentException().isThrownBy(() -> service().generateDryRun(prepared))
+                    .withMessage("invoice 302 was not prepared as a dry run (no prefix \"ENTWURF-\")");
+            assertThat(archive.dryRuns).isEmpty();
+        }
+
+        @Test
+        void aRealRunRefusesAnInvoicePreparedAsADryRun() throws Exception {
+            PreparedInvoice prepared = preparedDryRun();
+
+            assertThatThrownBy(() -> service().generate(prepared))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("ENTWURF-302 is no longer the next number (now 302)");
+            assertThat(archive.files).isEmpty();
         }
 
         @Test
         void storesNothingIfTheCodecFindsAProblem() throws Exception {
             codec.findings = "error: [BR-CO-15] ...";
-            PreparedInvoice prepared = prepared();
+            PreparedInvoice prepared = preparedDryRun();
 
             assertThatThrownBy(() -> service().generateDryRun(prepared))
                     .isInstanceOf(InvoiceValidationException.class)
@@ -201,7 +248,7 @@ class InvoiceServiceTest {
 
         @Test
         void refusesANumberThatIsNoLongerTheNextOne() throws Exception {
-            PreparedInvoice prepared = prepared();
+            PreparedInvoice prepared = preparedDryRun();
             numbers.next = 303;
 
             assertThatThrownBy(() -> service().generateDryRun(prepared))
@@ -417,9 +464,13 @@ class InvoiceServiceTest {
     class Cancellation {
 
         private PreparedInvoice preparedCancellation() throws IOException {
+            return preparedCancellation(false);
+        }
+
+        private PreparedInvoice preparedCancellation(boolean dryRun) throws IOException {
             numbers.next = 310;
             return service().prepareCancellation(TestData.invoice(), TestData.customer(),
-                    TestData.CANCELLATION_DATE, "Falscher Stundensatz");
+                    TestData.CANCELLATION_DATE, "Falscher Stundensatz", dryRun);
         }
 
         @Test
@@ -435,7 +486,7 @@ class InvoiceServiceTest {
         void prepareRejectsTheCancellationOfACancellation() {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> service().prepareCancellation(TestData.cancellation(), TestData.customer(),
-                            TestData.CANCELLATION_DATE, null))
+                            TestData.CANCELLATION_DATE, null, false))
                     .withMessageContaining("is itself a cancellation");
         }
 
@@ -448,10 +499,13 @@ class InvoiceServiceTest {
         }
 
         @Test
-        void dryRunKeepsTheNumber() throws Exception {
-            service().generateDryRun(preparedCancellation());
+        void dryRunHasThePrefixAndKeepsTheNumber() throws Exception {
+            PreparedInvoice cancellation = preparedCancellation(true);
+            service().generateDryRun(cancellation);
 
-            assertThat(archive.dryRuns).hasSize(1);
+            assertThat(cancellation.invoice()).isEqualTo(InvoiceBuilder.copyOf(TestData.cancellation(
+                    "Falscher Stundensatz")).invoiceNumber("ENTWURF-310").build());
+            assertThat(archive.dryRuns).containsOnlyKeys("ENTWURF-310_beispiel-dry-run.pdf");
             assertThat(numbers.peekNext()).isEqualTo("310");
         }
     }

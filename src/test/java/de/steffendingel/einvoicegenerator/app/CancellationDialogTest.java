@@ -452,15 +452,17 @@ class CancellationDialogTest {
 
             assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
             assertThat(archive.stored).isEmpty();
-            assertThat(archive.dryRuns).singleElement().extracting(prepared -> prepared.invoice().invoiceNumber()).isEqualTo("310");
+            assertThat(archive.dryRuns).singleElement().extracting(prepared -> prepared.invoice().invoiceNumber())
+                    .isEqualTo("ENTWURF-310");
             assertThat(nextNumber).isEqualTo(310);
             assertThat(console.transcript())
-                    .startsWith("Dry run: the cancellation is stored with the suffix -dry-run, the invoice counter is"
-                            + " not changed.")
+                    .startsWith("Dry run: the cancellation number gets the prefix \"ENTWURF-\", the cancellation is"
+                            + " stored with the suffix -dry-run, the invoice counter is not changed.")
+                    .contains("Cancellation no. ENTWURF-310 to Beispiel GmbH")
                     .contains("Create the cancellation (dry run)? [Y/n]: ")
                     .endsWith("Creating the cancellation …\n"
                             + "\n"
-                            + "Dry run created: /invoices/Stornorechnung 310-dry-run.pdf\n"
+                            + "Dry run created: /invoices/Stornorechnung ENTWURF-310-dry-run.pdf\n"
                             + "The invoice counter was not changed; the next invoice or cancellation gets number 310"
                             + " again.");
         }

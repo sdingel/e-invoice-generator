@@ -46,7 +46,8 @@ import java.util.regex.Pattern;
  * note.
  *
  * <p>In a dry run the dialog is the same; it says that it is a dry run, does not warn about an existing
- * invoice for the customer and period, and creates the invoice as a dry run.
+ * invoice for the customer and period, and creates the invoice as a dry run, with the prefix of a dry run before its
+ * number (e.g. "ENTWURF-304", see {@link InvoiceService#dryRunPrefix}).
  *
  * <p>{@link CancellationDialog} cancels an invoice; it shares the questions and outputs of {@link DialogSupport}.
  */
@@ -112,8 +113,7 @@ public final class InteractiveDialog {
 
     private Outcome dialog() throws IOException {
         if (dryRun) {
-            console.println("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
-                    + " changed.");
+            support.printDryRun(service, INVOICE);
         }
         Customer customer = askCustomer();
         LocalDate invoiceDate = askInvoiceDate(support.previousInvoice(service));
@@ -129,7 +129,7 @@ public final class InteractiveDialog {
         References references = askReferences(customer.references());
         InvoiceRequest request = new InvoiceRequest(customer, period, hours, invoiceDate, references,
                 timesheet.fileName(), timesheet.content());
-        Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepare(request), INVOICE);
+        Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepare(request, dryRun), INVOICE);
         if (preparation.isEmpty()) {
             return Outcome.FAILED;
         }
