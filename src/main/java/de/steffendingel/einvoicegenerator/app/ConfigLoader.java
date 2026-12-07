@@ -27,14 +27,19 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.deser.std.StringDeserializer;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
@@ -49,6 +54,11 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
  * Floating-point numbers for integers (e.g. {@code paymentTermDays: 14.7}) are rejected instead of being
  * truncated. Paths may start with "~/" or "~\\" (home directory, see {@link HomePaths}) or be relative to
  * the directory of {@code settings.yaml}.
+ *
+ * <p>All text values are trimmed here ({@link TrimmingStringDeserializer}), so that the records need no trimming
+ * of their own; the model never trims. The only exceptions are {@code displayFormat.decimalSeparator} and
+ * {@code displayFormat.groupingSeparator}: a space is a valid grouping separator (e.g. "1 234,50") and would
+ * otherwise silently become "no grouping".
  */
 public final class ConfigLoader {
 
@@ -70,7 +80,19 @@ public final class ConfigLoader {
                                 String currency) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
-                                     String vatRate, String decimalSeparator, String groupingSeparator) {}
+                                     String vatRate,
+                                     @JsonDeserialize(using = StringDeserializer.class) String decimalSeparator,
+                                     @JsonDeserialize(using = StringDeserializer.class) String groupingSeparator) {}
+
+    /** Trims every text value of the configuration; whitespace around a value is never meant. */
+    private static final class TrimmingStringDeserializer extends StringDeserializer {
+
+        @Override
+        public String deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            String value = super.deserialize(parser, context);
+            return value == null ? null : value.trim();
+        }
+    }
 
     private record CustomersFile(List<Customer> customers) {}
 
@@ -178,6 +200,7 @@ public final class ConfigLoader {
                 // otherwise a missing number (e.g. paymentTermDays) would silently become 0
                 .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
                 .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .addModule(new SimpleModule().addDeserializer(String.class, new TrimmingStringDeserializer()))
                 .build();
         // Unquoted numbers for text values (e.g. zip: 01067) would lose leading zeros
         mapper.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
@@ -251,11 +274,10 @@ public final class ConfigLoader {
 
     /** Resolves a path of the settings; a path the file system rejects (e.g. "|" on Windows) names the key. */
     private Path resolve(String value, String key, Path baseDir, Path file) throws ConfigException {
-        String trimmed = value.trim();
         try {
-            return HomePaths.resolve(trimmed, homeDir, baseDir).toAbsolutePath().normalize();
+            return HomePaths.resolve(value, homeDir, baseDir).toAbsolutePath().normalize();
         } catch (InvalidPathException e) {
-            throw new ConfigException(file + ": " + key + ": invalid path \"" + trimmed + "\": " + e.getReason(), e);
+            throw new ConfigException(file + ": " + key + ": invalid path \"" + value + "\": " + e.getReason(), e);
         }
     }
 }

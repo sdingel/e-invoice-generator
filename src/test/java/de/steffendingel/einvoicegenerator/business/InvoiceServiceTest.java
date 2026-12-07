@@ -294,7 +294,8 @@ class InvoiceServiceTest {
 
         @Test
         void findExistingFindsTheCustomerByTheCustomerNumberOnly() throws IOException {
-            store("302_renamed.pdf", invoiceFor("302", "Alter Name GmbH", " K-4711 "));
+            store("302_renamed.pdf", invoiceFor("302", "Alter Name GmbH", "K-4711"));
+            store("304_untrimmed.pdf", invoiceFor("304", TestData.customer().name(), " K-4711 "));
             store("303_same-name.pdf", invoiceFor("303", TestData.customer().name(), "K-0815"));
 
             assertThat(service().findExisting(TestData.customer(), period).notCancelled())

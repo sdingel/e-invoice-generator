@@ -227,8 +227,9 @@ advice.)
   if it was already cancelled or if its customer is not configured. Then it shows the differences to the
   configuration, asks for date and reason, shows a summary and
   generates after confirmation; declining or Ctrl+C is exit code 2. The invoice dialog and the cancellation
-  dialog share questions and outputs through the package-private `DialogSupport`.
-- **Customer:** the customer number of the buyer (BT-46), trimmed, identifies the customer in `customers.yaml`
+  dialog share questions, outputs and their frame (errors, abort, generating including the dry run, the
+  `Outcome`) through the package-private `DialogSupport`.
+- **Customer:** the customer number of the buyer (BT-46) identifies the customer in `customers.yaml`
   (`Customer.isBuyerOf`; numbers are unique there and must never change once used, #88). There is no matching
   by name and no choice of the customer: a name or address may change, the number may not. A number that is
   not configured stops the dialog with a message that hints at a changed customer number.
@@ -564,8 +565,8 @@ Further design decisions:
   itself is numeric.
 - **Errors:** file I/O errors are `IOException`s; findings of the layers and invoices that cannot be read are
   `InvoiceValidationException`s (see Interface).
-- **Configuration:** Jackson reads the YAML files directly into the records (no annotations, so `business`
-  does not depend on Jackson). `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is
+- **Configuration:** Jackson reads the YAML files directly into the records (no annotations on them, so
+  `business` does not depend on Jackson). `FAIL_ON_UNKNOWN_PROPERTIES` reports typos with their path; numbers where text is
   expected (e.g. a postcode with a leading zero written without quotes) and floating-point numbers where an
   integer is expected (e.g. `paymentTermDays: 14.7`) are rejected. `customers.yaml` is read directly into
   `Customer` (with `Address` and `ConfiguredReferences`). `ConfigLoader` passes the values of `settings.yaml` to
@@ -578,6 +579,15 @@ Further design decisions:
   keys (the VAT rate must fit `displayFormat.vatRate`; customer IDs and numbers are unique). A path that the
   file system rejects (e.g. `|` on Windows) is a `ConfigException` that names file and key, not an unexpected
   error (#105). The defaults of VAT rate and currency are in `InvoiceFactory`.
+- **Trimming: always for input, never otherwise (#106):** values that the user enters are trimmed, the model
+  and the reading of stored invoices never trim. The dialog trims every answer; `ConfigLoader` trims every text
+  of `settings.yaml` and `customers.yaml` centrally with a Jackson deserializer for `String`, so the records need
+  no trimming of their own (`Seller` is part of `api` and must not trim). Blank optional values still become
+  `null` in the records. The only exceptions are `displayFormat.decimalSeparator` and
+  `displayFormat.groupingSeparator`: a space is a valid grouping separator (e.g. `1 234,50`) and would
+  otherwise silently become "no grouping". This matches the reading rule of the XML layer that values are
+  taken exactly as written: an invoice reads back to the same values, and a cancellation finds its customer by
+  the customer number exactly as it is on the invoice.
 - **Paths with "~":** `HomePaths` in `app` resolves `~`, `~/` and `~\` on every system, for the
   paths in `settings.yaml`, the timesheet in the dialog and `--config`. An invalid path for `--config` is a
   usage error that names the option (#105).

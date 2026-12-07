@@ -136,10 +136,10 @@ class InvoiceModelTest {
     class ReferencesTest {
 
         @Test
-        void trimsValuesAndTreatsBlankAsMissing() {
-            References references = new References("  Vertrag vom 15.01.2026 ", "", " ", null);
+        void keepsValuesUntrimmedAndTreatsBlankAsMissing() {
+            References references = new References(" Vertrag vom 15.01.2026 ", "", " ", null);
 
-            assertThat(references).isEqualTo(new References("Vertrag vom 15.01.2026", null, null, null));
+            assertThat(references).isEqualTo(new References(" Vertrag vom 15.01.2026 ", null, null, null));
             assertThat(new References("", " ", "\t", null)).isEqualTo(References.NONE);
         }
     }
@@ -519,9 +519,9 @@ class InvoiceModelTest {
         }
 
         @Test
-        void mayGiveATrimmedReason() {
-            assertThat(with().cancellationReason("  Falscher Stundensatz ").build().cancellationReason())
-                    .isEqualTo("Falscher Stundensatz");
+        void mayGiveAReasonThatIsNotTrimmed() {
+            assertThat(with().cancellationReason(" Falscher Stundensatz ").build().cancellationReason())
+                    .isEqualTo(" Falscher Stundensatz ");
             assertThat(with().cancellationReason(" ").build().cancellationReason()).isNull();
         }
 

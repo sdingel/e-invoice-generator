@@ -46,7 +46,6 @@ public record Customer(String id, String name, String shortName, Address address
         shortName = optionalText(shortName) == null ? name : shortName;
         Objects.requireNonNull(address, "address must not be null");
         requireText(customerNumber, "customerNumber");
-        customerNumber = customerNumber.trim();
         contact = optionalText(contact);
         email = optionalText(email);
         requirePositiveWithTwoDecimals(hourlyRate, "hourlyRate");
@@ -62,6 +61,6 @@ public record Customer(String id, String name, String shortName, Address address
      * change of the name or address.
      */
     public boolean isBuyerOf(Invoice invoice) {
-        return customerNumber.equals(invoice.buyer().customerNumber().trim());
+        return customerNumber.equals(invoice.buyer().customerNumber());
     }
 }

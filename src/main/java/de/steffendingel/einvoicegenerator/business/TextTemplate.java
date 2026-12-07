@@ -39,7 +39,7 @@ public final class TextTemplate {
             throw new IllegalArgumentException(what + " must not be blank (leave the key out for the default \""
                     + defaultValue + "\")");
         }
-        this.template = text.trim();
+        this.template = text;
         Matcher matcher = PLACEHOLDER.matcher(this.template);
         StringBuilder rest = new StringBuilder();
         while (matcher.find()) {

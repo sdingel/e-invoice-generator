@@ -40,11 +40,6 @@ class TimesheetLabelTest {
         assertThat(new TimesheetLabel("Timesheet {period}").format(OCTOBER, format)).isEqualTo("Timesheet 2026-10");
     }
 
-    @Test
-    void trimsTheLabel() {
-        assertThat(new TimesheetLabel("  Nachweis {period}  ").format(OCTOBER, GERMAN)).isEqualTo("Nachweis 10/2026");
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void rejectsABlankLabel(String template) {

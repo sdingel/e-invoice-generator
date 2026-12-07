@@ -123,6 +123,85 @@ class ConfigLoaderTest {
     }
 
     @Nested
+    class Trimming {
+
+        @Test
+        void trimsTheTextsOfTheSettings() throws Exception {
+            Path file = write("settings.yaml", """
+                    seller:
+                      name: "  Max Mustermann "
+                      address: { street: " Musterstraße 1", zip: " 12345 ", city: Musterstadt, country: " DE " }
+                      vatId: " DE123456789 "
+                      iban: " DE89370400440532013000 "
+                      email: " max@example.com "
+                    outputDir: " out "
+                    fileName: " Rechnung {number}.pdf "
+                    paymentNote: " Zahlbar bis {dueDate}. "
+                    currency: " EUR "
+                    displayFormat:
+                      date: " yyyy-MM-dd "
+                    """);
+
+            Settings settings = loader().loadSettings(file);
+
+            Seller seller = settings.invoiceFactory().seller();
+            assertThat(seller.name()).isEqualTo("Max Mustermann");
+            assertThat(seller.address().street()).isEqualTo("Musterstraße 1");
+            assertThat(seller.address().zip()).isEqualTo("12345");
+            assertThat(seller.address().country()).isEqualTo("DE");
+            assertThat(seller.vatId()).isEqualTo("DE123456789");
+            assertThat(seller.iban()).isEqualTo("DE89370400440532013000");
+            assertThat(seller.email()).isEqualTo("max@example.com");
+            assertThat(settings.archive().directory()).isEqualTo(configDir.resolve("out").toAbsolutePath());
+            assertThat(settings.archive().fileNameTemplate()).isEqualTo("Rechnung {number}.pdf");
+            assertThat(settings.invoiceFactory().paymentNote()).hasToString("Zahlbar bis {dueDate}.");
+            assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
+            assertThat(settings.displayFormat().date(LocalDate.of(2026, 11, 2))).isEqualTo("2026-11-02");
+        }
+
+        @Test
+        void trimsTheTextsOfTheCustomers() throws Exception {
+            Path file = write("customers.yaml", """
+                    customers:
+                      - id: " beispiel "
+                        name: " Beispiel GmbH "
+                        address: { street: Beispielweg 2, zip: "54321", city: " Beispielstadt ", country: DE }
+                        customerNumber: " 10001 "
+                        contact: " Erika Musterfrau "
+                        hourlyRate: 95.00
+                        paymentTermDays: 30
+                        itemName: " Beratung "
+                        references:
+                          orderNumber: "  4500012345 "
+                          buyerReference: " <ask> "
+                    """);
+
+            Customer customer = loader().loadCustomers(file).get(0);
+
+            assertThat(customer.id()).isEqualTo("beispiel");
+            assertThat(customer.name()).isEqualTo("Beispiel GmbH");
+            assertThat(customer.address().city()).isEqualTo("Beispielstadt");
+            assertThat(customer.customerNumber()).isEqualTo("10001");
+            assertThat(customer.contact()).isEqualTo("Erika Musterfrau");
+            assertThat(customer.itemName()).isEqualTo("Beratung");
+            assertThat(customer.references())
+                    .isEqualTo(new ConfiguredReferences(null, "4500012345", ConfiguredReferences.ASK, null));
+        }
+
+        @Test
+        void keepsASpaceAsGroupingSeparator() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "displayFormat:\n"
+                    + "  decimalSeparator: \",\"\n"
+                    + "  groupingSeparator: \" \"\n");
+
+            DisplayFormat format = loader().loadSettings(file).displayFormat();
+
+            assertThat(format.money(new BigDecimal("1234.50"))).isEqualTo("1 234,50 €");
+        }
+    }
+
+    @Nested
     class Paths {
 
         @Test
@@ -456,9 +535,9 @@ class ConfigLoaderTest {
         }
 
         @Test
-        void readsReferencesTrimmedAndWithAsk() throws Exception {
+        void readsReferencesWithAsk() throws Exception {
             Path file = write("customers.yaml", CUSTOMER
-                    + "    references:\n      orderNumber: \"  4500012345 \"\n      buyerReference: <ask>\n");
+                    + "    references:\n      orderNumber: \"4500012345\"\n      buyerReference: <ask>\n");
 
             assertThat(loader().loadCustomers(file).get(0).references())
                     .isEqualTo(new ConfiguredReferences(null, "4500012345", ConfiguredReferences.ASK, null));

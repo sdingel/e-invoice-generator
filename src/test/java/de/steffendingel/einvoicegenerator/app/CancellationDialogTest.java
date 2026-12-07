@@ -253,8 +253,8 @@ class CancellationDialogTest {
     class CustomerOfTheOriginal {
 
         @Test
-        void isFoundByTheTrimmedCustomerNumber() {
-            archive.put(ORIGINAL, withBuyer("Muster AG", " 10027 ", TestData.customer().address()));
+        void isFoundByTheCustomerNumber() {
+            archive.put(ORIGINAL, withBuyer("Muster AG", "10027", TestData.customer().address()));
             // the contact and e-mail of the example buyer differ from those of muster
             ScriptedConsole console = new ScriptedConsole("y", "", "", "");
 

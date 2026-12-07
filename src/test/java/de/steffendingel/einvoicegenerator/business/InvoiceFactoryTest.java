@@ -271,7 +271,7 @@ class InvoiceFactoryTest {
         @Test
         void refersToTheOriginalAndHasNoDueDate() {
             Invoice cancellation = factory.createCancellation(original, TestData.customer(),
-                    TestData.CANCELLATION_DATE, "  Falscher Stundensatz ", "310");
+                    TestData.CANCELLATION_DATE, "Falscher Stundensatz", "310");
 
             assertThat(cancellation.invoiceDate()).isEqualTo(TestData.CANCELLATION_DATE);
             assertThat(cancellation.dueDate()).isNull();
