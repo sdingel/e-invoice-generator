@@ -8,7 +8,6 @@ import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.Seller;
-import de.steffendingel.einvoicegenerator.app.InteractiveDialog.Outcome;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;

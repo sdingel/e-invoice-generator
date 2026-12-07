@@ -1,9 +1,10 @@
 package de.steffendingel.einvoicegenerator.app;
 
+import static de.steffendingel.einvoicegenerator.app.DialogSupport.row;
+
 import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Invoice;
-import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.Pdf;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
@@ -46,16 +47,6 @@ import java.util.regex.Pattern;
  */
 public final class InteractiveDialog {
 
-    /** How the dialog (or the {@link CancellationDialog}) ended; {@code App} maps it to the exit code. */
-    public enum Outcome {
-        /** The invoice or cancellation (or the dry run) was created. */
-        CREATED,
-        /** An error; the messages have been shown. */
-        FAILED,
-        /** Aborted by the user; nothing was created. */
-        ABORTED
-    }
-
     /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
     private static final int MAX_HOURS_DECIMALS = 2;
     /** Example month for the input hint, shown in the configured format. */
@@ -65,6 +56,7 @@ public final class InteractiveDialog {
      * invoices are normally created at the start of the following month.
      */
     private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
+    private static final String INVOICE = "invoice";
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
 
@@ -108,16 +100,7 @@ public final class InteractiveDialog {
 
     /** Runs the dialog. */
     public Outcome run() {
-        try {
-            return dialog();
-        } catch (DialogAbortedException e) {
-            console.println();
-            console.println("Aborted, no invoice was created.");
-            return Outcome.ABORTED;
-        } catch (IOException e) {
-            console.println("✘ Error: " + e.getMessage());
-            return Outcome.FAILED;
-        }
+        return support.run(this::dialog, INVOICE);
     }
 
     private Outcome dialog() throws IOException {
@@ -131,7 +114,7 @@ public final class InteractiveDialog {
 
         // A dry run may be repeated after the real invoice, e.g. to test a template change
         if (!dryRun && !checkDoubleBilling(customer, period)) {
-            return abort();
+            return support.abort(INVOICE);
         }
 
         BigDecimal hours = askHours();
@@ -142,9 +125,9 @@ public final class InteractiveDialog {
 
         printSummary(prepared.invoice());
         if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
-            return abort();
+            return support.abort(INVOICE);
         }
-        return generate(prepared);
+        return support.generate(service, prepared, dryRun, INVOICE);
     }
 
     private Customer askCustomer() {
@@ -367,38 +350,5 @@ public final class InteractiveDialog {
             console.println(row("Attachment", attachment.description() + " (" + attachment.fileName() + ")"));
         }
         console.println(DialogSupport.LINE);
-    }
-
-    private static String row(String label, String value) {
-        return DialogSupport.row(label, value);
-    }
-
-    private Outcome generate(PreparedInvoice prepared) {
-        console.println("Creating the invoice …");
-        try {
-            if (dryRun) {
-                String stored = service.generateDryRun(prepared);
-                console.println();
-                console.println("Dry run created: " + stored);
-                console.println("The invoice counter was not changed; the next invoice gets number "
-                        + prepared.invoice().invoiceNumber() + " again.");
-                return Outcome.CREATED;
-            }
-            String stored = service.generate(prepared);
-            console.println();
-            console.println("Invoice created: " + stored);
-            return Outcome.CREATED;
-        } catch (InvoiceValidationException e) {
-            support.printFindings(e, "invoice");
-            return Outcome.FAILED;
-        } catch (IOException e) {
-            support.printError(e);
-            return Outcome.FAILED;
-        }
-    }
-
-    private Outcome abort() {
-        console.println("Aborted, no invoice was created.");
-        return Outcome.ABORTED;
     }
 }

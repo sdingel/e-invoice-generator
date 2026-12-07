@@ -318,9 +318,9 @@ class AppTest {
     void mapsEachOutcomeOfTheDialogToItsExitCode() {
         assertThat(App.EXIT_SUCCESS).isZero();
         assertThat(App.EXIT_ERROR).isEqualTo(1);
-        assertThat(App.exitCode(InteractiveDialog.Outcome.CREATED)).isEqualTo(App.EXIT_SUCCESS);
-        assertThat(App.exitCode(InteractiveDialog.Outcome.FAILED)).isEqualTo(App.EXIT_ERROR);
-        assertThat(App.exitCode(InteractiveDialog.Outcome.ABORTED)).isEqualTo(App.EXIT_ABORTED);
+        assertThat(App.exitCode(Outcome.CREATED)).isEqualTo(App.EXIT_SUCCESS);
+        assertThat(App.exitCode(Outcome.FAILED)).isEqualTo(App.EXIT_ERROR);
+        assertThat(App.exitCode(Outcome.ABORTED)).isEqualTo(App.EXIT_ABORTED);
     }
 
     @Test

@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
+import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
@@ -18,7 +19,10 @@ import java.util.Objects;
 
 /**
  * Questions and output that the invoice dialog and the cancellation dialog share: yes/no questions, dates, the
- * choice of the customer, rows of the summary and the findings that prevent an invoice.
+ * choice of the customer, rows of the summary, the findings that prevent an invoice, and the frame of the dialog
+ * (errors, abort, creating the invoice or cancellation).
+ *
+ * <p>The parameter {@code what} is "invoice" or "cancellation".
  */
 final class DialogSupport {
 
@@ -28,6 +32,11 @@ final class DialogSupport {
 
     private final Console console;
     private final DisplayFormat format;
+
+    /** The questions of a dialog until it ends; {@link DialogAbortedException} aborts it. */
+    interface Dialog {
+        Outcome run() throws IOException, InvoiceValidationException;
+    }
 
     DialogSupport(Console console, DisplayFormat format) {
         this.console = Objects.requireNonNull(console, "console must not be null");
@@ -127,6 +136,10 @@ final class DialogSupport {
         return String.format(Locale.ROOT, "%-24s %s", label, value);
     }
 
+    static String capitalize(String text) {
+        return text.isEmpty() ? text : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
+    }
+
     /** "=   676,88 €", right-aligned so that the amounts line up. */
     String amount(BigDecimal value) {
         return String.format(Locale.ROOT, "= %13s", format.money(value));
@@ -153,5 +166,48 @@ final class DialogSupport {
      */
     void printError(IOException e) {
         console.println("✘ Error: " + e.getMessage());
+    }
+
+    /** Runs the dialog; an abort or an error ends it with a message. */
+    Outcome run(Dialog dialog, String what) {
+        try {
+            return dialog.run();
+        } catch (DialogAbortedException e) {
+            console.println();
+            return abort(what);
+        } catch (IOException | InvoiceValidationException e) {
+            console.println("✘ Error: " + e.getMessage());
+            return Outcome.FAILED;
+        }
+    }
+
+    Outcome abort(String what) {
+        console.println("Aborted, no " + what + " was created.");
+        return Outcome.ABORTED;
+    }
+
+    /** Creates the invoice or cancellation, or its dry run, and prints where it was stored or why it failed. */
+    Outcome generate(InvoiceService service, PreparedInvoice prepared, boolean dryRun, String what) {
+        console.println("Creating the " + what + " …");
+        try {
+            if (dryRun) {
+                String stored = service.generateDryRun(prepared);
+                console.println();
+                console.println("Dry run created: " + stored);
+                console.println("The invoice counter was not changed; the next invoice or cancellation gets number "
+                        + prepared.invoice().invoiceNumber() + " again.");
+                return Outcome.CREATED;
+            }
+            String stored = service.generate(prepared);
+            console.println();
+            console.println(capitalize(what) + " created: " + stored);
+            return Outcome.CREATED;
+        } catch (InvoiceValidationException e) {
+            printFindings(e, what);
+            return Outcome.FAILED;
+        } catch (IOException e) {
+            printError(e);
+            return Outcome.FAILED;
+        }
     }
 }
