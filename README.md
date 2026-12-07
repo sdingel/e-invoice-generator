@@ -215,6 +215,11 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
   to continue (default: no, which asks for the value again): an invoice date other than today, a billing
   period that ends after the invoice date (the service is not complete yet), a billing period that starts more
   than 50 days before the invoice date (probably the wrong month) and more than 200 hours (probably a typo).
+- The dates of invoices and cancellations must follow the order of their numbers (they share the counter): an
+  invoice date before the date of the stored invoice or cancellation with the previous number is warned about
+  in the same way. If that file does not exist (e.g. for the first invoice created with the tool) or cannot be
+  read, the date is not checked; a file that cannot be read is mentioned. Several warnings about one date are
+  confirmed with one question.
 - If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
   names all such files and asks whether to continue (default: no). An invoice that was
   [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
@@ -322,8 +327,9 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
   invoice (see [Configuration](#configuration)). If the buyer (name, address, contact, e-mail) or the seller
   (name, address, VAT ID, tax number, e-mail, phone) in the configuration differs from the invoice, the dialog shows all differences
   together and asks whether to continue (default: no); the cancellation gets them from the configuration.
-- The cancellation date is today by default; another date has to be confirmed, and a date before the date of
-  the invoice is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
+- The cancellation date is today by default; another date, or a date before the date of the invoice or
+  cancellation with the previous number (as for invoices), has to be confirmed, and a date before the date of
+  the invoice to cancel is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
   cancellation and in the XML.
 - In the configuration, `cancellationNote` (see [Payment note](#payment-note)) is the note on the cancellation
   in place of the payment note, and `cancellationFileName` (see [Storage and file names](#storage-and-file-names))

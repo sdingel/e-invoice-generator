@@ -131,7 +131,10 @@ class InvoiceServiceTest {
         @Override
         public StoredFile load(String number) throws IOException {
             List<String> names = files.keySet().stream().filter(name -> name.startsWith(number + "_")).toList();
-            if (names.size() != 1) {
+            if (names.isEmpty()) {
+                throw new NoSuchInvoiceException("0 invoices with number " + number);
+            }
+            if (names.size() > 1) {
                 throw new IOException(names.size() + " invoices with number " + number);
             }
             return new StoredFile(names.get(0), files.get(names.get(0)));
@@ -450,6 +453,64 @@ class InvoiceServiceTest {
 
             assertThat(archive.dryRuns).hasSize(1);
             assertThat(numbers.peekNext()).isEqualTo("310");
+        }
+    }
+
+    @Nested
+    class FindPrevious {
+
+        @Test
+        void loadsTheInvoiceWithTheNumberBeforeTheNextOne() throws Exception {
+            service().generate(prepared());
+
+            assertThat(service().findPrevious()).hasValueSatisfying(previous -> {
+                assertThat(previous.number()).isEqualTo("302");
+                assertThat(previous.invoice()).contains(TestData.invoice());
+                assertThat(previous.unreadable()).isEmpty();
+            });
+        }
+
+        @Test
+        void loadsACancellationToo() throws Exception {
+            numbers.next = 310;
+            service().generate(TestData.preparedCancellation());
+
+            assertThat(service().findPrevious()).hasValueSatisfying(previous ->
+                    assertThat(previous.invoice()).contains(TestData.cancellation()));
+        }
+
+        @Test
+        void findsNothingWithoutSuchAFile() throws Exception {
+            assertThat(service().findPrevious()).isEmpty();
+        }
+
+        @Test
+        void findsNothingBeforeTheFirstNumber() throws Exception {
+            numbers.next = 1;
+            archive.files.put("0_beispiel.pdf", "broken".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(service().findPrevious()).isEmpty();
+        }
+
+        @Test
+        void reportsAFileThatCannotBeRead() throws Exception {
+            archive.files.put("301_beispiel.pdf", "broken".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(service().findPrevious()).hasValueSatisfying(previous -> {
+                assertThat(previous.number()).isEqualTo("301");
+                assertThat(previous.invoice()).isEmpty();
+                assertThat(previous.unreadable())
+                        .contains("cannot read 301_beispiel.pdf: the PDF contains no embedded factur-x.xml");
+            });
+        }
+
+        @Test
+        void reportsTwoFilesWithTheNumberAsUnreadable() throws Exception {
+            archive.files.put("301_beispiel.pdf", "a".getBytes(StandardCharsets.UTF_8));
+            archive.files.put("301_muster.pdf", "b".getBytes(StandardCharsets.UTF_8));
+
+            assertThat(service().findPrevious()).hasValueSatisfying(previous ->
+                    assertThat(previous.unreadable()).contains("2 invoices with number 301"));
         }
     }
 

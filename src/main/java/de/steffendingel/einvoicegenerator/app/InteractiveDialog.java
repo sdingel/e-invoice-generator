@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,8 +37,8 @@ import java.util.regex.Pattern;
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code displayFormat} in {@code settings.yaml}).
  *
- * <p>Implausible values have to be confirmed, otherwise they are asked again: an invoice date other than today, a
- * billing period that ends after the invoice date or starts long before it, and more than
+ * <p>Implausible values have to be confirmed, otherwise they are asked again: an invoice date other than today or
+ * before the date of the stored invoice (or cancellation) with the previous number, a billing period that ends after the invoice date or starts long before it, and more than
  * {@link #MAX_PLAUSIBLE_HOURS} hours.
  *
  * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
@@ -115,7 +116,7 @@ public final class InteractiveDialog {
                     + " changed.");
         }
         Customer customer = askCustomer();
-        LocalDate invoiceDate = askInvoiceDate();
+        LocalDate invoiceDate = askInvoiceDate(support.previousInvoice(service));
         BillingPeriod period = askPeriod(invoiceDate);
 
         // A dry run may be repeated after the real invoice, e.g. to test a template change
@@ -167,13 +168,22 @@ public final class InteractiveDialog {
         return notCancelled.isEmpty() && existing.unreadable().isEmpty() || support.askYesNo("Continue anyway?", false);
     }
 
-    /** Asks for the invoice date; a date other than today has to be confirmed, otherwise it is asked again. */
-    private LocalDate askInvoiceDate() {
+    /**
+     * Asks for the invoice date; a date other than today or before the date of the invoice with the previous number
+     * has to be confirmed, otherwise it is asked again.
+     *
+     * @param previous the invoice or cancellation with the previous number, if it was found
+     */
+    private LocalDate askInvoiceDate(Optional<Invoice> previous) {
         while (true) {
             LocalDate invoiceDate = support.askDate("Invoice date", today);
-            if (invoiceDate.equals(today)
-                    || support.confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
-                    + format.date(today) + ").")) {
+            List<String> warnings = new ArrayList<>();
+            if (!invoiceDate.equals(today)) {
+                warnings.add("The invoice date " + format.date(invoiceDate) + " is not today (" + format.date(today)
+                        + ").");
+            }
+            support.orderWarning(INVOICE, invoiceDate, previous).ifPresent(warnings::add);
+            if (support.confirmWarnings(warnings)) {
                 return invoiceDate;
             }
         }

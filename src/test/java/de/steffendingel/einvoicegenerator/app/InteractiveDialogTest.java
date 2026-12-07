@@ -3,6 +3,9 @@ package de.steffendingel.einvoicegenerator.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.steffendingel.einvoicegenerator.api.Attachment;
+import de.steffendingel.einvoicegenerator.api.Buyer;
+import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
@@ -58,8 +61,11 @@ class InteractiveDialogTest {
     private final List<PreparedInvoice> dryRuns = archive.dryRuns;
     private boolean dryRun;
     private long nextNumber = 304;
-    /** Whether another invoice takes the next number right after the dialog has prepared the invoice. */
-    private boolean anotherInvoiceAfterPrepare;
+    /**
+     * Another invoice takes the next number right after this call of {@code peekNext} (1 for the first), 0 for
+     * never.
+     */
+    private int anotherInvoiceAfterPeek;
     private DisplayFormat format = DisplayFormat.defaults();
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
     private PaymentReference paymentReference = new PaymentReference(null);
@@ -74,8 +80,7 @@ class InteractiveDialogTest {
             @Override
             public String peekNext() {
                 String next = String.valueOf(nextNumber);
-                if (anotherInvoiceAfterPrepare) {
-                    anotherInvoiceAfterPrepare = false;
+                if (anotherInvoiceAfterPeek > 0 && --anotherInvoiceAfterPeek == 0) {
                     nextNumber++;
                 }
                 return next;
@@ -440,6 +445,61 @@ class InteractiveDialogTest {
         }
 
         @Test
+        void invoiceDateBeforeTheInvoiceWithThePreviousNumberHasToBeConfirmed() {
+            Invoice previous = TestData.invoice("303");
+            Buyer buyer = previous.buyer();
+            archive.put("/invoices/Rechnung 303.pdf", InvoiceBuilder.copyOf(previous)
+                    .buyer(new Buyer("Andere GmbH", buyer.address(), "K-0815", null, null))
+                    .invoiceDate(LocalDate.of(2026, 11, 14)).dueDate(LocalDate.of(2026, 12, 14)).build());
+            ScriptedConsole console = new ScriptedConsole("", "", "n", "14.11.2026", "y", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Invoice date [13.11.2026]: \n"
+                            + "⚠ The invoice date 13.11.2026 is before the date of invoice 303 (14.11.2026), which has"
+                            + " the previous number.\n"
+                            + "Continue anyway? [y/N]: n\n"
+                            + "Invoice date [13.11.2026]: 14.11.2026\n"
+                            + "⚠ The invoice date 14.11.2026 is not today (13.11.2026).\n"
+                            + "Continue anyway? [y/N]: y\n"
+                            + "Billing period [10/2026]: ");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().invoiceDate())
+                    .isEqualTo(LocalDate.of(2026, 11, 14));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void bothWarningsAboutTheInvoiceDateAreConfirmedOnce() {
+            archive.put("/invoices/Rechnung 303.pdf", InvoiceBuilder.copyOf(TestData.invoice("303"))
+                    .buyer(new Buyer("Andere GmbH", TestData.customer().address(), "K-0815", null, null)).build());
+            ScriptedConsole console = new ScriptedConsole("", "1.11.2026", "y", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Invoice date [13.11.2026]: 1.11.2026\n"
+                            + "⚠ The invoice date 01.11.2026 is not today (13.11.2026).\n"
+                            + "⚠ The invoice date 01.11.2026 is before the date of invoice 303 (02.11.2026), which has"
+                            + " the previous number.\n"
+                            + "Continue anyway? [y/N]: y\n"
+                            + "Billing period [10/2026]: ");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aPreviousInvoiceThatCannotBeReadIsMentioned() {
+            archive.unreadableByNumber.put("303", "/invoices/fremd.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Choice [1]: \n"
+                    + "⚠ The dates are not checked against invoice 303 (the previous number): cannot read"
+                    + " /invoices/fremd.pdf: the PDF contains no embedded factur-x.xml\n"
+                    + "Invoice date [13.11.2026]: \n"
+                    + "Billing period");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
         void invoiceDateOtherThanTodayCanBeConfirmed() {
             ScriptedConsole console = new ScriptedConsole("", "12.11.2026", "y", "", "1", "nachweis.pdf", "");
 
@@ -627,7 +687,8 @@ class InteractiveDialogTest {
 
         @Test
         void anotherInvoiceInBetweenIsAnError() {
-            anotherInvoiceAfterPrepare = true;
+            // the first call looks for the invoice with the previous number, the second prepares the invoice
+            anotherInvoiceAfterPeek = 2;
             ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
 
             assertThat(run(console)).isEqualTo(Outcome.FAILED);

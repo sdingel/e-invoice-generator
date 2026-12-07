@@ -83,8 +83,46 @@ final class DialogSupport {
 
     /** Shows the warning and asks whether to continue; the default is no. */
     boolean confirmWarning(String warning) {
-        console.println("⚠ " + warning);
+        return confirmWarnings(List.of(warning));
+    }
+
+    /**
+     * Shows the warnings and asks once whether to continue; the default is no. Without warnings nothing is asked.
+     *
+     * @return whether to continue
+     */
+    boolean confirmWarnings(List<String> warnings) {
+        if (warnings.isEmpty()) {
+            return true;
+        }
+        warnings.forEach(warning -> console.println("⚠ " + warning));
         return askYesNo("Continue anyway?", false);
+    }
+
+    /**
+     * Loads the invoice or cancellation with the previous number, for {@link #orderWarning}. A file that cannot be
+     * read is mentioned; then, as without such a file, the order of the dates is not checked.
+     */
+    Optional<Invoice> previousInvoice(InvoiceService service) throws IOException {
+        Optional<InvoiceService.PreviousInvoice> previous = service.findPrevious();
+        previous.flatMap(InvoiceService.PreviousInvoice::unreadable).ifPresent(reason -> console.println(
+                "⚠ The dates are not checked against invoice " + previous.get().number()
+                        + " (the previous number): " + reason));
+        return previous.flatMap(InvoiceService.PreviousInvoice::invoice);
+    }
+
+    /**
+     * A warning if the date is before the date of the invoice or cancellation with the previous number: the dates
+     * must follow the order of the numbers.
+     *
+     * @param what     "invoice" or "cancellation"
+     * @param previous the invoice or cancellation with the previous number, see {@link #previousInvoice}
+     */
+    Optional<String> orderWarning(String what, LocalDate date, Optional<Invoice> previous) {
+        return previous.filter(invoice -> date.isBefore(invoice.invoiceDate()))
+                .map(invoice -> "The " + what + " date " + format.date(date) + " is before the date of "
+                        + (invoice.isCancellation() ? "cancellation " : "invoice ") + invoice.invoiceNumber()
+                        + " (" + format.date(invoice.invoiceDate()) + "), which has the previous number.");
     }
 
     boolean askYesNo(String question, boolean defaultValue) {

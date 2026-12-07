@@ -107,6 +107,27 @@ public final class InvoiceService {
         }
     }
 
+    /**
+     * The result of {@link #findPrevious}: the stored invoice or cancellation with the number before the next one,
+     * or why it cannot be read (exactly one of them).
+     *
+     * @param number     the number before the next one
+     * @param invoice    the invoice or cancellation with this number
+     * @param unreadable why it cannot be read (e.g. more than one file with the number, or not an invoice of this
+     *                   tool)
+     */
+    public record PreviousInvoice(String number, Optional<Invoice> invoice, Optional<String> unreadable) {
+
+        public PreviousInvoice {
+            Objects.requireNonNull(number, "number must not be null");
+            Objects.requireNonNull(invoice, "invoice must not be null");
+            Objects.requireNonNull(unreadable, "unreadable must not be null");
+            if (invoice.isPresent() == unreadable.isPresent()) {
+                throw new IllegalArgumentException("exactly one of invoice and unreadable must be present");
+            }
+        }
+    }
+
     private final InvoiceNumberSource numbers;
     private final InvoiceFactory factory;
     private final InvoiceCodec codec;
@@ -252,6 +273,35 @@ public final class InvoiceService {
                     + invoice.invoiceNumber() + ", not " + number);
         }
         return invoice;
+    }
+
+    /**
+     * Loads the stored invoice or cancellation with the number before the next one (both use the same counter), so
+     * that the dialog can check that the dates follow the order of the numbers. Dry runs are ignored.
+     *
+     * @return the invoice or cancellation, or why it cannot be read; empty if there is no such file (e.g. before the
+     *         first invoice created with this tool) or no previous number (the next number is 1)
+     * @throws IOException if the invoice counter cannot be read
+     */
+    public Optional<PreviousInvoice> findPrevious() throws IOException {
+        long next;
+        try {
+            next = Long.parseLong(numbers.peekNext());
+        } catch (NumberFormatException e) {
+            return Optional.empty(); // not a number of FileInvoiceNumberSource: no previous number
+        }
+        if (next <= 1) {
+            return Optional.empty();
+        }
+        String number = String.valueOf(next - 1);
+        try {
+            return Optional.of(new PreviousInvoice(number, Optional.of(loadInvoice(number)), Optional.empty()));
+        } catch (NoSuchInvoiceException e) {
+            return Optional.empty();
+        } catch (IOException | InvoiceValidationException e) {
+            return Optional.of(new PreviousInvoice(number, Optional.empty(), Optional.of(Objects.requireNonNullElse(
+                    e.getMessage(), e.getClass().getSimpleName()))));
+        }
     }
 
     /**

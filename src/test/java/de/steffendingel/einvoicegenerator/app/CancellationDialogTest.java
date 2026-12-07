@@ -63,8 +63,8 @@ class CancellationDialogTest {
         };
         DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
-                InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
+                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null),
+                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 
     private Outcome run(String number, ScriptedConsole console) {
@@ -385,6 +385,55 @@ class CancellationDialogTest {
             assertThat(console.transcript()).contains("⚠ The cancellation date 02.11.2026 is not today (01.12.2026).");
             assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().invoiceDate())
                     .isEqualTo(LocalDate.of(2026, 11, 30));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void beforeTheInvoiceWithThePreviousNumberHasToBeConfirmedWithTheOtherWarnings() {
+            archive.put("/invoices/Rechnung 309.pdf", InvoiceBuilder.copyOf(TestData.invoice("309"))
+                    .invoiceDate(LocalDate.of(2026, 11, 28)).dueDate(LocalDate.of(2026, 12, 28)).build());
+            ScriptedConsole console = new ScriptedConsole("27.11.2026", "", "28.11.2026", "y", "", "");
+
+            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Cancellation date [01.12.2026]: 27.11.2026\n"
+                    + "⚠ The cancellation date 27.11.2026 is not today (01.12.2026).\n"
+                    + "⚠ The cancellation date 27.11.2026 is before the date of invoice 309 (28.11.2026), which has"
+                    + " the previous number.\n"
+                    + "Continue anyway? [y/N]: \n"
+                    + "Cancellation date [01.12.2026]: 28.11.2026\n"
+                    + "⚠ The cancellation date 28.11.2026 is not today (01.12.2026).\n"
+                    + "Continue anyway? [y/N]: y\n");
+            assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().invoiceDate())
+                    .isEqualTo(LocalDate.of(2026, 11, 28));
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void isCheckedAgainstACancellationWithThePreviousNumber() {
+            archive.put("/invoices/Stornorechnung 309.pdf", InvoiceBuilder.copyOf(TestData.cancellation("309", "301"))
+                    .invoiceDate(LocalDate.of(2026, 12, 2)).build());
+            ScriptedConsole console = new ScriptedConsole("", "y", "", "");
+
+            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Cancellation date [01.12.2026]: \n"
+                    + "⚠ The cancellation date 01.12.2026 is before the date of cancellation 309 (02.12.2026), which has"
+                    + " the previous number.\n"
+                    + "Continue anyway? [y/N]: y\n");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void isNotCheckedAgainstAPreviousInvoiceThatCannotBeRead() {
+            archive.unreadableByNumber.put("309", "/invoices/fremd.pdf");
+            ScriptedConsole console = new ScriptedConsole("", "", "");
+
+            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains(DialogSupport.LINE + "\n"
+                    + "Customer                 beispiel (Beispiel GmbH)\n"
+                    + "⚠ The dates are not checked against invoice 309 (the previous number): cannot read"
+                    + " /invoices/fremd.pdf: the PDF contains no embedded factur-x.xml\n"
+                    + "Cancellation date [01.12.2026]: \n"
+                    + "Reason");
             assertThat(console.allAnswersUsed()).isTrue();
         }
     }

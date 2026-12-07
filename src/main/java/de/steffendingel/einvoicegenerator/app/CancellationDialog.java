@@ -14,6 +14,7 @@ import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,6 +37,9 @@ import java.util.stream.Stream;
  * (decided in #82). If the buyer (name, address, contact, e-mail) or the seller (name, address, VAT ID, tax number,
  * e-mail, phone: everything of the seller that is in the XML of a cancellation) in the configuration differs from
  * the original, the differences are shown and have to be confirmed.
+ *
+ * <p>The cancellation date has to be confirmed if it is not today or before the date of the stored invoice (or
+ * cancellation) with the previous number, as the dates must follow the order of the numbers.
  *
  * <p>In a dry run the cancellation is stored as a dry run and the invoice counter is not changed; an earlier
  * cancellation of the invoice is then only a note.
@@ -114,7 +118,7 @@ public final class CancellationDialog {
         if (!confirmDifferences(original, customer.get())) {
             return support.abort(CANCELLATION);
         }
-        LocalDate cancellationDate = askCancellationDate(original);
+        LocalDate cancellationDate = askCancellationDate(original, support.previousInvoice(service));
         String reason = askReason();
         Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepareCancellation(original,
                 customer.get(), cancellationDate, reason), CANCELLATION);
@@ -246,9 +250,12 @@ public final class CancellationDialog {
 
     /**
      * Asks for the cancellation date (default today); a date before the original is asked again, a date other
-     * than today has to be confirmed, otherwise it is asked again.
+     * than today or before the date of the invoice with the previous number has to be confirmed, otherwise it is
+     * asked again.
+     *
+     * @param previous the invoice or cancellation with the previous number, if it was found
      */
-    private LocalDate askCancellationDate(Invoice original) {
+    private LocalDate askCancellationDate(Invoice original, Optional<Invoice> previous) {
         while (true) {
             LocalDate date = support.askDate("Cancellation date", today);
             if (date.isBefore(original.invoiceDate())) {
@@ -256,8 +263,13 @@ public final class CancellationDialog {
                         + " (" + format.date(original.invoiceDate()) + ").");
                 continue;
             }
-            if (date.equals(today) || support.confirmWarning("The cancellation date " + format.date(date)
-                    + " is not today (" + format.date(today) + ").")) {
+            List<String> warnings = new ArrayList<>();
+            if (!date.equals(today)) {
+                warnings.add("The cancellation date " + format.date(date) + " is not today (" + format.date(today)
+                        + ").");
+            }
+            support.orderWarning(CANCELLATION, date, previous).ifPresent(warnings::add);
+            if (support.confirmWarnings(warnings)) {
                 return date;
             }
         }

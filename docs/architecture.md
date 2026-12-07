@@ -44,6 +44,9 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
   unused. The invoice is the one the next real run would create (same number, content and metadata), so a
   template can be tested on the finished PDF.
 - `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices).
+- `findPrevious`: loads the invoice or cancellation with the number before the next one (`loadInvoice`), for the
+  check of the date order in the dialogs (#107). No such file (e.g. before the first invoice created with the
+  tool) gives nothing; a file that cannot be read (or more than one with the number) gives the reason.
 
 `prepare` and `prepareCancellation` return a `PreparedInvoice`: the invoice together with the configured
 customer it is for. The archive needs the customer for the file name (`{customerShortName}`, `{customerId}`),
@@ -239,8 +242,9 @@ advice.)
   are shown in one block right after the original and have to be confirmed ("Continue anyway?",
   default no). Without a difference nothing is asked. The cancellation takes buyer and seller from the
   configuration anyway, so the block says what will change on the cancellation.
-- **Date:** today by default; another date has to be confirmed as for invoices; a date before the original is
-  asked again (the factory would refuse it).
+- **Date:** today by default; another date, or a date before the invoice or cancellation with the previous
+  number, has to be confirmed as for invoices; a date before the original is asked again (the factory would refuse
+  it).
 - **Dry run:** the cancellation is created with `generateDryRun`; an earlier cancellation of the invoice is only
   a note (like the invoice dry run, which skips the warning about double billing), and unreadable files are only
   a warning. "Is itself a cancellation" stops in a dry run too.
@@ -663,6 +667,12 @@ Further design decisions:
   after the invoice date; billing period starting more than 50 days before the invoice date (invoices are
   normally created at the start of the following month, so this catches a wrongly chosen month); more than
   200 hours (#107; e.g. "375" typed for "37,5").
+- **Dates in the order of the numbers** (#107): invoices and cancellations share the counter, so their dates must
+  follow the order of the numbers. Both dialogs load the stored invoice or cancellation with the previous number
+  (next number − 1, `InvoiceService.findPrevious`) before they ask for the date; a date before its date is a
+  warning like the others. If there is no such file or it cannot be read, the check is skipped (an unreadable
+  file is mentioned once, before the question). The same in a dry run. All warnings about one date are shown
+  together and confirmed with one question.
 - **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
   (exit code 1); input errors are reported without a stack trace.
 

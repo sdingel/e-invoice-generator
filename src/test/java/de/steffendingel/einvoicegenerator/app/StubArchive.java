@@ -30,6 +30,11 @@ final class StubArchive implements InvoiceArchive {
     final List<PreparedInvoice> dryRuns = new ArrayList<>();
     /** The invoices the codec has written. */
     final List<Invoice> written = new ArrayList<>();
+    /**
+     * Files that {@link #load} finds by their number but that cannot be read; not found by {@link #find}, so that
+     * they do not disturb the other checks: number → location.
+     */
+    final Map<String, String> unreadableByNumber = new LinkedHashMap<>();
     /** The findings the codec reports when writing (one per line), or {@code null} for none. */
     String findings;
 
@@ -54,6 +59,9 @@ final class StubArchive implements InvoiceArchive {
 
     @Override
     public StoredFile load(String number) throws IOException {
+        if (unreadableByNumber.containsKey(number)) {
+            return read(unreadableByNumber.get(number));
+        }
         for (Map.Entry<String, Invoice> file : files.entrySet()) {
             if (file.getValue() != null && file.getValue().invoiceNumber().equals(number)) {
                 return read(file.getKey());
