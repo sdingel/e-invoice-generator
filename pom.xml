@@ -275,6 +275,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
                 <version>${maven-resources-plugin.version}</version>
+                <configuration>
+                    <!-- For all executions, i.e. also for app.properties: ISO-8859-1 matches
+                         Properties.load(InputStream) in AppInfo (there is no user property for this) -->
+                    <propertiesEncoding>ISO-8859-1</propertiesEncoding>
+                </configuration>
                 <executions>
                     <execution>
                         <id>copy-distribution-files</id>

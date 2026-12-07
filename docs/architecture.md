@@ -818,7 +818,9 @@ of the schedule. How these pull requests fit the workflow is described in `CLAUD
   variant, without the FFM terminal classes for Java 22, so every class in the JAR runs on Java 17.
 - Name, version and project URL are defined only in `pom.xml`. Maven filters them into
   `app.properties` next to `AppInfo` in `app` (own directory `src/main/resources-filtered/`, because filtering would damage the
-  fonts and the `${…}` expressions of the templates); `AppInfo` reads them. The manifest is not used,
+  fonts and the `${…}` expressions of the templates); `AppInfo` reads them. The file is written in
+  ISO-8859-1 (`propertiesEncoding` of the `maven-resources-plugin`), the encoding that
+  `Properties.load(InputStream)` expects. The manifest is not used,
   because it exists only in the finished JAR, not in tests or `exec:java`.
 - The JAR contains only the tool's own classes and resources (`maven-jar-plugin`). It is named like an
   artifact from a Maven repository (`e-invoice-generator-<version>.jar`) and lies in `lib/` together
