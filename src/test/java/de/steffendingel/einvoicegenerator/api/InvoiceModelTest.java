@@ -74,6 +74,34 @@ class InvoiceModelTest {
                     .withMessageContaining("country code");
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"max@example.com", "max.mustermann+rechnung@mail.example.co.uk", "m@e.de",
+                "max@localhost.localdomain"})
+        void acceptsPlausibleEmails(String email) {
+            assertThat(sellerWithEmail(email).email()).isEqualTo(email);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"max.example.com", "@example.com", "max@", "max@example", "max@@example.com",
+                "max@exa@mple.com", "max mustermann@example.com", "max@example .com", "max@.com", "max@example.",
+                "max@example.com\n"})
+        void rejectsImplausibleEmails(String email) {
+            assertThatIllegalArgumentException().isThrownBy(() -> sellerWithEmail(email))
+                    .withMessageStartingWith("email is not a plausible e-mail address");
+        }
+
+        @Test
+        void requiresAnEmail() {
+            assertThatIllegalArgumentException().isThrownBy(() -> sellerWithEmail(" "))
+                    .withMessage("email must not be blank");
+            assertThatNullPointerException().isThrownBy(() -> sellerWithEmail(null))
+                    .withMessage("email must not be null");
+        }
+
+        private Seller sellerWithEmail(String email) {
+            return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, null, null, email, null);
+        }
+
         private Seller seller(String iban) {
             return new Seller("Max", TestData.sellerAddress(), "DE123456789", null, iban, null, "m@example.com", null);
         }
@@ -159,6 +187,17 @@ class InvoiceModelTest {
                     .withMessage("customerNumber must not be blank");
             assertThatNullPointerException().isThrownBy(() -> new Buyer("Beispiel GmbH", address, null, null, null))
                     .withMessage("customerNumber must not be null");
+        }
+
+        @Test
+        void checksThePlausibilityOfTheEmail() {
+            Address address = TestData.buyer().address();
+
+            assertThat(new Buyer("Beispiel GmbH", address, "K-1", "a@b.de", null).email()).isEqualTo("a@b.de");
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new Buyer("Beispiel GmbH", address, "K-1", "buchhaltung.example.com", null))
+                    .withMessageStartingWith("email is not a plausible e-mail address")
+                    .withMessageEndingWith(": buchhaltung.example.com");
         }
 
         @Test

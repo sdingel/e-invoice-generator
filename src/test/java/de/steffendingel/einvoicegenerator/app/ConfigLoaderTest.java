@@ -609,6 +609,22 @@ class ConfigLoaderTest {
         }
 
         @Test
+        void rejectsImplausibleEmailsOfSellerAndCustomer() throws IOException {
+            Path settings = write("settings.yaml", SELLER.replace("max@example.com", "max@example")
+                    + "outputDir: out\n");
+            Path customers = write("customers.yaml", CUSTOMER + "    email: buchhaltung.example.com\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(settings))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("seller")
+                    .hasMessageContaining("email is not a plausible e-mail address");
+            assertThatThrownBy(() -> loader().loadCustomers(customers))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0]")
+                    .hasMessageContaining("email is not a plausible e-mail address");
+        }
+
+        @Test
         void requiresQuotedZipCodes() throws IOException {
             Path file = write("customers.yaml", CUSTOMER.replace("zip: \"54321\"", "zip: 54321"));
 

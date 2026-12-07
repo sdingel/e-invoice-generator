@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator.business;
 
 import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireEmail;
 import static de.steffendingel.einvoicegenerator.api.Checks.requirePositiveWithTwoDecimals;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
@@ -23,7 +24,8 @@ import java.util.regex.Pattern;
  * @param customerNumber  the customer number on the invoice (buyer identifier, BT-46): free text, unique among
  *                        the customers and never changed once it was used on an invoice
  * @param contact         contact person at the customer (BT-56), e.g. "Erika Musterfrau", optional
- * @param email           invoice e-mail address, the electronic address of the buyer (BT-49), optional
+ * @param email           invoice e-mail address, the electronic address of the buyer (BT-49), optional; its
+ *                        plausibility is checked like that of the buyer
  * @param hourlyRate      net price per hour, at most two decimals (whole cents)
  * @param paymentTermDays days between invoice date and due date, at least 1
  * @param itemName        name of the single invoice line (BT-153)
@@ -48,6 +50,10 @@ public record Customer(String id, String name, String shortName, Address address
         requireText(customerNumber, "customerNumber");
         contact = optionalText(contact);
         email = optionalText(email);
+        if (email != null) {
+            // checked by the Buyer of the invoice too; here, so that a typo is reported when loading customers.yaml
+            requireEmail(email, "email");
+        }
         requirePositiveWithTwoDecimals(hourlyRate, "hourlyRate");
         if (paymentTermDays < 1) {
             throw new IllegalArgumentException("paymentTermDays must be at least 1: " + paymentTermDays);

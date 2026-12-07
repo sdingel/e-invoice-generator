@@ -364,7 +364,8 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   (and the note of a cancellation) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
-  Name, email and phone (`phone`, free text without format check) are written into the XML as the
+  E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
+  with a dot, no spaces. Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
   website or bank name belong in the template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,

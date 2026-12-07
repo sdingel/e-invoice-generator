@@ -335,6 +335,11 @@ record Attachment(String fileName, String description, byte[] content)
   contact (BT-56) optional. No VAT ID: it is required only for VAT categories the tool does not support
   (only `S`); adding it later as an optional field is compatible. The seller keeps `taxNumber`, so freelancers
   without a VAT ID can use the tool.
+- **E-mail addresses** of seller and buyer are checked for plausibility only (`Checks.requireEmail`, #107):
+  exactly one "@", at least one character before it, after it a domain with a dot, no whitespace. That catches
+  typos such as a missing "@" or domain, but is no full check (RFC 5322). As a check of the model it applies to
+  the configuration (the customer checks its e-mail the same way, so that a typo is reported when
+  `customers.yaml` is loaded) and to reading stored invoices.
 - **Attachments** (BG-24) instead of timesheets: file name (BT-125-2, mandatory for an embedded attachment),
   description and content. Always PDF for now, so there is no MIME type; adding one later is compatible. The
   model does not check the content; an unusable PDF is a validation error when a ZUGFeRD invoice is written.
