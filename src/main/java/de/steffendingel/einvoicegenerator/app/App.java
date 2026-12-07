@@ -43,7 +43,8 @@ public final class App {
               --config <directory>  configuration directory with settings.yaml, customers.yaml and
                                     invoice-counter (default: ~/rechnungen/config)
               --dry-run             create the next invoice or cancellation for testing (e.g. a template):
-                                    stored with the suffix -dry-run, the invoice counter is not changed
+                                    the number gets the prefix of dryRunPrefix (default ENTWURF-), the files
+                                    are stored with the suffix -dry-run, the invoice counter is not changed
               --help                show this help
               --version             show the version
             """;
@@ -162,7 +163,8 @@ public final class App {
     static InvoiceService createService(Settings settings) throws IOException {
         settings.invoiceNumbers().peekNext(); // missing or invalid counter file: report now, not after the questions
         return new InvoiceService(settings.invoiceNumbers(), settings.invoiceFactory(),
-                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), settings.zugferd()), settings.archive());
+                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), settings.zugferd()), settings.archive(),
+                settings.dryRunPrefix());
     }
 
     /**

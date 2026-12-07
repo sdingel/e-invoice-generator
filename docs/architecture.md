@@ -35,15 +35,27 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
   sorts out cancelled invoices (see Double billing).
 - `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
 - `prepare`: takes the next number (`peekNext`, without using it up) and builds the invoice with the
-  factory; the dialog shows it as summary.
+  factory; the dialog shows it as summary. For a dry run the number gets the prefix `dryRunPrefix` (see below),
+  so the service has to know already when preparing whether it is a dry run.
 - `prepareCancellation`: the same for the full cancellation of a stored invoice (see Cancellations), with a
   number from the same counter.
 - `generate`: after confirmation, checks that the number is still the next one, writes the invoice with the
   codec as ZUGFeRD, stores it and uses up the number (`markUsed`).
 - `generateDryRun` (`--dry-run`): the same up to storing, then `InvoiceArchive.storeDryRun`; the number stays
-  unused. The invoice is the one the next real run would create (same number, content and metadata), so a
-  template can be tested on the finished PDF.
+  unused. The invoice is the one the next real run would create (same content and metadata), except for the
+  prefix of its number, so a template can be tested on the finished PDF.
+- **Prefix of a dry run** (#107): `dryRunPrefix` in `settings.yaml` (default "ENTWURF-", the separator is part of
+  it) comes before the number of a dry run, e.g. "ENTWURF-302": in the model and therefore in the PDF, in the XML
+  (BT-1), in the payment reference and through `{number}` in the file name. A dry run is otherwise a valid
+  e-invoice; with the next real number, one sent by mistake would make that number exist twice. The prefix must
+  not be blank, so that a dry run is always recognizable; it is trimmed like every value of the configuration, so
+  its separator cannot be a space. The check that the number is still the next one compares the number without
+  the prefix (`numberWithoutDryRunPrefix`), and `generateDryRun` refuses an invoice without the prefix. The suffix
+  `-dry-run` of the file name stays, so that the archive keeps recognizing dry runs by their names.
 - `loadInvoice`: reads a stored invoice back by its number (see Reading stored invoices).
+- `findPrevious`: loads the invoice or cancellation with the number before the next one (`loadInvoice`), for the
+  check of the date order in the dialogs (#107). No such file (e.g. before the first invoice created with the
+  tool) gives nothing; a file that cannot be read (or more than one with the number) gives the reason.
 
 `prepare` and `prepareCancellation` return a `PreparedInvoice`: the invoice together with the configured
 customer it is for. The archive needs the customer for the file name (`{customerShortName}`, `{customerId}`),
@@ -191,7 +203,7 @@ advice.)
   which in German VAT law means self-billing, and because PDF and XML then have identical amounts. Even 381
   with negative amounts is accepted, so the validators do not catch a wrong sign: tests check it.
 - **XML:** BT-25 and BT-26 refer to the original, the optional reason is an invoice note (BT-22). There is no
-  due date (BT-9) and there are no bank details (BG-16), which would ask for a transfer to the seller's
+  due date (BT-9), no payment reference (BT-83, #107) and there are no bank details (BG-16), which would ask for a transfer to the seller's
   account, and the seller has none in the model either (`Seller.withoutBankDetails()`), so the template leaves
   out the whole block "Bankverbindung" of the footer. The payment terms (BT-20) are `cancellationNote` from
   `settings.yaml`, because the model requires them for every invoice (see Texts in the model). No attachments
@@ -233,13 +245,15 @@ advice.)
   (`Customer.isBuyerOf`; numbers are unique there and must never change once used, #88). There is no matching
   by name and no choice of the customer: a name or address may change, the number may not. A number that is
   not configured stops the dialog with a message that hints at a changed customer number.
-- **Differences:** buyer (name, address, contact, e-mail) and seller (name, address, VAT ID) of the original are
-  compared exactly with `customers.yaml` and the seller of `settings.yaml` (`InvoiceService.seller()`); all
-  differences are shown in one block right after the original and have to be confirmed ("Continue anyway?",
+- **Differences:** buyer (name, address, contact, e-mail) and seller (name, address, VAT ID, tax number,
+  e-mail, phone: everything of the seller in the XML of a cancellation, #107) of the original are compared
+  exactly with `customers.yaml` and the seller of `settings.yaml` (`InvoiceService.seller()`); all differences
+  are shown in one block right after the original and have to be confirmed ("Continue anyway?",
   default no). Without a difference nothing is asked. The cancellation takes buyer and seller from the
   configuration anyway, so the block says what will change on the cancellation.
-- **Date:** today by default; another date has to be confirmed as for invoices; a date before the original is
-  asked again (the factory would refuse it).
+- **Date:** today by default; another date, or a date before the invoice or cancellation with the previous
+  number, has to be confirmed as for invoices; a date before the original is asked again (the factory would refuse
+  it).
 - **Dry run:** the cancellation is created with `generateDryRun`; an earlier cancellation of the invoice is only
   a note (like the invoice dry run, which skips the warning about double billing), and unreadable files are only
   a warning. "Is itself a cancellation" stops in a dry run too.
@@ -280,7 +294,7 @@ and depends on no other package; the business layer builds the model, the layers
 record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                BillingPeriod period, Seller seller, Buyer buyer, References references,
                LineItem item, String currency, Totals totals, String paymentTerms,
-               PrecedingInvoice precedingInvoice, String cancellationReason,
+               String paymentReference, PrecedingInvoice precedingInvoice, String cancellationReason,
                List<Attachment> attachments)
 record LineItem(String name, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate)
 record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal grossAmount)
@@ -289,7 +303,8 @@ record Attachment(String fileName, String description, byte[] content)
 ```
 
 - **Rule:** the XML is determined by the model alone. Every value in it is a value of the model, including
-  the texts built from the configuration (payment terms BT-20, description of an attachment BT-123), or
+  the texts built from the configuration (payment terms BT-20, payment reference BT-83, description of an
+  attachment BT-123), or
   follows from the model by a fixed rule of the format (codes such as `380` or `HUR`, the seller as contact,
   the line net amount BT-131 and its sum BT-106, the last day of the billing period as delivery date BT-72, no
   bank details for a cancellation). The configuration of the layers is layout only
@@ -302,6 +317,15 @@ record Attachment(String fileName, String description, byte[] content)
   useful for the recipient, and the rule is simpler. Texts that are only in the PDF are part of the template,
   e.g. the sentence about the cancelled invoice: it is built from the preceding invoice (BT-25, BT-26), which
   the XML holds as structured values, not as a sentence.
+- **Payment reference** (BT-83, #107): the remittance information of the transfer, e.g. "Rechnung 302 vom
+  02.11.2026", so that banking software of the buyer can fill it in and incoming payments can be matched
+  automatically. The business layer formats it from `paymentReference` in `settings.yaml` like the payment
+  terms. Only an invoice has one: a cancellation has no payment instructions (BG-16), so the model rejects a
+  payment reference there. For an invoice it is optional in the model, because the invoices created before #107
+  (and the golden file `invoice-01`) have none; every new invoice gets one. At most 140 characters (the limit of
+  the SEPA remittance information), checked only by the model: a too long reference is reported by the dialog
+  when the invoice is prepared, not when the configuration is loaded. The built-in template does not show it (it
+  only helps automatic transfers); an own template may.
 - **No redundant fields while there is one line item:** no line net amount (it equals the net amount of
   `Totals`), no line period (BG-26; the billing period of the invoice, BG-14, is the period of the service) and
   no delivery date (BT-72 follows from the billing period; the XML needs it, because an empty delivery element
@@ -335,6 +359,11 @@ record Attachment(String fileName, String description, byte[] content)
   contact (BT-56) optional. No VAT ID: it is required only for VAT categories the tool does not support
   (only `S`); adding it later as an optional field is compatible. The seller keeps `taxNumber`, so freelancers
   without a VAT ID can use the tool.
+- **E-mail addresses** of seller and buyer are checked for plausibility only (`Checks.requireEmail`, #107):
+  exactly one "@", at least one character before it, after it a domain with a dot, no whitespace. That catches
+  typos such as a missing "@" or domain, but is no full check (RFC 5322). As a check of the model it applies to
+  the configuration (the customer checks its e-mail the same way, so that a typo is reported when
+  `customers.yaml` is loaded) and to reading stored invoices.
 - **Attachments** (BG-24) instead of timesheets: file name (BT-125-2, mandatory for an embedded attachment),
   description and content. Always PDF for now, so there is no MIME type; adding one later is compatible. The
   model does not check the content; an unusable PDF is a validation error when a ZUGFeRD invoice is written.
@@ -422,7 +451,8 @@ configuration, knows only `api` and is the delegate of the ZUGFeRD layer in the 
 - **Content:** what Mustang wrote, without its own content: no payment means text (BT-82, "SEPA credit
   transfer"), no allowance, charge and prepaid totals of 0.00, no price base quantity, no "generated by"
   comment. New from the model: customer number (BT-46, `ram:BuyerTradeParty/ram:ID` without scheme, which
-  KoSIT accepts), invoice e-mail address (BT-49), contact (BT-56), item name (BT-153), payment terms (BT-20).
+  KoSIT accepts), invoice e-mail address (BT-49), contact (BT-56), item name (BT-153), payment terms (BT-20),
+  payment reference (BT-83, only if present).
   Fixed rules of the format: the seller is the contact (BG-6), the line net amount (BT-131) and the sums
   (BT-106, BT-109, BT-116) are the net amount, the amount due (BT-115) is the gross amount, the delivery date
   (BT-72) is the last day of the billing period, the ID of an attachment (BT-122) is its file name, and only
@@ -456,8 +486,8 @@ configuration, knows only `api` and is the delegate of the ZUGFeRD layer in the 
   4. **Everything else is ignored,** e.g. the line ID, the ID of an attachment, a business process, unknown
      elements and comments; the namespace prefixes may differ.
 
-  Payment terms (BT-20), item name (BT-153) and the descriptions of the attachments (BT-123) are read into the
-  model like every other value.
+  Payment terms (BT-20), payment reference (BT-83), item name (BT-153) and the descriptions of the attachments
+  (BT-123) are read into the model like every other value.
 
 ### Tests of the XML layer
 
@@ -497,6 +527,9 @@ From the first real invoice on (e.g. release 1.0), every invoice the tool has cr
 - Golden files are compared and read byte for byte (`-text` in `.gitattributes`).
 - Before 1.0 model, XML and golden files may still change freely (#82); a change of the model that makes an old
   golden file read differently is then decided case by case (e.g. an expected model per golden file).
+- **An expected model per golden file** where the model has grown: `invoice-01` has no payment reference (BT-83,
+  added in #107 with `invoice-02`), so it reads back to the fixed model without one (`Kind.model(int)`). The
+  same holds for the golden PDFs of the ZUGFeRD layer.
 - The ZUGFeRD layer has golden files of complete PDFs, guarded by their embedded XML (see Tests of the ZUGFeRD
   layer).
 
@@ -510,8 +543,8 @@ de.steffendingel.einvoicegenerator
 ├── zugferd/      # ZUGFeRD layer: ZugferdInvoiceCodec, delegates the XML
 ├── business/     # business layer: InvoiceService, InvoiceFactory, Customer, ConfiguredReferences (with <ask>),
 │                 # InvoiceRequest, PreparedInvoice, archive (InvoiceArchive, FileInvoiceArchive,
-│                 # FileNameTemplate), invoice number counter, PaymentNote, CancellationNote, TimesheetLabel,
-│                 # TextTemplate
+│                 # FileNameTemplate), invoice number counter, PaymentNote, PaymentReference, CancellationNote,
+│                 # TimesheetLabel, TextTemplate
 └── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, Console/JLineConsole,
                   # ConfigLoader with Settings, HomePaths, ConfigException
 ```
@@ -620,14 +653,15 @@ Further design decisions:
   and decimal separator; the output characters are `decimalSeparator` and `groupingSeparator`. A pattern
   with grouping that is not by three digits (e.g. `0,00`, a swapped pattern) is rejected.
 - **Text templates:** `TextTemplate` parses, checks and fills the texts with placeholders
-  (`paymentNote`, `cancellationNote` and `timesheetLabel`); `PaymentNote` and `TimesheetLabel` name the allowed placeholders
-  and format their values. Placeholders never take a pattern: the format always comes from
+  (`paymentNote`, `paymentReference`, `cancellationNote` and `timesheetLabel`); `PaymentNote`,
+  `PaymentReference`, `CancellationNote` and `TimesheetLabel` name the allowed placeholders and format their
+  values. Placeholders never take a pattern: the format always comes from
   `DisplayFormat`. They are checked when the configuration is loaded; the file name template
   (`FileNameTemplate` in `business`) is separate and stays ISO, so that the archive keeps recognizing earlier
   invoices.
-- **Payment note and timesheet label:** `InvoiceFactory` formats them into the model
-  (`Invoice.paymentTerms`, the description of the attachment), so the template and the XML (BT-20, BT-123)
-  read the same text.
+- **Payment note, payment reference and timesheet label:** `InvoiceFactory` formats them into the model
+  (`Invoice.paymentTerms`, `Invoice.paymentReference`, the description of the attachment), so the template and
+  the XML (BT-20, BT-83, BT-123) read the same text.
 - **References** (contract, order number, buyer reference, supplier number): `Customer.references` holds
   the configured values, which are only defaults for the dialog and may be `<ask>`; `InvoiceRequest` and
   `Invoice` (`api.References`) hold the values actually used (never `<ask>`). The template and the XML layer
@@ -636,11 +670,18 @@ Further design decisions:
   buffer), but with piped input (no terminal, e.g. `ExecutableJarIT`) typed characters are only appended
   to it, and Backspace or Ctrl+U have no effect. Defaults are therefore shown in brackets: Enter keeps
   the default, `-` leaves an optional value out.
-- **Plausibility of invoice date and billing period:** only warnings, because a different date can be
+- **Plausibility of invoice date, billing period and hours:** only warnings, because an unusual value can be
   intended (e.g. a late invoice). Declining asks for the value again instead of aborting. The limits are
   fixed constants in `InteractiveDialog`, not settings: invoice date other than today; billing period ending
   after the invoice date; billing period starting more than 50 days before the invoice date (invoices are
-  normally created at the start of the following month, so this catches a wrongly chosen month).
+  normally created at the start of the following month, so this catches a wrongly chosen month); more than
+  200 hours (#107; e.g. "375" typed for "37,5").
+- **Dates in the order of the numbers** (#107): invoices and cancellations share the counter, so their dates must
+  follow the order of the numbers. Both dialogs load the stored invoice or cancellation with the previous number
+  (next number − 1, `InvoiceService.findPrevious`) before they ask for the date; a date before its date is a
+  warning like the others. If there is no such file or it cannot be read, the check is skipped (an unreadable
+  file is mentioned once, before the question). The same in a dry run. All warnings about one date are shown
+  together and confirmed with one question.
 - **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
   (exit code 1); input errors are reported without a stack trace.
 

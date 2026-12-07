@@ -27,7 +27,8 @@ import java.util.Objects;
  * amounts follow the calculation rule of {@link Totals#calculate}: rounded commercially (half up) to two decimal
  * places, in the currency configured as {@code currency} (default {@link #DEFAULT_CURRENCY}). The texts are
  * formatted here, so that PDF and XML show the same: the payment note becomes the payment terms, the timesheet
- * label the description of the attachment.
+ * label the description of the attachment; the payment reference is formatted here too (only in the XML of the
+ * built-in template).
  *
  * <p>A cancellation ({@link #createCancellation}) repeats a stored invoice with the negated quantity and is
  * calculated with the same rules; as rounding half up is symmetric, its amounts are exactly the negated amounts
@@ -44,6 +45,7 @@ public final class InvoiceFactory {
     private final Seller seller;
     private final DisplayFormat format;
     private final PaymentNote paymentNote;
+    private final PaymentReference paymentReference;
     private final CancellationNote cancellationNote;
     private final TimesheetLabel timesheetLabel;
     private final BigDecimal vatRate;
@@ -51,8 +53,8 @@ public final class InvoiceFactory {
 
     /** With the default formats, texts, VAT rate and currency. */
     public InvoiceFactory(Seller seller) {
-        this(seller, DisplayFormat.defaults(), new PaymentNote(null), new CancellationNote(null),
-                new TimesheetLabel(null), DEFAULT_VAT_RATE, DEFAULT_CURRENCY);
+        this(seller, DisplayFormat.defaults(), new PaymentNote(null), new PaymentReference(null),
+                new CancellationNote(null), new TimesheetLabel(null), DEFAULT_VAT_RATE, DEFAULT_CURRENCY);
     }
 
     /**
@@ -67,7 +69,7 @@ public final class InvoiceFactory {
      *                                  message starts with the name of the value, e.g. "vatRate must ..."
      */
     public InvoiceFactory(Seller seller, DisplayFormat format, PaymentNote paymentNote,
-                          CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
+                          PaymentReference paymentReference, CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
                           String currency) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
         if (seller.iban() == null) {
@@ -76,6 +78,7 @@ public final class InvoiceFactory {
         }
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
+        this.paymentReference = Objects.requireNonNull(paymentReference, "paymentReference must not be null");
         this.cancellationNote = Objects.requireNonNull(cancellationNote, "cancellationNote must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         this.vatRate = vatRate == null ? DEFAULT_VAT_RATE : Checks.requireVatRate(vatRate, "vatRate");
@@ -90,6 +93,10 @@ public final class InvoiceFactory {
 
     public PaymentNote paymentNote() {
         return paymentNote;
+    }
+
+    public PaymentReference paymentReference() {
+        return paymentReference;
     }
 
     public CancellationNote cancellationNote() {
@@ -124,6 +131,9 @@ public final class InvoiceFactory {
     /**
      * Creates an invoice: the buyer and the line item come from the customer, the timesheet is the only
      * attachment.
+     *
+     * @throws IllegalArgumentException if the formatted payment reference is too long (see
+     *                                  {@link Invoice#MAX_PAYMENT_REFERENCE_LENGTH})
      */
     public Invoice create(InvoiceRequest request, String number) {
         Objects.requireNonNull(request, "request must not be null");
@@ -136,8 +146,8 @@ public final class InvoiceFactory {
 
         return new Invoice(InvoiceType.INVOICE, number, request.invoiceDate(), dueDate, request.period(), seller,
                 buyer(customer), request.references(), item, currency, Totals.calculate(item),
-                paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format), null, null,
-                List.of(timesheet));
+                paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format),
+                paymentReference.format(number, request.invoiceDate(), format), null, null, List.of(timesheet));
     }
 
     /**
@@ -178,7 +188,7 @@ public final class InvoiceFactory {
         return new Invoice(InvoiceType.CANCELLATION, number, cancellationDate, null, original.period(),
                 seller.withoutBankDetails(), buyer(customer), original.references(), item, original.currency(),
                 totals, cancellationNote.format(cancellationDate, preceding.invoiceNumber(), preceding.invoiceDate(),
-                format), preceding, reason, List.of());
+                format), null, preceding, reason, List.of());
     }
 
     private static Buyer buyer(Customer customer) {

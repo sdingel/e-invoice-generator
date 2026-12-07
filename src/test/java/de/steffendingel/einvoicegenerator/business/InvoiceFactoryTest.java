@@ -31,7 +31,7 @@ class InvoiceFactoryTest {
 
     private static InvoiceFactory factory(BigDecimal vatRate, String currency) {
         return new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null),
-                new CancellationNote(null), new TimesheetLabel(null), vatRate, currency);
+                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null), vatRate, currency);
     }
 
     private static InvoiceRequest request(Customer customer, BillingPeriod period, String hours, LocalDate date) {
@@ -94,10 +94,37 @@ class InvoiceFactoryTest {
 
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format,
-                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new CancellationNote(null),
-                new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+                new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new PaymentReference(null),
+                new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
+                InvoiceFactory.DEFAULT_CURRENCY);
         assertThat(configured.create(TestData.request("37.5"), "302").paymentTerms())
                 .isEqualTo("Due within 30 days (2026-12-02).");
+    }
+
+    @Test
+    void formatsThePaymentReference() {
+        assertThat(factory.create(TestData.request("37.5"), "302").paymentReference())
+                .isEqualTo("Rechnung 302 vom 02.11.2026");
+
+        DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
+        InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
+                new PaymentReference("RE {invoiceNumber} / {invoiceDate}"), new CancellationNote(null),
+                new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+        assertThat(configured.create(TestData.request("37.5"), "302").paymentReference())
+                .isEqualTo("RE 302 / 2026-11-02");
+    }
+
+    @Test
+    void rejectsAPaymentReferenceThatIsTooLong() {
+        InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
+                new PaymentNote(null), new PaymentReference("x".repeat(138) + "{invoiceNumber}"),
+                new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
+                InvoiceFactory.DEFAULT_CURRENCY);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> configured.create(TestData.request("37.5"), "302"))
+                .withMessageStartingWith("paymentReference must be at most 140 characters (SEPA remittance"
+                        + " information), but has 141");
     }
 
     @Test
@@ -108,8 +135,9 @@ class InvoiceFactoryTest {
                 "Tätigkeitsnachweis 10/2026", TestData.timesheet()));
 
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
-                new PaymentNote(null), new CancellationNote(null), new TimesheetLabel("Stundennachweis {period}"),
-                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+                new PaymentNote(null), new PaymentReference(null), new CancellationNote(null),
+                new TimesheetLabel("Stundennachweis {period}"), InvoiceFactory.DEFAULT_VAT_RATE,
+                InvoiceFactory.DEFAULT_CURRENCY);
         assertThat(configured.create(TestData.request("37.5"), "302").attachments())
                 .singleElement().extracting(Attachment::description).isEqualTo("Stundennachweis 10/2026");
     }
@@ -281,6 +309,12 @@ class InvoiceFactoryTest {
         }
 
         @Test
+        void hasNoPaymentReference() {
+            assertThat(factory.createCancellation(original, TestData.customer(), TestData.CANCELLATION_DATE, null,
+                    "310").paymentReference()).isNull();
+        }
+
+        @Test
         void aBlankReasonIsNoReason() {
             assertThat(factory.createCancellation(original, TestData.customer(), TestData.CANCELLATION_DATE,
                     " ", "310").cancellationReason()).isNull();
@@ -289,7 +323,7 @@ class InvoiceFactoryTest {
         @Test
         void formatsTheConfiguredCancellationNote() {
             InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
-                    new PaymentNote(null), new CancellationNote(
+                    new PaymentNote(null), new PaymentReference(null), new CancellationNote(
                             "Storno vom {invoiceDate} zu Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}."),
                     new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
 

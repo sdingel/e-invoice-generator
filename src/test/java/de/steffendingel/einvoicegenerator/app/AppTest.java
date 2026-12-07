@@ -95,7 +95,7 @@ class AppTest {
 
         assertThat(exitCode).as(dryRunConsole.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         Path dryRun = home.resolve(
-                "rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung 302 für 2026-10-dry-run.pdf");
+                "rechnungen/2026-11-02 Max Mustermann Beispielkunde Rechnung ENTWURF-302 für 2026-10-dry-run.pdf");
         assertThat(MustangTestValidator.problems(Files.readAllBytes(dryRun), "dry-run.pdf")).isEmpty();
         assertThat(counter()).isEqualTo("302");
         assertThat(dryRunConsole.transcript()).contains("Dry run created: " + dryRun);
@@ -164,7 +164,7 @@ class AppTest {
 
         assertThat(run(console, "cancel", "--dry-run")).as(console.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         assertThat(home.resolve(
-                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10-dry-run.pdf"))
+                "rechnungen/2026-11-13 Max Mustermann Beispielkunde Stornorechnung ENTWURF-303 für 2026-10-dry-run.pdf"))
                 .exists();
         assertThat(counter()).isEqualTo("303");
     }

@@ -41,6 +41,16 @@ class RecordValidationTest {
         }
 
         @Test
+        void checksThePlausibilityOfTheEmail() {
+            Customer c = TestData.customer();
+
+            assertThatIllegalArgumentException().isThrownBy(() -> new Customer(c.id(), c.name(), null, c.address(),
+                            c.customerNumber(), null, "buchhaltung@example", c.hourlyRate(), c.paymentTermDays(),
+                            c.itemName(), null))
+                    .withMessageStartingWith("email is not a plausible e-mail address");
+        }
+
+        @Test
         void rejectsInvalidRateAndPaymentTerm() {
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(BigDecimal.ZERO, 30));
             assertThatIllegalArgumentException().isThrownBy(() -> TestData.customer(new BigDecimal("95.005"), 30))

@@ -17,6 +17,9 @@
                    vatRate in percent, e.g. 19),
                  totals.netAmount/vatAmount/grossAmount, currency (ISO code, e.g. "EUR"),
                  paymentTerms (e.g. "Zahlbar bis 02.12.2026 ohne Abzug."),
+                 paymentReference (the remittance information of the transfer, e.g. "Rechnung 302 vom
+                   02.11.2026"; not shown by this template; missing for a cancellation and for invoices
+                   created before it existed),
                  references.contract/orderNumber/buyerReference/supplierNumber (the references on this
                    invoice as confirmed in the dialog, each may be missing; the contract is used in the
                    intro sentence "Gemäß unserem ${references.contract} werden ...", so it must fit after

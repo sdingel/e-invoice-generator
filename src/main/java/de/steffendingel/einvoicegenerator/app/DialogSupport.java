@@ -16,6 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Questions and output that the invoice dialog and the cancellation dialog share: yes/no questions, dates, the
@@ -82,8 +83,46 @@ final class DialogSupport {
 
     /** Shows the warning and asks whether to continue; the default is no. */
     boolean confirmWarning(String warning) {
-        console.println("⚠ " + warning);
+        return confirmWarnings(List.of(warning));
+    }
+
+    /**
+     * Shows the warnings and asks once whether to continue; the default is no. Without warnings nothing is asked.
+     *
+     * @return whether to continue
+     */
+    boolean confirmWarnings(List<String> warnings) {
+        if (warnings.isEmpty()) {
+            return true;
+        }
+        warnings.forEach(warning -> console.println("⚠ " + warning));
         return askYesNo("Continue anyway?", false);
+    }
+
+    /**
+     * Loads the invoice or cancellation with the previous number, for {@link #orderWarning}. A file that cannot be
+     * read is mentioned; then, as without such a file, the order of the dates is not checked.
+     */
+    Optional<Invoice> previousInvoice(InvoiceService service) throws IOException {
+        Optional<InvoiceService.PreviousInvoice> previous = service.findPrevious();
+        previous.flatMap(InvoiceService.PreviousInvoice::unreadable).ifPresent(reason -> console.println(
+                "⚠ The dates are not checked against invoice " + previous.get().number()
+                        + " (the previous number): " + reason));
+        return previous.flatMap(InvoiceService.PreviousInvoice::invoice);
+    }
+
+    /**
+     * A warning if the date is before the date of the invoice or cancellation with the previous number: the dates
+     * must follow the order of the numbers.
+     *
+     * @param what     "invoice" or "cancellation"
+     * @param previous the invoice or cancellation with the previous number, see {@link #previousInvoice}
+     */
+    Optional<String> orderWarning(String what, LocalDate date, Optional<Invoice> previous) {
+        return previous.filter(invoice -> date.isBefore(invoice.invoiceDate()))
+                .map(invoice -> "The " + what + " date " + format.date(date) + " is before the date of "
+                        + (invoice.isCancellation() ? "cancellation " : "invoice ") + invoice.invoiceNumber()
+                        + " (" + format.date(invoice.invoiceDate()) + "), which has the previous number.");
     }
 
     boolean askYesNo(String question, boolean defaultValue) {
@@ -153,12 +192,33 @@ final class DialogSupport {
     /**
      * Prints the findings that prevent the invoice, one per line, and that nothing was stored.
      *
+     * @param findings the findings, one per line, e.g. the message of an {@link InvoiceValidationException}
+     * @param what     "invoice" or "cancellation"
+     */
+    void printFindings(String findings, String what) {
+        console.println("✘ The " + what + " cannot be created:");
+        findings.lines().forEach(finding -> console.println("  - " + finding));
+        console.println("No " + what + " was stored; the invoice number is still free.");
+    }
+
+    /** Builds the invoice or cancellation from the answers; may be rejected by the model. */
+    interface Preparation {
+        PreparedInvoice prepare() throws IOException;
+    }
+
+    /**
+     * Prepares the invoice or cancellation. If the model rejects it, e.g. because the formatted payment reference is
+     * too long, prints why (a problem of the configuration, not a bug) and returns empty.
+     *
      * @param what "invoice" or "cancellation"
      */
-    void printFindings(InvoiceValidationException e, String what) {
-        console.println("✘ The " + what + " cannot be created:");
-        e.getMessage().lines().forEach(finding -> console.println("  - " + finding));
-        console.println("No " + what + " was stored; the invoice number is still free.");
+    Optional<PreparedInvoice> prepare(Preparation preparation, String what) throws IOException {
+        try {
+            return Optional.of(preparation.prepare());
+        } catch (IllegalArgumentException e) {
+            printFindings(e.getMessage(), what);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -166,6 +226,16 @@ final class DialogSupport {
      */
     void printError(IOException e) {
         console.println("✘ Error: " + e.getMessage());
+    }
+
+    /**
+     * Says at the start of a dry run how it differs from a real run.
+     *
+     * @param what "invoice" or "cancellation"
+     */
+    void printDryRun(InvoiceService service, String what) {
+        console.println("Dry run: the " + what + " number gets the prefix \"" + service.dryRunPrefix() + "\", the "
+                + what + " is stored with the suffix -dry-run, the invoice counter is not changed.");
     }
 
     /** Runs the dialog; an abort or an error ends it with a message. */
@@ -195,7 +265,7 @@ final class DialogSupport {
                 console.println();
                 console.println("Dry run created: " + stored);
                 console.println("The invoice counter was not changed; the next invoice or cancellation gets number "
-                        + prepared.invoice().invoiceNumber() + " again.");
+                        + service.numberWithoutDryRunPrefix(prepared, true) + " again.");
                 return Outcome.CREATED;
             }
             String stored = service.generate(prepared);
@@ -203,7 +273,7 @@ final class DialogSupport {
             console.println(capitalize(what) + " created: " + stored);
             return Outcome.CREATED;
         } catch (InvoiceValidationException e) {
-            printFindings(e, what);
+            printFindings(e.getMessage(), what);
             return Outcome.FAILED;
         } catch (IOException e) {
             printError(e);

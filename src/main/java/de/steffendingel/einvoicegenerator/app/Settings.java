@@ -18,9 +18,10 @@ import java.util.Objects;
  * @param invoiceNumbers the invoice counter ({@value ConfigLoader#COUNTER_FILE_NAME} next to
  *                       {@code settings.yaml}); not read yet, so it may not exist
  * @param zugferd        invoice template, logo and formats of the ZUGFeRD layer
+ * @param dryRunPrefix   the prefix of the invoice number in a dry run, not blank
  */
 public record Settings(DisplayFormat displayFormat, InvoiceFactory invoiceFactory, FileInvoiceArchive archive,
-                       FileInvoiceNumberSource invoiceNumbers, ZugferdConfiguration zugferd) {
+                       FileInvoiceNumberSource invoiceNumbers, ZugferdConfiguration zugferd, String dryRunPrefix) {
 
     public Settings {
         Objects.requireNonNull(displayFormat, "displayFormat must not be null");
@@ -28,5 +29,6 @@ public record Settings(DisplayFormat displayFormat, InvoiceFactory invoiceFactor
         Objects.requireNonNull(archive, "archive must not be null");
         Objects.requireNonNull(invoiceNumbers, "invoiceNumbers must not be null");
         Objects.requireNonNull(zugferd, "zugferd must not be null");
+        Objects.requireNonNull(dryRunPrefix, "dryRunPrefix must not be null");
     }
 }

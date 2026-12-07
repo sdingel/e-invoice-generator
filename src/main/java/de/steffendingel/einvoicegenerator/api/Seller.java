@@ -2,6 +2,7 @@ package de.steffendingel.einvoicegenerator.api;
 
 import static de.steffendingel.einvoicegenerator.api.Checks.optionalText;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireBic;
+import static de.steffendingel.einvoicegenerator.api.Checks.requireEmail;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireIban;
 import static de.steffendingel.einvoicegenerator.api.Checks.requireText;
 
@@ -27,7 +28,8 @@ import java.util.Objects;
  *                  and check digits are checked
  * @param bic       BIC (BT-86), optional (an IBAN is enough for SEPA) and only with an IBAN; spaces are removed, the
  *                  format is checked
- * @param email     e-mail address, as electronic address (BT-34) and as e-mail of the contact (BT-43)
+ * @param email     e-mail address, as electronic address (BT-34) and as e-mail of the contact (BT-43); its
+ *                  plausibility is checked ({@link Checks#requireEmail})
  * @param phone     optional phone number (free text, no format check), contact phone (BT-42)
  */
 public record Seller(String name, Address address, String vatId, String taxNumber,
@@ -54,7 +56,7 @@ public record Seller(String name, Address address, String vatId, String taxNumbe
             bic = bic.replace(" ", "");
             requireBic(bic, "bic");
         }
-        requireText(email, "email");
+        requireEmail(email, "email");
         phone = optionalText(phone);
     }
 

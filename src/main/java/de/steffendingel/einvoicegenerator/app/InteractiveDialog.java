@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,12 +37,17 @@ import java.util.regex.Pattern;
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code displayFormat} in {@code settings.yaml}).
  *
+ * <p>Implausible values have to be confirmed, otherwise they are asked again: an invoice date other than today or
+ * before the date of the stored invoice (or cancellation) with the previous number, a billing period that ends after the invoice date or starts long before it, and more than
+ * {@link #MAX_PLAUSIBLE_HOURS} hours.
+ *
  * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
  * was not cancelled, or a stored file that cannot be read, has to be confirmed; a cancelled invoice is only a
  * note.
  *
  * <p>In a dry run the dialog is the same; it says that it is a dry run, does not warn about an existing
- * invoice for the customer and period, and creates the invoice as a dry run.
+ * invoice for the customer and period, and creates the invoice as a dry run, with the prefix of a dry run before its
+ * number (e.g. "ENTWURF-304", see {@link InvoiceService#dryRunPrefix}).
  *
  * <p>{@link CancellationDialog} cancels an invoice; it shares the questions and outputs of {@link DialogSupport}.
  */
@@ -56,6 +62,8 @@ public final class InteractiveDialog {
      * invoices are normally created at the start of the following month.
      */
     private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
+    /** More hours than this in one billing period are probably a typo (e.g. 375 instead of 37,5). */
+    private static final BigDecimal MAX_PLAUSIBLE_HOURS = new BigDecimal("200");
     private static final String INVOICE = "invoice";
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
@@ -105,11 +113,10 @@ public final class InteractiveDialog {
 
     private Outcome dialog() throws IOException {
         if (dryRun) {
-            console.println("Dry run: the invoice is stored with the suffix -dry-run, the invoice counter is not"
-                    + " changed.");
+            support.printDryRun(service, INVOICE);
         }
         Customer customer = askCustomer();
-        LocalDate invoiceDate = askInvoiceDate();
+        LocalDate invoiceDate = askInvoiceDate(support.previousInvoice(service));
         BillingPeriod period = askPeriod(invoiceDate);
 
         // A dry run may be repeated after the real invoice, e.g. to test a template change
@@ -120,8 +127,13 @@ public final class InteractiveDialog {
         BigDecimal hours = askHours();
         TimesheetFile timesheet = askTimesheet();
         References references = askReferences(customer.references());
-        PreparedInvoice prepared = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate,
-                references, timesheet.fileName(), timesheet.content()));
+        InvoiceRequest request = new InvoiceRequest(customer, period, hours, invoiceDate, references,
+                timesheet.fileName(), timesheet.content());
+        Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepare(request, dryRun), INVOICE);
+        if (preparation.isEmpty()) {
+            return Outcome.FAILED;
+        }
+        PreparedInvoice prepared = preparation.get();
 
         printSummary(prepared.invoice());
         if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
@@ -156,13 +168,22 @@ public final class InteractiveDialog {
         return notCancelled.isEmpty() && existing.unreadable().isEmpty() || support.askYesNo("Continue anyway?", false);
     }
 
-    /** Asks for the invoice date; a date other than today has to be confirmed, otherwise it is asked again. */
-    private LocalDate askInvoiceDate() {
+    /**
+     * Asks for the invoice date; a date other than today or before the date of the invoice with the previous number
+     * has to be confirmed, otherwise it is asked again.
+     *
+     * @param previous the invoice or cancellation with the previous number, if it was found
+     */
+    private LocalDate askInvoiceDate(Optional<Invoice> previous) {
         while (true) {
             LocalDate invoiceDate = support.askDate("Invoice date", today);
-            if (invoiceDate.equals(today)
-                    || support.confirmWarning("The invoice date " + format.date(invoiceDate) + " is not today ("
-                    + format.date(today) + ").")) {
+            List<String> warnings = new ArrayList<>();
+            if (!invoiceDate.equals(today)) {
+                warnings.add("The invoice date " + format.date(invoiceDate) + " is not today (" + format.date(today)
+                        + ").");
+            }
+            support.orderWarning(INVOICE, invoiceDate, previous).ifPresent(warnings::add);
+            if (support.confirmWarnings(warnings)) {
                 return invoiceDate;
             }
         }
@@ -213,7 +234,22 @@ public final class InteractiveDialog {
         }
     }
 
+    /**
+     * Asks for the hours; more than {@link #MAX_PLAUSIBLE_HOURS} have to be confirmed, otherwise they are asked
+     * again.
+     */
     private BigDecimal askHours() {
+        while (true) {
+            BigDecimal hours = askPositiveHours();
+            if (hours.compareTo(MAX_PLAUSIBLE_HOURS) <= 0
+                    || support.confirmWarning(format.hours(hours) + " hours are more than "
+                    + format.hours(MAX_PLAUSIBLE_HOURS) + " hours in one billing period.")) {
+                return hours;
+            }
+        }
+    }
+
+    private BigDecimal askPositiveHours() {
         while (true) {
             String answer = console.readLine("Hours: ").trim();
             if (hoursInput.matcher(answer).matches()) {
@@ -345,6 +381,7 @@ public final class InteractiveDialog {
         support.printAmounts(invoice);
         console.println(row("Due date", format.date(invoice.dueDate())));
         console.println(row("Payment note", invoice.paymentTerms()));
+        support.printIfPresent("Payment reference", invoice.paymentReference());
         support.printReferences(invoice.references());
         for (Attachment attachment : invoice.attachments()) {
             console.println(row("Attachment", attachment.description() + " (" + attachment.fileName() + ")"));

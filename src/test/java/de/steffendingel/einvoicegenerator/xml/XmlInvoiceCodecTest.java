@@ -44,6 +44,8 @@ public class XmlInvoiceCodecTest {
                         .references(new References(null, "4500012345", null, null)).build()),
                 Arguments.of("buyer without contact and e-mail", InvoiceBuilder.copyOf(TestData.invoice())
                         .buyer(new Buyer("Beispiel GmbH", TestData.buyer().address(), "K-4711", null, null)).build()),
+                Arguments.of("without payment reference (before #107)", InvoiceBuilder.copyOf(TestData.invoice())
+                        .paymentReference(null).build()),
                 Arguments.of("without attachments", TestData.invoice(TestData.item(), List.of())),
                 Arguments.of("several attachments", TestData.invoice(TestData.item(), List.of(
                         TestData.attachment("timesheet-2026-10.pdf"),
@@ -61,7 +63,8 @@ public class XmlInvoiceCodecTest {
                         .buyer(new Buyer("Müller & Söhne <GmbH> \"Ost\" 'West'",
                                 new Address("Weg \"A\" 1", "01067", "Dresden", "DE"), "K&1", "a&b@example.com",
                                 "Zoë <Chefin>"))
-                        .paymentTerms("Zahlbar bis 02.12.2026 ohne Abzug.\nVielen Dank & bis bald!").build()),
+                        .paymentTerms("Zahlbar bis 02.12.2026 ohne Abzug.\nVielen Dank & bis bald!")
+                        .paymentReference("RE 302 <Müller & Söhne>").build()),
                 Arguments.of("cancellation without reason", TestData.cancellation()),
                 Arguments.of("cancellation with reason", TestData.cancellation("Falscher Stundensatz")));
     }

@@ -58,7 +58,7 @@ class InvoiceServiceIntegrationTest {
     void createsAValidEInvoiceFileAndIncrementsTheCounter() throws Exception {
         InvoiceService service = service(null);
 
-        PreparedInvoice prepared = service.prepare(TestData.request("37.5"));
+        PreparedInvoice prepared = service.prepare(TestData.request("37.5"), false);
         String stored = service.generate(prepared);
 
         assertThat(Path.of(stored)).isEqualTo(
@@ -81,9 +81,11 @@ class InvoiceServiceIntegrationTest {
     void aDryRunIsStoredSeparatelyAndLeavesTheCounterAlone() throws Exception {
         InvoiceService service = service(null);
 
-        String stored = service.generateDryRun(service.prepare(TestData.request("37.5")));
+        String stored = service.generateDryRun(service.prepare(TestData.request("37.5"), true));
 
         assertThat(MustangTestValidator.problems(Files.readAllBytes(Path.of(stored)), "invoice.pdf")).isEmpty();
+        assertThat(Path.of(stored).getFileName()).hasToString(
+                "2026-11-02 Max Mustermann Beispielkunde Rechnung ENTWURF-302 für 2026-10-dry-run.pdf");
         assertThat(Files.readString(counter).trim()).isEqualTo("302");
         assertThat(service.findExisting(TestData.customer(), TestData.invoice().period()).notCancelled()).isEmpty();
     }
@@ -91,11 +93,11 @@ class InvoiceServiceIntegrationTest {
     @Test
     void cancelsAStoredInvoiceWithAValidEInvoiceThatIsReadBack() throws Exception {
         InvoiceService service = service(null);
-        service.generate(service.prepare(TestData.request("37.5")));
+        service.generate(service.prepare(TestData.request("37.5"), false));
         assertThat(service.findCancellation(service.loadInvoice("302")).cancellation()).isEmpty();
 
         PreparedInvoice cancellation = service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
-                TestData.CANCELLATION_DATE, "Falscher Stundensatz");
+                TestData.CANCELLATION_DATE, "Falscher Stundensatz", false);
         String stored = service.generate(cancellation);
 
         assertThat(Path.of(stored)).isEqualTo(
@@ -119,7 +121,7 @@ class InvoiceServiceIntegrationTest {
         assertThat(read).isEqualTo(cancellation.invoice());
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> service.prepareCancellation(read, TestData.customer(), TestData.CANCELLATION_DATE,
-                        null))
+                        null, false))
                 .withMessage("invoice 303 is itself a cancellation of invoice 302 and cannot be cancelled");
 
         // The checks read the stored files back: the invoice is cancelled, a file of another program is reported
@@ -149,9 +151,9 @@ class InvoiceServiceIntegrationTest {
         assertThat(withoutCancellationPart).doesNotContain("cancellation").doesNotContain("precedingInvoice");
         Path template = Files.writeString(tempDir.resolve("old.ftlh"), withoutCancellationPart);
         InvoiceService service = service(template);
-        service.generate(service.prepare(TestData.request("37.5")));
+        service.generate(service.prepare(TestData.request("37.5"), false));
         PreparedInvoice cancellation = service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
-                TestData.CANCELLATION_DATE, null);
+                TestData.CANCELLATION_DATE, null, false);
 
         assertThatThrownBy(() -> service.generate(cancellation))
                 .isInstanceOf(InvoiceValidationException.class)

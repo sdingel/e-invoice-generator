@@ -151,6 +151,9 @@
       </ram:ActualDeliverySupplyChainEvent>
     </ram:ApplicableHeaderTradeDelivery>
     <ram:ApplicableHeaderTradeSettlement>
+      <#if invoice.paymentReference??>
+      <ram:PaymentReference>${invoice.paymentReference}</ram:PaymentReference>
+      </#if>
       <ram:InvoiceCurrencyCode>${invoice.currency}</ram:InvoiceCurrencyCode>
       <#-- only an invoice has bank details, a cancellation does not ask for a transfer to the seller's account -->
       <#if seller.iban??>

@@ -1,6 +1,7 @@
 package de.steffendingel.einvoicegenerator.business;
 
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
+import de.steffendingel.einvoicegenerator.api.Checks;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
@@ -25,8 +26,10 @@ import java.util.Optional;
  *   <li>The invoice number is used up last, after the invoice was stored.</li>
  *   <li>Nothing is written before the codec has written and checked the invoice: if it finds a problem, no file is
  *       stored and the invoice number stays free.</li>
- *   <li>A dry run ({@link #generateDryRun}) creates exactly the invoice that the next real run would create, stores
- *       it as a dry run and leaves the invoice number unused.</li>
+ *   <li>A dry run ({@link #generateDryRun}) creates the invoice that the next real run would create, except for the
+ *       prefix of its number (e.g. "ENTWURF-302", see {@link #dryRunPrefix}), so that it cannot be taken for a real
+ *       invoice; it is stored as a dry run and leaves the invoice number unused. Whether it is a dry run is decided
+ *       when preparing, as the number is part of the model.</li>
  * </ul>
  *
  * <p>{@link #loadInvoice} reads a stored invoice back through the same codec; {@link #findExisting} and
@@ -107,20 +110,60 @@ public final class InvoiceService {
         }
     }
 
+    /**
+     * The result of {@link #findPrevious}: the stored invoice or cancellation with the number before the next one,
+     * or why it cannot be read (exactly one of them).
+     *
+     * @param number     the number before the next one
+     * @param invoice    the invoice or cancellation with this number
+     * @param unreadable why it cannot be read (e.g. more than one file with the number, or not an invoice of this
+     *                   tool)
+     */
+    public record PreviousInvoice(String number, Optional<Invoice> invoice, Optional<String> unreadable) {
+
+        public PreviousInvoice {
+            Objects.requireNonNull(number, "number must not be null");
+            Objects.requireNonNull(invoice, "invoice must not be null");
+            Objects.requireNonNull(unreadable, "unreadable must not be null");
+            if (invoice.isPresent() == unreadable.isPresent()) {
+                throw new IllegalArgumentException("exactly one of invoice and unreadable must be present");
+            }
+        }
+    }
+
+    /** Prefix of the invoice number in a dry run, used when {@code dryRunPrefix} is not configured. */
+    public static final String DEFAULT_DRY_RUN_PREFIX = "ENTWURF-";
+
     private final InvoiceNumberSource numbers;
     private final InvoiceFactory factory;
     private final InvoiceCodec codec;
     private final InvoiceArchive archive;
+    private final String dryRunPrefix;
 
-    /**
-     * @param codec writes and reads the invoices as {@link InvoiceFormat#ZUGFERD}
-     */
+    /** With the {@link #DEFAULT_DRY_RUN_PREFIX}. */
     public InvoiceService(InvoiceNumberSource numbers, InvoiceFactory factory, InvoiceCodec codec,
                           InvoiceArchive archive) {
+        this(numbers, factory, codec, archive, DEFAULT_DRY_RUN_PREFIX);
+    }
+
+    /**
+     * @param codec        writes and reads the invoices as {@link InvoiceFormat#ZUGFERD}
+     * @param dryRunPrefix the prefix of the invoice number in a dry run, e.g. "ENTWURF-" (the separator is part of
+     *                     it); not blank, so that a dry run is always recognizable
+     */
+    public InvoiceService(InvoiceNumberSource numbers, InvoiceFactory factory, InvoiceCodec codec,
+                          InvoiceArchive archive, String dryRunPrefix) {
         this.numbers = Objects.requireNonNull(numbers, "numbers must not be null");
         this.factory = Objects.requireNonNull(factory, "factory must not be null");
         this.codec = Objects.requireNonNull(codec, "codec must not be null");
         this.archive = Objects.requireNonNull(archive, "archive must not be null");
+        Checks.requireText(dryRunPrefix, "dryRunPrefix");
+        this.dryRunPrefix = dryRunPrefix;
+    }
+
+    /** The prefix of the invoice number in a dry run, e.g. "ENTWURF-". */
+    public String dryRunPrefix() {
+        return dryRunPrefix;
     }
 
     /**
@@ -255,6 +298,35 @@ public final class InvoiceService {
     }
 
     /**
+     * Loads the stored invoice or cancellation with the number before the next one (both use the same counter), so
+     * that the dialog can check that the dates follow the order of the numbers. Dry runs are ignored.
+     *
+     * @return the invoice or cancellation, or why it cannot be read; empty if there is no such file (e.g. before the
+     *         first invoice created with this tool) or no previous number (the next number is 1)
+     * @throws IOException if the invoice counter cannot be read
+     */
+    public Optional<PreviousInvoice> findPrevious() throws IOException {
+        long next;
+        try {
+            next = Long.parseLong(numbers.peekNext());
+        } catch (NumberFormatException e) {
+            return Optional.empty(); // not a number of FileInvoiceNumberSource: no previous number
+        }
+        if (next <= 1) {
+            return Optional.empty();
+        }
+        String number = String.valueOf(next - 1);
+        try {
+            return Optional.of(new PreviousInvoice(number, Optional.of(loadInvoice(number)), Optional.empty()));
+        } catch (NoSuchInvoiceException e) {
+            return Optional.empty();
+        } catch (IOException | InvoiceValidationException e) {
+            return Optional.of(new PreviousInvoice(number, Optional.empty(), Optional.of(Objects.requireNonNullElse(
+                    e.getMessage(), e.getClass().getSimpleName()))));
+        }
+    }
+
+    /**
      * The seller from the current configuration, with bank details; a cancellation gets it (without bank details)
      * instead of the seller of the original.
      */
@@ -262,10 +334,21 @@ public final class InvoiceService {
         return factory.seller();
     }
 
-    /** Takes the next invoice number (without using it up) and builds the invoice. */
-    public PreparedInvoice prepare(InvoiceRequest request) throws IOException {
+    /**
+     * Takes the next invoice number (without using it up) and builds the invoice.
+     *
+     * @param dryRun whether the invoice is for {@link #generateDryRun}: its number then has the
+     *               {@link #dryRunPrefix}
+     * @throws IllegalArgumentException if the model rejects the invoice, e.g. a payment reference that is too long
+     */
+    public PreparedInvoice prepare(InvoiceRequest request, boolean dryRun) throws IOException {
         Objects.requireNonNull(request, "request must not be null");
-        return new PreparedInvoice(request.customer(), factory.create(request, numbers.peekNext()));
+        return new PreparedInvoice(request.customer(), factory.create(request, number(dryRun)));
+    }
+
+    /** The next invoice number, with the prefix in a dry run. */
+    private String number(boolean dryRun) throws IOException {
+        return (dryRun ? dryRunPrefix : "") + numbers.peekNext();
     }
 
     /**
@@ -276,13 +359,15 @@ public final class InvoiceService {
      * @param customer         the customer of the original, from the current configuration
      * @param cancellationDate the date of the cancellation, not before the date of the original
      * @param reason           why the invoice is cancelled, optional ({@code null} or blank for none)
+     * @param dryRun           whether the cancellation is for {@link #generateDryRun}: its number then has the
+     *                         {@link #dryRunPrefix}
      * @throws IllegalArgumentException if the original is itself a cancellation or the date is before it
      */
     public PreparedInvoice prepareCancellation(Invoice original, Customer customer, LocalDate cancellationDate,
-                                               String reason) throws IOException {
+                                               String reason, boolean dryRun) throws IOException {
         Objects.requireNonNull(original, "original must not be null");
         return new PreparedInvoice(customer, factory.createCancellation(original, customer, cancellationDate,
-                reason, numbers.peekNext()));
+                reason, number(dryRun)));
     }
 
     /**
@@ -294,7 +379,7 @@ public final class InvoiceService {
      *                                    written; the message says whether the invoice was stored
      */
     public String generate(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
-        byte[] eInvoice = write(prepared);
+        byte[] eInvoice = write(prepared, false);
         String stored = archive.store(prepared, eInvoice);
         String number = prepared.invoice().invoiceNumber();
         try {
@@ -307,23 +392,44 @@ public final class InvoiceService {
     }
 
     /**
-     * Dry run of {@link #generate}: writes the invoice with all checks and stores it as a dry run; the invoice
-     * number stays unused.
+     * Dry run of {@link #generate}: writes the invoice, prepared as a dry run (its number has the
+     * {@link #dryRunPrefix}), with all checks and stores it as a dry run; the invoice number stays unused.
      *
      * @return where the dry run was stored
      * @throws InvoiceValidationException if the codec finds a problem in the invoice; nothing was stored
      * @throws IOException                if the invoice number is no longer the next one or the file cannot be
      *                                    written
+     * @throws IllegalArgumentException   if the invoice was not prepared as a dry run
      */
     public String generateDryRun(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
-        return archive.storeDryRun(prepared, write(prepared));
+        return archive.storeDryRun(prepared, write(prepared, true));
     }
 
-    /** Writes the ZUGFeRD invoice, after checking that the number is still the next one. */
-    private byte[] write(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
+    /**
+     * The number of the invoice without the prefix of a dry run, e.g. "302" for "ENTWURF-302".
+     *
+     * @throws IllegalArgumentException if a dry run has no prefix (not prepared as a dry run)
+     */
+    public String numberWithoutDryRunPrefix(PreparedInvoice prepared, boolean dryRun) {
+        String number = prepared.invoice().invoiceNumber();
+        if (!dryRun) {
+            return number;
+        }
+        if (!number.startsWith(dryRunPrefix)) {
+            throw new IllegalArgumentException("invoice " + number + " was not prepared as a dry run (no prefix \""
+                    + dryRunPrefix + "\")");
+        }
+        return number.substring(dryRunPrefix.length());
+    }
+
+    /**
+     * Writes the ZUGFeRD invoice, after checking that the number (without the prefix of a dry run) is still the next
+     * one.
+     */
+    private byte[] write(PreparedInvoice prepared, boolean dryRun) throws InvoiceValidationException, IOException {
         Objects.requireNonNull(prepared, "prepared must not be null");
         // Another invoice may have been created between prepare and the confirmation
-        String number = prepared.invoice().invoiceNumber();
+        String number = numberWithoutDryRunPrefix(prepared, dryRun);
         String next = numbers.peekNext();
         if (!next.equals(number)) {
             throw new IOException("invoice number " + number + " is no longer the next number (now " + next

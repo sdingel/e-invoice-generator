@@ -17,6 +17,12 @@ public final class Checks {
 
     private static final Pattern CURRENCY = Pattern.compile("[A-Z]{3}");
 
+    /**
+     * Exactly one "@", at least one character before it, after it a domain with a dot that is neither its first nor
+     * its last character, no whitespace.
+     */
+    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+
     /** Quantities, prices and amounts have two decimals (whole cents, quarter hours). */
     static final int DECIMALS = 2;
 
@@ -146,6 +152,21 @@ public final class Checks {
             case 0 -> "but it has none";
             default -> "but it has " + decimals;
         };
+    }
+
+    /**
+     * Plausibility of an e-mail address, not a full check (RFC 5322): exactly one "@", at least one character before
+     * it, after it a domain with a dot, no whitespace. Catches typos such as a missing "@" or a missing domain.
+     *
+     * @param email the e-mail address
+     * @param name  the name of the value in the error message
+     */
+    public static void requireEmail(String email, String name) {
+        requireText(email, name);
+        if (!EMAIL.matcher(email).matches()) {
+            throw new IllegalArgumentException(name + " is not a plausible e-mail address (one \"@\", a domain with a"
+                    + " dot, no spaces), e.g. \"max@example.com\": " + email);
+        }
     }
 
     /**

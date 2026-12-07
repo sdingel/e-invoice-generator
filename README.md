@@ -179,6 +179,7 @@ plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
 Payment note             Zahlbar bis 14.12.2026 ohne Abzug.
+Payment reference        Rechnung 302 vom 14.11.2026
 Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
@@ -210,10 +211,15 @@ Invoice created: /home/max/rechnungen/2026-11-14 Max Mustermann Beispielkunde Re
     - not PDF/A-3b: rule 6.2.4.3-4: DeviceCMYK …
   No invoice was stored; the invoice number is still free.
   ```
-- An implausible invoice date or billing period is warned about with the question whether to continue
-  (default: no, which asks for the value again): an invoice date other than today, a billing period that
-  ends after the invoice date (the service is not complete yet) and a billing period that starts more than
-  50 days before the invoice date (probably the wrong month).
+- An implausible invoice date, billing period or number of hours is warned about with the question whether
+  to continue (default: no, which asks for the value again): an invoice date other than today, a billing
+  period that ends after the invoice date (the service is not complete yet), a billing period that starts more
+  than 50 days before the invoice date (probably the wrong month) and more than 200 hours (probably a typo).
+- The dates of invoices and cancellations must follow the order of their numbers (they share the counter): an
+  invoice date before the date of the stored invoice or cancellation with the previous number is warned about
+  in the same way. If that file does not exist (e.g. for the first invoice created with the tool) or cannot be
+  read, the date is not checked; a file that cannot be read is mentioned. Several warnings about one date are
+  confirmed with one question.
 - If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
   names all such files and asks whether to continue (default: no). An invoice that was
   [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
@@ -236,16 +242,19 @@ into the document information and the XMP metadata; a value the template does no
 
 ### Dry run
 
-`--dry-run` creates exactly the invoice that the next real run would create, e.g. to test an own
+`--dry-run` creates the invoice that the next real run would create, e.g. to test an own
 [template](#invoice-template) or new settings on the finished PDF, without using up the invoice number:
 
 - The dialog runs as usual and says at the start that this is a dry run; the invoice is created with all
-  checks. The invoice gets the next invoice number, the same content and metadata; nothing in the PDF marks
-  it as a dry run.
+  checks. The invoice has the same content and metadata as the next real invoice, except for its number: the
+  next invoice number with the prefix `dryRunPrefix` from `settings.yaml` (default `ENTWURF-`), e.g.
+  "ENTWURF-304", on the PDF, in the XML, in the payment reference and in the file name. So a dry run sent by
+  mistake can never be taken for the real invoice. The prefix must not be empty; the separator is part of it
+  (it cannot be a space, as values are trimmed).
 - It is stored in the output directory with the suffix `-dry-run` before the extension, e.g.
-  `2026-11-09 Max Mustermann Beispielkunde Rechnung 304 für 2026-10-dry-run.pdf`. A dry run file of the same
-  name from an earlier dry run is replaced.
-- The invoice counter is not changed, so the next real invoice gets the same number.
+  `2026-11-09 Max Mustermann Beispielkunde Rechnung ENTWURF-304 für 2026-10-dry-run.pdf`. A dry run file of the
+  same name from an earlier dry run is replaced.
+- The invoice counter is not changed, so the next real invoice gets the same number (without the prefix).
 - There is no warning about an existing invoice for the customer and month, and no check whether the
   invoice number is already used. In a real run, dry run files are ignored by both checks.
 - Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
@@ -319,10 +328,11 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
 - The customer is found in `customers.yaml` by the customer number on the invoice. If no customer has this
   number, the dialog stops with an error: the customer number must not be changed once it was used on an
   invoice (see [Configuration](#configuration)). If the buyer (name, address, contact, e-mail) or the seller
-  (name, address, VAT ID) in the configuration differs from the invoice, the dialog shows all differences
+  (name, address, VAT ID, tax number, e-mail, phone) in the configuration differs from the invoice, the dialog shows all differences
   together and asks whether to continue (default: no); the cancellation gets them from the configuration.
-- The cancellation date is today by default; another date has to be confirmed, and a date before the date of
-  the invoice is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
+- The cancellation date is today by default; another date, or a date before the date of the invoice or
+  cancellation with the previous number (as for invoices), has to be confirmed, and a date before the date of
+  the invoice to cancel is asked for again. The reason is optional (Enter or `-` leaves it out); it appears on the
   cancellation and in the XML.
 - In the configuration, `cancellationNote` (see [Payment note](#payment-note)) is the note on the cancellation
   in place of the payment note, and `cancellationFileName` (see [Storage and file names](#storage-and-file-names))
@@ -361,10 +371,12 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
-  (and the note of a cancellation) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  (and the note of a cancellation), payment reference, timesheet label and the prefix of the invoice number
+  in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
-  Name, email and phone (`phone`, free text without format check) are written into the XML as the
+  E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
+  with a dot, no spaces. Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
   website or bank name belong in the template.
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
@@ -494,6 +506,20 @@ Abzug.".
 - It cannot be left out: without a text, the XML library would write its own English text, and an empty
   text gives a warning in the validation.
 
+The payment reference is the remittance information ("Verwendungszweck") of the transfer, in the XML only
+(BT-83): banking software of the customer can fill it in, so that the payment can be matched to the invoice
+automatically. Default: `paymentReference: "Rechnung {invoiceNumber} vom {invoiceDate}"` → "Rechnung 302 vom
+02.11.2026".
+
+- Placeholders: `{invoiceNumber}` and `{invoiceDate}` (in the format `date`); the same rules as for the
+  payment note apply.
+- At most 140 characters after the placeholders are filled in (the limit of the SEPA remittance information);
+  a longer one is reported when the invoice is created, and nothing is stored.
+- The built-in template does not show it; an [own template](#invoice-template) may
+  (`invoice.paymentReference`). The dialog shows it in the summary.
+- A cancellation has none, as it does not ask for a transfer. Invoices created with earlier versions have none
+  either.
+
 A [cancellation](#cancelling-an-invoice) has no due date; in place of the payment note it has
 `cancellationNote`, on the cancellation and in the XML. Default:
 `cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."`. Placeholders: `{invoiceDate}` (the date
@@ -537,7 +563,7 @@ number. For such customers, `customers.yaml` takes an optional block `references
 The built-in template (`src/main/resources/templates/invoice.ftlh`) contains only example data. For your
 own invoices, copy it into the configuration directory, adjust it and set `template:` in
 `settings.yaml`; no new build is needed. Test it with a [dry run](#dry-run) (`--dry-run`), which creates
-the next invoice without using up its number.
+the next invoice (with the prefix of a dry run before its number) without using up the number.
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
@@ -545,7 +571,8 @@ the next invoice without using up its number.
   dates, billing period, `invoice.seller`, `invoice.buyer` (with customer number and the optional contact
   and e-mail), the line item `invoice.item` (name, quantity in hours, unit price, VAT rate in percent), the
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
-  formatted `invoice.paymentTerms`, the references and the attachments (file name and description, e.g.
+  formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
+  for a cancellation), the references and the attachments (file name and description, e.g.
   "Tätigkeitsnachweis 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
   `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),

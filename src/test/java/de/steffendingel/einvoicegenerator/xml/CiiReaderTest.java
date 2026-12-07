@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.api.Invoice;
+import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
@@ -218,6 +219,28 @@ class CiiReaderTest {
         assertThatThrownBy(() -> read(change.apply(INVOICE)))
                 .isInstanceOf(InvoiceValidationException.class)
                 .hasMessageStartingWith(message);
+    }
+
+    /** Invoices created before #107 have no payment reference. */
+    @Test
+    void readsAnInvoiceWithoutPaymentReference() throws Exception {
+        assertThat(read(removeElement("ram:PaymentReference").apply(INVOICE)))
+                .isEqualTo(InvoiceBuilder.copyOf(TestData.invoice()).paymentReference(null).build());
+    }
+
+    @Test
+    void rejectsTwoPaymentReferences() {
+        assertThatThrownBy(() -> read(duplicate("ram:PaymentReference").apply(INVOICE)))
+                .isInstanceOf(InvoiceValidationException.class)
+                .hasMessage("the payment reference (BT-83) occurs 2 times instead of once");
+    }
+
+    @Test
+    void rejectsACancellationWithPaymentReference() {
+        assertThatThrownBy(() -> read(CANCELLATION.replace(CURRENCY,
+                "<ram:PaymentReference>Rechnung 310 vom 01.12.2026</ram:PaymentReference>" + CURRENCY)))
+                .isInstanceOf(InvoiceValidationException.class)
+                .hasMessage("invoice: a cancellation has no paymentReference");
     }
 
     @Test

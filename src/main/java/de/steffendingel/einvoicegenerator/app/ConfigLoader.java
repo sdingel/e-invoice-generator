@@ -6,7 +6,9 @@ import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
@@ -76,8 +78,8 @@ public final class ConfigLoader {
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
                                 String cancellationFileName, DisplayFormatFile displayFormat, String paymentNote,
-                                String cancellationNote, String timesheetLabel, BigDecimal vatRate,
-                                String currency) {}
+                                String paymentReference, String cancellationNote, String timesheetLabel, BigDecimal vatRate,
+                                String currency, String dryRunPrefix) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate,
@@ -112,13 +114,15 @@ public final class ConfigLoader {
         Path baseDir = file.toAbsolutePath().getParent();
         DisplayFormat displayFormat = displayFormat(raw.displayFormat(), file);
         PaymentNote paymentNote = create(file, "paymentNote: ", () -> new PaymentNote(raw.paymentNote()));
+        PaymentReference paymentReference = create(file, "paymentReference: ",
+                () -> new PaymentReference(raw.paymentReference()));
         CancellationNote cancellationNote = create(file, "cancellationNote: ",
                 () -> new CancellationNote(raw.cancellationNote()));
         TimesheetLabel timesheetLabel = create(file, "timesheetLabel: ",
                 () -> new TimesheetLabel(raw.timesheetLabel()));
         // the messages start with the key, e.g. "vatRate must ..."
         InvoiceFactory invoiceFactory = create(file, "", () -> new InvoiceFactory(raw.seller(), displayFormat,
-                paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
+                paymentNote, paymentReference, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
         checkVatRateFitsFormat(invoiceFactory.vatRate(), displayFormat, file);
         Path outputDir = resolve(raw.outputDir(), "outputDir", baseDir, file);
         FileInvoiceArchive archive = create(file, "", () -> new FileInvoiceArchive(outputDir, raw.fileName(),
@@ -128,7 +132,20 @@ public final class ConfigLoader {
         ZugferdConfiguration zugferd = new ZugferdConfiguration(template, logo, displayFormat,
                 AppInfo.nameAndVersion(), AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
         return new Settings(displayFormat, invoiceFactory, archive,
-                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd);
+                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd, dryRunPrefix(raw, file));
+    }
+
+    /** The prefix of the invoice number in a dry run; not blank, so that a dry run is always recognizable. */
+    private static String dryRunPrefix(SettingsFile raw, Path file) throws ConfigException {
+        if (raw.dryRunPrefix() == null) {
+            return InvoiceService.DEFAULT_DRY_RUN_PREFIX;
+        }
+        if (raw.dryRunPrefix().isEmpty()) { // trimmed like every value, so also a prefix of spaces
+            throw new ConfigException(file + ": dryRunPrefix must not be blank, so that a dry run is always"
+                    + " recognizable (leave the key out for the default \"" + InvoiceService.DEFAULT_DRY_RUN_PREFIX
+                    + "\")");
+        }
+        return raw.dryRunPrefix();
     }
 
     /**
