@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * @param customerNumber  the customer number on the invoice (buyer identifier, BT-46): free text, unique among
  *                        the customers and never changed once it was used on an invoice
  * @param contact         contact person at the customer (BT-56), e.g. "Erika Musterfrau", optional
- * @param email           invoice e-mail address (BT-58), optional
+ * @param email           invoice e-mail address, the electronic address of the buyer (BT-49), optional
  * @param hourlyRate      net price per hour, at most two decimals (whole cents)
  * @param paymentTermDays days between invoice date and due date, at least 1
  * @param itemName        name of the single invoice line (BT-153)

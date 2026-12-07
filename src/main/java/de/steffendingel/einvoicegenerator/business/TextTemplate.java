@@ -1,5 +1,7 @@
 package de.steffendingel.einvoicegenerator.business;
 
+import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
