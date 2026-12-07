@@ -444,6 +444,18 @@ class InvoiceModelTest {
                     .withMessage("the file names of the attachments must be unique: a.pdf");
         }
 
+        @Test
+        void hasAnOptionalPaymentReferenceOfAtMost140Characters() {
+            assertThat(TestData.invoice().paymentReference()).isEqualTo("Rechnung 302 vom 02.11.2026");
+            assertThat(with().paymentReference(null).build().paymentReference()).isNull();
+            assertThat(with().paymentReference(" ").build().paymentReference()).isNull();
+            // characters, not UTF-16 units: "𝄞" is one character in two units
+            assertThat(with().paymentReference("𝄞".repeat(140)).build().paymentReference()).hasSize(280);
+            assertThatIllegalArgumentException().isThrownBy(() -> with().paymentReference("x".repeat(141)).build())
+                    .withMessageStartingWith("paymentReference must be at most 140 characters (SEPA remittance"
+                            + " information), but has 141: xxx");
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"dkk", "EURO", "ABC", "JPY", "KWD", "XAU"})
         void requiresAKnownCurrencyWithTwoDecimals(String currency) {
@@ -542,6 +554,14 @@ class InvoiceModelTest {
         void hasNoDueDate() {
             assertThatIllegalArgumentException().isThrownBy(() -> with().dueDate(TestData.CANCELLATION_DATE).build())
                     .withMessage("a cancellation has no dueDate");
+        }
+
+        @Test
+        void hasNoPaymentReference() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> with().paymentReference("Rechnung 310 vom 01.12.2026").build())
+                    .withMessage("a cancellation has no paymentReference");
+            assertThat(with().paymentReference(" ").build().paymentReference()).isNull();
         }
 
         @Test

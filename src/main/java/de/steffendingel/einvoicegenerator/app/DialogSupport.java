@@ -16,6 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Questions and output that the invoice dialog and the cancellation dialog share: yes/no questions, dates, the
@@ -153,12 +154,33 @@ final class DialogSupport {
     /**
      * Prints the findings that prevent the invoice, one per line, and that nothing was stored.
      *
+     * @param findings the findings, one per line, e.g. the message of an {@link InvoiceValidationException}
+     * @param what     "invoice" or "cancellation"
+     */
+    void printFindings(String findings, String what) {
+        console.println("✘ The " + what + " cannot be created:");
+        findings.lines().forEach(finding -> console.println("  - " + finding));
+        console.println("No " + what + " was stored; the invoice number is still free.");
+    }
+
+    /** Builds the invoice or cancellation from the answers; may be rejected by the model. */
+    interface Preparation {
+        PreparedInvoice prepare() throws IOException;
+    }
+
+    /**
+     * Prepares the invoice or cancellation. If the model rejects it, e.g. because the formatted payment reference is
+     * too long, prints why (a problem of the configuration, not a bug) and returns empty.
+     *
      * @param what "invoice" or "cancellation"
      */
-    void printFindings(InvoiceValidationException e, String what) {
-        console.println("✘ The " + what + " cannot be created:");
-        e.getMessage().lines().forEach(finding -> console.println("  - " + finding));
-        console.println("No " + what + " was stored; the invoice number is still free.");
+    Optional<PreparedInvoice> prepare(Preparation preparation, String what) throws IOException {
+        try {
+            return Optional.of(preparation.prepare());
+        } catch (IllegalArgumentException e) {
+            printFindings(e.getMessage(), what);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -203,7 +225,7 @@ final class DialogSupport {
             console.println(capitalize(what) + " created: " + stored);
             return Outcome.CREATED;
         } catch (InvoiceValidationException e) {
-            printFindings(e, what);
+            printFindings(e.getMessage(), what);
             return Outcome.FAILED;
         } catch (IOException e) {
             printError(e);

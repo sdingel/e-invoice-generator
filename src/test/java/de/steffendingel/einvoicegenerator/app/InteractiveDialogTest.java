@@ -11,6 +11,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
@@ -61,6 +62,7 @@ class InteractiveDialogTest {
     private boolean anotherInvoiceAfterPrepare;
     private DisplayFormat format = DisplayFormat.defaults();
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
+    private PaymentReference paymentReference = new PaymentReference(null);
 
     @BeforeEach
     void createTimesheet() throws IOException {
@@ -85,7 +87,7 @@ class InteractiveDialogTest {
             }
         };
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                new CancellationNote(null), timesheetLabel, InvoiceFactory.DEFAULT_VAT_RATE,
+                paymentReference, new CancellationNote(null), timesheetLabel, InvoiceFactory.DEFAULT_VAT_RATE,
                 InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 
@@ -149,9 +151,24 @@ class InteractiveDialogTest {
                 .contains("4.239,38 €")
                 .contains("plus 19 % VAT")
                 .contains("Due date                 13.12.2026")
-                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.")
+                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.\n"
+                        + "Payment reference        Rechnung 304 vom 13.11.2026\n")
                 .contains("Creating the invoice …\n\nInvoice created: /invoices/Rechnung 304.pdf")
                 .doesNotContainIgnoringCase("dry run");
+        assertThat(console.allAnswersUsed()).isTrue();
+    }
+
+    @Test
+    void reportsAPaymentReferenceThatIsTooLongWithoutStackTrace() {
+        paymentReference = new PaymentReference("Rechnung {invoiceNumber} " + "x".repeat(140));
+        ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf");
+
+        assertThat(run(console)).isEqualTo(Outcome.FAILED);
+        assertThat(console.transcript()).endsWith("✘ The invoice cannot be created:\n"
+                + "  - paymentReference must be at most 140 characters (SEPA remittance information), but has 153: "
+                + "Rechnung 304 " + "x".repeat(140) + "\n"
+                + "No invoice was stored; the invoice number is still free.");
+        assertThat(generated).isEmpty();
         assertThat(console.allAnswersUsed()).isTrue();
     }
 

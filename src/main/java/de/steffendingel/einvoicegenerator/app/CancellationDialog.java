@@ -116,7 +116,12 @@ public final class CancellationDialog {
         }
         LocalDate cancellationDate = askCancellationDate(original);
         String reason = askReason();
-        PreparedInvoice cancellation = service.prepareCancellation(original, customer.get(), cancellationDate, reason);
+        Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepareCancellation(original,
+                customer.get(), cancellationDate, reason), CANCELLATION);
+        if (preparation.isEmpty()) {
+            return Outcome.FAILED;
+        }
+        PreparedInvoice cancellation = preparation.get();
 
         printSummary(cancellation.invoice());
         if (!support.askYesNo(dryRun ? "Create the cancellation (dry run)?" : "Create the cancellation?", true)) {

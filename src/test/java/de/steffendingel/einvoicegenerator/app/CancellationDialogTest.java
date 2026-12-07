@@ -14,6 +14,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
@@ -62,7 +63,7 @@ class CancellationDialogTest {
         };
         DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
+                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
                 InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 

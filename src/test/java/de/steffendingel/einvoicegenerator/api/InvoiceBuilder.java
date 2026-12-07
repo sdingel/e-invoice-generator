@@ -21,6 +21,7 @@ public final class InvoiceBuilder {
     private String currency;
     private Totals totals;
     private String paymentTerms;
+    private String paymentReference;
     private PrecedingInvoice precedingInvoice;
     private String cancellationReason;
     private List<Attachment> attachments;
@@ -38,6 +39,7 @@ public final class InvoiceBuilder {
         currency = invoice.currency();
         totals = invoice.totals();
         paymentTerms = invoice.paymentTerms();
+        paymentReference = invoice.paymentReference();
         precedingInvoice = invoice.precedingInvoice();
         cancellationReason = invoice.cancellationReason();
         attachments = invoice.attachments();
@@ -109,6 +111,11 @@ public final class InvoiceBuilder {
         return this;
     }
 
+    public InvoiceBuilder paymentReference(String value) {
+        paymentReference = value;
+        return this;
+    }
+
     public InvoiceBuilder precedingInvoice(PrecedingInvoice value) {
         precedingInvoice = value;
         return this;
@@ -126,6 +133,6 @@ public final class InvoiceBuilder {
 
     public Invoice build() {
         return new Invoice(type, invoiceNumber, invoiceDate, dueDate, period, seller, buyer, references, item,
-                currency, totals, paymentTerms, precedingInvoice, cancellationReason, attachments);
+                currency, totals, paymentTerms, paymentReference, precedingInvoice, cancellationReason, attachments);
     }
 }

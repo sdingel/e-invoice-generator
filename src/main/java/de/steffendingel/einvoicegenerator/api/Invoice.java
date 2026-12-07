@@ -24,7 +24,8 @@ import java.util.Set;
  *   <li>An <b>invoice</b> has a due date that is not before the invoice date, a positive quantity, a seller with
  *       bank details and no preceding invoice or cancellation reason.</li>
  *   <li>A <b>cancellation</b> repeats its original with the negated quantity, so quantity and amounts are
- *       negative; it has no due date, no attachments and no bank details of the seller (see {@link Seller}),
+ *       negative; it has no due date, no payment reference, no attachments and no bank details of the seller (see
+ *       {@link Seller}),
  *       refers to the original ({@code precedingInvoice}), is not dated before it and may give a reason.</li>
  *   <li>The totals are exactly those calculated from the line item ({@link Totals#calculate(LineItem)}).</li>
  * </ul>
@@ -44,6 +45,11 @@ import java.util.Set;
  * @param totals             net, VAT and gross amount
  * @param paymentTerms       payment terms (BT-20), e.g. "Zahlbar bis 02.12.2026 ohne Abzug."; for a cancellation
  *                           the cancellation note, e.g. "Wird mit der korrigierten Rechnung verrechnet."
+ * @param paymentReference   remittance information of the transfer (BT-83), e.g. "Rechnung 302 vom 02.11.2026", at
+ *                           most {@value #MAX_PAYMENT_REFERENCE_LENGTH} characters (the limit of the SEPA
+ *                           remittance information); optional and only for an invoice, as a cancellation has no
+ *                           payment instructions (BG-16). Invoices created before #107 have none. A blank reference
+ *                           is {@code null}
  * @param precedingInvoice   the cancelled invoice (BT-25, BT-26); set exactly for a cancellation
  * @param cancellationReason why the invoice is cancelled (BT-22), optional and only for a cancellation; a blank
  *                           reason is {@code null}
@@ -52,8 +58,11 @@ import java.util.Set;
 public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                       BillingPeriod period, Seller seller, Buyer buyer, References references,
                       LineItem item, String currency, Totals totals, String paymentTerms,
-                      PrecedingInvoice precedingInvoice, String cancellationReason,
+                      String paymentReference, PrecedingInvoice precedingInvoice, String cancellationReason,
                       List<Attachment> attachments) {
+
+    /** The maximum length of the payment reference: the SEPA remittance information has 140 characters. */
+    public static final int MAX_PAYMENT_REFERENCE_LENGTH = 140;
 
     public Invoice {
         Objects.requireNonNull(type, "type must not be null");
@@ -67,6 +76,14 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
         requireCurrency(currency, "currency");
         Objects.requireNonNull(totals, "totals must not be null");
         requireText(paymentTerms, "paymentTerms");
+        paymentReference = optionalText(paymentReference);
+        if (paymentReference != null) {
+            int length = paymentReference.codePointCount(0, paymentReference.length());
+            if (length > MAX_PAYMENT_REFERENCE_LENGTH) {
+                throw new IllegalArgumentException("paymentReference must be at most " + MAX_PAYMENT_REFERENCE_LENGTH
+                        + " characters (SEPA remittance information), but has " + length + ": " + paymentReference);
+            }
+        }
         cancellationReason = optionalText(cancellationReason);
         Objects.requireNonNull(attachments, "attachments must not be null");
         attachments = List.copyOf(attachments); // also rejects null elements
@@ -92,6 +109,9 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
         } else {
             if (dueDate != null) {
                 throw new IllegalArgumentException("a cancellation has no dueDate");
+            }
+            if (paymentReference != null) {
+                throw new IllegalArgumentException("a cancellation has no paymentReference");
             }
             Objects.requireNonNull(precedingInvoice, "precedingInvoice of a cancellation must not be null");
             if (invoiceDate.isBefore(precedingInvoice.invoiceDate())) {

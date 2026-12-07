@@ -179,6 +179,7 @@ plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
 Payment note             Zahlbar bis 14.12.2026 ohne Abzug.
+Payment reference        Rechnung 302 vom 14.11.2026
 Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
@@ -361,7 +362,7 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
-  (and the note of a cancellation) and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  (and the note of a cancellation), payment reference and timesheet label. It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
   E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
@@ -495,6 +496,20 @@ Abzug.".
 - It cannot be left out: without a text, the XML library would write its own English text, and an empty
   text gives a warning in the validation.
 
+The payment reference is the remittance information ("Verwendungszweck") of the transfer, in the XML only
+(BT-83): banking software of the customer can fill it in, so that the payment can be matched to the invoice
+automatically. Default: `paymentReference: "Rechnung {invoiceNumber} vom {invoiceDate}"` → "Rechnung 302 vom
+02.11.2026".
+
+- Placeholders: `{invoiceNumber}` and `{invoiceDate}` (in the format `date`); the same rules as for the
+  payment note apply.
+- At most 140 characters after the placeholders are filled in (the limit of the SEPA remittance information);
+  a longer one is reported when the invoice is created, and nothing is stored.
+- The built-in template does not show it; an [own template](#invoice-template) may
+  (`invoice.paymentReference`). The dialog shows it in the summary.
+- A cancellation has none, as it does not ask for a transfer. Invoices created with earlier versions have none
+  either.
+
 A [cancellation](#cancelling-an-invoice) has no due date; in place of the payment note it has
 `cancellationNote`, on the cancellation and in the XML. Default:
 `cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."`. Placeholders: `{invoiceDate}` (the date
@@ -546,7 +561,8 @@ the next invoice without using up its number.
   dates, billing period, `invoice.seller`, `invoice.buyer` (with customer number and the optional contact
   and e-mail), the line item `invoice.item` (name, quantity in hours, unit price, VAT rate in percent), the
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
-  formatted `invoice.paymentTerms`, the references and the attachments (file name and description, e.g.
+  formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
+  for a cancellation), the references and the attachments (file name and description, e.g.
   "Tätigkeitsnachweis 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
   `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),

@@ -10,6 +10,7 @@ import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
@@ -89,6 +90,8 @@ class ConfigLoaderTest {
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Stornorechnung {number} für {period}.pdf");
             assertThat(settings.displayFormat()).hasToString(DisplayFormat.defaults().toString());
             assertThat(settings.invoiceFactory().paymentNote()).isEqualTo(new PaymentNote(PaymentNote.DEFAULT));
+            assertThat(settings.invoiceFactory().paymentReference())
+                    .isEqualTo(new PaymentReference(PaymentReference.DEFAULT));
             assertThat(settings.invoiceFactory().cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
             assertThat(settings.invoiceFactory().timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
@@ -486,6 +489,28 @@ class ConfigLoaderTest {
                             + " VAT rate 7.5 has more decimals than the pattern \"0 %\" shows");
             Settings settings = loader().loadSettings(fits);
             assertThat(settings.displayFormat().vatRate(settings.invoiceFactory().vatRate())).isEqualTo("7 %");
+        }
+
+        @Test
+        void readsThePaymentReference() throws Exception {
+            Path configured = write("configured.yaml", SELLER + "outputDir: out\n"
+                    + "paymentReference: \" RE {invoiceNumber} \"\n");
+            Path missing = write("missing.yaml", SELLER + "outputDir: out\n");
+
+            assertThat(loader().loadSettings(configured).invoiceFactory().paymentReference())
+                    .hasToString("RE {invoiceNumber}");
+            assertThat(loader().loadSettings(missing).invoiceFactory().paymentReference())
+                    .isEqualTo(new PaymentReference(PaymentReference.DEFAULT));
+        }
+
+        @Test
+        void reportsAnInvalidPaymentReference() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\npaymentReference: \"Rechnung {number}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: paymentReference: unknown placeholder in payment reference:"
+                            + " {number}");
         }
 
         @Test

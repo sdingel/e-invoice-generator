@@ -53,7 +53,7 @@ public final class TestData {
 
     /**
      * The invoice from the proof of concept: 37.5 h × 95.00 € = 3,562.50 € net, 676.88 € VAT, invoice number 302,
-     * with all references and a timesheet.
+     * with all references, a payment reference and a timesheet.
      */
     public static Invoice invoice() {
         return invoice(item(), List.of(attachment()));
@@ -63,7 +63,8 @@ public final class TestData {
     public static Invoice invoice(LineItem item, List<Attachment> attachments) {
         return new Invoice(InvoiceType.INVOICE, "302", LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 2),
                 BillingPeriod.of(YearMonth.of(2026, 10)), seller(), buyer(), references(), item, "EUR",
-                Totals.calculate(item), "Zahlbar bis 02.12.2026 ohne Abzug.", null, null, attachments);
+                Totals.calculate(item), "Zahlbar bis 02.12.2026 ohne Abzug.", "Rechnung 302 vom 02.11.2026", null, null,
+                attachments);
     }
 
     /** The full cancellation of the example invoice: number 310, without reason. */
@@ -77,7 +78,7 @@ public final class TestData {
         LineItem item = negated(original.item());
         return new Invoice(InvoiceType.CANCELLATION, "310", CANCELLATION_DATE, null, original.period(),
                 seller().withoutBankDetails(), buyer(), original.references(), item, original.currency(),
-                Totals.calculate(item), "Wird mit der korrigierten Rechnung verrechnet.",
+                Totals.calculate(item), "Wird mit der korrigierten Rechnung verrechnet.", null,
                 new PrecedingInvoice(original.invoiceNumber(), original.invoiceDate()), reason, List.of());
     }
 

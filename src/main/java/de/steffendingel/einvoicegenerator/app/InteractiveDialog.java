@@ -126,8 +126,13 @@ public final class InteractiveDialog {
         BigDecimal hours = askHours();
         TimesheetFile timesheet = askTimesheet();
         References references = askReferences(customer.references());
-        PreparedInvoice prepared = service.prepare(new InvoiceRequest(customer, period, hours, invoiceDate,
-                references, timesheet.fileName(), timesheet.content()));
+        InvoiceRequest request = new InvoiceRequest(customer, period, hours, invoiceDate, references,
+                timesheet.fileName(), timesheet.content());
+        Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepare(request), INVOICE);
+        if (preparation.isEmpty()) {
+            return Outcome.FAILED;
+        }
+        PreparedInvoice prepared = preparation.get();
 
         printSummary(prepared.invoice());
         if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
@@ -366,6 +371,7 @@ public final class InteractiveDialog {
         support.printAmounts(invoice);
         console.println(row("Due date", format.date(invoice.dueDate())));
         console.println(row("Payment note", invoice.paymentTerms()));
+        support.printIfPresent("Payment reference", invoice.paymentReference());
         support.printReferences(invoice.references());
         for (Attachment attachment : invoice.attachments()) {
             console.println(row("Attachment", attachment.description() + " (" + attachment.fileName() + ")"));

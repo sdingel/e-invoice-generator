@@ -103,6 +103,7 @@ class CiiWriterTest {
                         "20261001"),
                 Arguments.of("BT-74", SETTLEMENT + "/ram:BillingSpecifiedPeriod/ram:EndDateTime/udt:DateTimeString",
                         "20261031"),
+                Arguments.of("BT-83", SETTLEMENT + "/ram:PaymentReference", "Rechnung 302 vom 02.11.2026"),
                 Arguments.of("BT-81", PAYMENT_MEANS + "/ram:TypeCode", "58"),
                 Arguments.of("BT-84", PAYMENT_MEANS + "/ram:PayeePartyCreditorFinancialAccount/ram:IBANID",
                         "DE89370400440532013000"),
@@ -182,7 +183,7 @@ class CiiWriterTest {
                     .seller(new Seller("Max Mustermann", TestData.sellerAddress(), "DE123456789", null,
                             "DE89370400440532013000", null, "max@example.com", null))
                     .buyer(new Buyer("Beispiel GmbH", TestData.buyer().address(), "K-4711", null, null))
-                    .references(References.NONE).attachments(List.of()).build());
+                    .references(References.NONE).paymentReference(null).attachments(List.of()).build());
 
             assertThat(xml.count(AGREEMENT + "/ram:BuyerReference")).isZero();
             assertThat(xml.count(AGREEMENT + "/ram:ContractReferencedDocument")).isZero();
@@ -193,6 +194,7 @@ class CiiWriterTest {
             assertThat(xml.count(BUYER + "/ram:DefinedTradeContact")).isZero();
             assertThat(xml.count(BUYER + "/ram:URIUniversalCommunication")).isZero();
             assertThat(xml.count(ATTACHMENT)).isZero();
+            assertThat(xml.count(SETTLEMENT + "/ram:PaymentReference")).isZero();
             assertThat(xml.value(CONTACT + "/ram:PersonName")).isEqualTo("Max Mustermann");
         }
 
@@ -331,6 +333,7 @@ class CiiWriterTest {
         void hasNoDueDateAndNoBankDetailsButPaymentTerms() throws Exception {
             assertThat(cancellation.count(PAYMENT_TERMS + "/ram:DueDateDateTime")).isZero();
             assertThat(cancellation.count(PAYMENT_MEANS)).isZero();
+            assertThat(cancellation.count(SETTLEMENT + "/ram:PaymentReference")).isZero();
             assertThat(cancellation.value(PAYMENT_TERMS + "/ram:Description"))
                     .isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
         }

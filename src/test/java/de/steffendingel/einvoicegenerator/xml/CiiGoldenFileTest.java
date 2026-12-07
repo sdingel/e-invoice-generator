@@ -65,7 +65,13 @@ class CiiGoldenFileTest {
         INVOICE("invoice") {
             @Override
             Invoice model() {
-                return invoice();
+                return invoice(PAYMENT_REFERENCE);
+            }
+
+            @Override
+            Invoice model(int goldenFile) {
+                // the payment reference (BT-83) was added in #107, with invoice-02
+                return goldenFile < 2 ? invoice(null) : model();
             }
         },
         CANCELLATION("cancellation") {
@@ -81,7 +87,13 @@ class CiiGoldenFileTest {
             this.prefix = prefix;
         }
 
+        /** The model that is written now, the model of the newest golden file. */
         abstract Invoice model();
+
+        /** The model that the golden file with this number reads back to. */
+        Invoice model(int goldenFile) {
+            return model();
+        }
 
         static Kind of(Path goldenFile) {
             Matcher matcher = FILE_NAME.matcher(goldenFile.getFileName().toString());
@@ -119,7 +131,7 @@ class CiiGoldenFileTest {
         InvoiceWithFormat read = CODEC.readInvoice(Files.readAllBytes(goldenFile));
 
         assertThat(read.format()).isEqualTo(InvoiceFormat.CII);
-        assertThat(read.invoice()).isEqualTo(Kind.of(goldenFile).model());
+        assertThat(read.invoice()).isEqualTo(Kind.of(goldenFile).model(number(goldenFile)));
     }
 
     static Stream<Path> goldenFiles() throws IOException {
@@ -135,27 +147,29 @@ class CiiGoldenFileTest {
     }
 
     /**
-     * An invoice with every optional value: all references, VAT ID and tax number, contact and e-mail of the buyer
+     * An invoice with every optional value (the payment reference only in newer golden files): all references, VAT ID and tax number, contact and e-mail of the buyer
      * and an attachment. Only one attachment: with several, the EN 16931 rules give two false warnings (see
      * {@code CiiValidationTest}), and a golden file must be valid without warnings.
      */
-    static Invoice invoice() {
+    static Invoice invoice(String paymentReference) {
         LineItem item = item(new BigDecimal("37.5"));
         return new Invoice(InvoiceType.INVOICE, "1001", LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 2),
                 period(), seller(), buyer(), references(), item, "EUR", Totals.calculate(item),
-                "Zahlbar bis 02.12.2026 ohne Abzug.", null, null, List.of(
+                "Zahlbar bis 02.12.2026 ohne Abzug.", paymentReference, null, null, List.of(
                         new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026",
                                 "%PDF-1.7 Stundennachweis".getBytes(StandardCharsets.US_ASCII))));
     }
 
-    /** The cancellation of {@link #invoice()}, with a reason. */
+    /** The cancellation of {@link #invoice(String)}, with a reason. */
     static Invoice cancellation() {
         LineItem item = item(new BigDecimal("-37.5"));
         return new Invoice(InvoiceType.CANCELLATION, "1002", LocalDate.of(2026, 12, 1), null, period(),
                 seller().withoutBankDetails(), buyer(), references(), item, "EUR", Totals.calculate(item),
-                "Wird mit der korrigierten Rechnung verrechnet.",
+                "Wird mit der korrigierten Rechnung verrechnet.", null,
                 new PrecedingInvoice("1001", LocalDate.of(2026, 11, 2)), "Falscher Stundensatz", List.of());
     }
+
+    private static final String PAYMENT_REFERENCE = "Rechnung 1001 vom 02.11.2026";
 
     private static BillingPeriod period() {
         return new BillingPeriod(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));

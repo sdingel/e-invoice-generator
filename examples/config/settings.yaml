@@ -61,6 +61,12 @@ displayFormat:
 # the format "date" above), {paymentTermDays}. Default:
 paymentNote: "Zahlbar bis {dueDate} ohne Abzug."
 
+# Payment reference ("Verwendungszweck") of an invoice, in the XML only (optional): banking software of the
+# customer can fill it in, so that the payment can be matched automatically. Not on the PDF of the built-in
+# template. At most 140 characters after the placeholders are filled in. Placeholders: {invoiceNumber},
+# {invoiceDate} (in the format "date" above). A cancellation has none. Default:
+paymentReference: "Rechnung {invoiceNumber} vom {invoiceDate}"
+
 # Payment note of a cancellation, on the cancellation and in the XML (optional). A cancellation has no due
 # date. Placeholders: {invoiceDate} (date of the cancellation), {precedingInvoiceNumber},
 # {precedingInvoiceDate} (number and date of the cancelled invoice); dates in the format "date" above.

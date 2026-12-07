@@ -7,6 +7,7 @@ import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
+import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
@@ -76,7 +77,7 @@ public final class ConfigLoader {
     // Structure of the files; paths are resolved afterwards
     private record SettingsFile(Seller seller, String outputDir, String logo, String template, String fileName,
                                 String cancellationFileName, DisplayFormatFile displayFormat, String paymentNote,
-                                String cancellationNote, String timesheetLabel, BigDecimal vatRate,
+                                String paymentReference, String cancellationNote, String timesheetLabel, BigDecimal vatRate,
                                 String currency) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
@@ -112,13 +113,15 @@ public final class ConfigLoader {
         Path baseDir = file.toAbsolutePath().getParent();
         DisplayFormat displayFormat = displayFormat(raw.displayFormat(), file);
         PaymentNote paymentNote = create(file, "paymentNote: ", () -> new PaymentNote(raw.paymentNote()));
+        PaymentReference paymentReference = create(file, "paymentReference: ",
+                () -> new PaymentReference(raw.paymentReference()));
         CancellationNote cancellationNote = create(file, "cancellationNote: ",
                 () -> new CancellationNote(raw.cancellationNote()));
         TimesheetLabel timesheetLabel = create(file, "timesheetLabel: ",
                 () -> new TimesheetLabel(raw.timesheetLabel()));
         // the messages start with the key, e.g. "vatRate must ..."
         InvoiceFactory invoiceFactory = create(file, "", () -> new InvoiceFactory(raw.seller(), displayFormat,
-                paymentNote, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
+                paymentNote, paymentReference, cancellationNote, timesheetLabel, raw.vatRate(), raw.currency()));
         checkVatRateFitsFormat(invoiceFactory.vatRate(), displayFormat, file);
         Path outputDir = resolve(raw.outputDir(), "outputDir", baseDir, file);
         FileInvoiceArchive archive = create(file, "", () -> new FileInvoiceArchive(outputDir, raw.fileName(),
