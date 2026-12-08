@@ -74,6 +74,7 @@ class HtmlCreatorTest {
                     .contains("Stunden")
                     .contains("95,00 €")
                     .contains("3.562,50 €")
+                    .contains("Summe (netto)")
                     .contains("Umsatzsteuer 19 %")
                     .contains("676,88 €")
                     .contains("4.239,38 €")

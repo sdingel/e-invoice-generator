@@ -143,8 +143,9 @@
   table.items th.first, table.items td.first { padding-left: 0; }
   table.items .num { text-align: right; white-space: nowrap; }
 
-  /* Totals, right-aligned below the amount columns */
-  .totals-block { margin: 4pt 0 0 80mm; }
+  /* Totals, right-aligned below the amount columns; 95 mm wide, so that they start at about the middle of the end
+     date of the billing period (page: 95 mm from the left) */
+  .totals-block { margin: 4pt 0 0 70mm; }
   table.totals { width: 100%; border-collapse: collapse; }
   table.totals td { padding: 3pt 0 3pt 0; }
   table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
@@ -284,7 +285,7 @@
   <div class="totals-block">
   <table class="totals">
     <tr>
-      <td>Nettobetrag</td>
+      <td>Summe (netto)</td>
       <td class="num">${format.money(invoice.totals.netAmount)}</td>
     </tr>
     <tr>
