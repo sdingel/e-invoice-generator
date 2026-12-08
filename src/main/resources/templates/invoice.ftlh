@@ -63,9 +63,10 @@
   folded at 105 mm and 210 mm). Measures from the top left corner of the page: address field 20 mm from the
   left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
   recipient starts at 62.7 mm (address zone of 27.3 mm: 5 lines at 12 pt, the 6 lines of DIN 5008 only
-  with a smaller font). Text starts at 25 mm from the left (left margin), the right
-  margin is 20 mm. Information block from 125 mm from the left and 50 mm from the top; the letterhead
-  (logo and sender) is aligned with it. The title starts at about 98.5 mm, below the address field.
+  with a smaller font). Text starts at 25 mm from the left (left margin), the right margin is 20 mm.
+  Information block from 125 mm from the left and 50 mm from the top; the sender in the letterhead is
+  aligned with it, the logo is to the left of the sender. The title starts at about 98.5 mm, below the
+  address field.
   Because of the top page margin of 10 mm, "top" of absolutely positioned elements is 10 mm less than the
   position on the page (e.g. top: 52.7mm for 62.7 mm).
 
@@ -100,11 +101,14 @@
          padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
 
-  /* Letterhead: logo and sender, aligned with the information block (125 mm from the left) */
+  /* Letterhead: the sender aligned with the information block (125 mm from the left), the logo to the left of
+     it, ending 4 mm before the sender (right: 210 mm - 121 mm) */
   .letterhead { position: absolute; top: 0; left: 125mm; width: 65mm; font-size: 10pt; line-height: 1.3; }
-  /* Only the height is fixed; the width follows the aspect ratio of the logo */
-  .letterhead .logo { height: 13mm; margin-bottom: 3mm; }
   .letterhead .name { font-weight: bold; }
+  .logo { position: absolute; top: 0; right: 89mm; }
+  /* Only the height is fixed (that of the four lines of the sender); the width follows the aspect ratio of the
+     logo */
+  .logo img { height: 18mm; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
   .recipient { position: absolute; top: 52.7mm; left: 25mm; width: 80mm; }
@@ -185,10 +189,10 @@
   </table>
 </div>
 
+<#if logo??>
+<div class="logo"><img src="${logo}" alt="Logo"/></div>
+</#if>
 <div class="letterhead">
-  <#if logo??>
-  <img src="${logo}" class="logo" alt="Logo"/>
-  </#if>
   <div class="name">${seller.name}</div>
   <#-- display only (not in the XML): -->
   <div>Freiberuflicher Beispiel-Berater</div>
