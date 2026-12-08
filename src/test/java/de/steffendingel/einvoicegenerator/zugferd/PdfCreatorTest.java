@@ -222,7 +222,7 @@ class PdfCreatorTest {
             assertThat(attachments.top()).isGreaterThan(paymentTerms.baseline());
 
             // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
-            TextLine lastFooterLine = TextLine.find(lines, "USt-IdNr. DE123456789 www.example.com");
+            TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt www.example.com BIC COBADEFFXXX");
             assertThat(lastFooterLine.baseline()).isBetween(297 - 10 - 2.5, 297 - 10 - 0.5);
         }
 

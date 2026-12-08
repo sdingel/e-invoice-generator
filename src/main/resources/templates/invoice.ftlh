@@ -155,13 +155,17 @@
   .attachments { margin-top: 34.8pt; }
   .attachments .label { font-weight: bold; }
 
-  /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
+  /* Footer on every page: three blocks of four lines (sender, contact, tax and bank details) without headings; its
+     columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
   .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt;
             border-top: 0.75pt solid #b3b3b3; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; }
+  /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
+     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em) */
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
-  .footer .mark div { width: 3.3mm; height: 3.3mm; background: #e2231a; margin-left: auto; }
+  .footer .mark div { width: 3.3mm; height: 3.3mm; background: #e2231a; margin-left: auto;
+                      margin-bottom: 3.585pt; }
 </style>
 </head>
 <body>
@@ -171,9 +175,10 @@
     <tr>
       <td style="width: 50mm">
         ${seller.name}<br/>
+        <#-- display only (not in the XML): -->
+        Freiberuflicher Beispiel-Berater<br/>
         ${seller.address.street}<br/>
-        ${seller.address.zip} ${seller.address.city}<br/>
-        <#if seller.vatId??>USt-IdNr. ${seller.vatId}<#else>Steuernummer ${seller.taxNumber}</#if>
+        ${seller.address.zip} ${seller.address.city}
       </td>
       <td style="width: 50mm">
         <#if seller.phone??>Tel. ${seller.phone}<br/></#if>
@@ -184,8 +189,10 @@
         www.example.com
       </td>
       <td>
+        <#if seller.vatId??>USt-IdNr. ${seller.vatId}<#else>Steuernummer ${seller.taxNumber}</#if>
         <#-- a cancellation has no bank details: it asks for no transfer -->
         <#if seller.iban??>
+        <br/>
         <#-- display only (not in the XML): -->
         Beispielbank Musterstadt<br/>
         IBAN ${format.iban(seller.iban)}<br/>
