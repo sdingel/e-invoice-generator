@@ -126,7 +126,7 @@ public final class App {
         try {
             if (!Files.isDirectory(configDirectory)) {
                 throw new ConfigException("configuration directory not found: " + configDirectory
-                        + ". Examples are in the repository under examples/config/.");
+                        + ". Examples are in examples/config/ next to the tool (in the download) and in the repository.");
             }
             ConfigLoader loader = new ConfigLoader(home);
             settings = loader.loadSettings(configDirectory.resolve("settings.yaml"));
