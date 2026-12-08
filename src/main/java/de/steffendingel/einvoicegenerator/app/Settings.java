@@ -17,7 +17,7 @@ import java.util.Objects;
  * @param archive        the directory of the invoices ({@code outputDir}) and the file name templates
  * @param invoiceNumbers the invoice counter ({@value ConfigLoader#COUNTER_FILE_NAME} next to
  *                       {@code settings.yaml}); not read yet, so it may not exist
- * @param zugferd        invoice template, logo and formats of the ZUGFeRD layer
+ * @param zugferd        invoice template, logo, formats and bank details of the ZUGFeRD layer
  * @param dryRunPrefix   the prefix of the invoice number in a dry run, not blank
  */
 public record Settings(DisplayFormat displayFormat, InvoiceFactory invoiceFactory, FileInvoiceArchive archive,

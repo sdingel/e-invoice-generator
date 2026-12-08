@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.BANK_ACCOUNT;
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.pdfAProblems;
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +57,7 @@ class PdfCreatorTest {
     }
 
     private static String html(Invoice invoice) throws IOException, InvoiceValidationException {
-        return new HtmlCreator(null, null, DisplayFormat.defaults()).create(invoice);
+        return new HtmlCreator(null, null, DisplayFormat.defaults(), BANK_ACCOUNT).create(invoice);
     }
 
     private static String html(String fontFamily, String body) {
@@ -103,7 +104,8 @@ class PdfCreatorTest {
             byte[] pdf = creator.create(TestData.cancellation(), html(TestData.cancellation()));
 
             assertThat(text(pdf)).contains("Stornorechnung Nr. 310").contains("Rechnung Nr. 302")
-                    .contains("-4.239,38 €");
+                    .contains("-4.239,38 €")
+                    .contains("IBAN: DE89 3704 0044 0532 0130 00");
         }
 
         @Test
@@ -335,7 +337,8 @@ class PdfCreatorTest {
 
         private byte[] renderWithLogo(Path logo) throws Exception {
             Images images = Images.load(null, logo);
-            return creatorWith(images).render(new HtmlCreator(null, images.logoUri(), DisplayFormat.defaults())
+            return creatorWith(images).render(new HtmlCreator(null, images.logoUri(), DisplayFormat.defaults(),
+                    BANK_ACCOUNT)
                     .create(TestData.invoice()));
         }
 
@@ -360,7 +363,8 @@ class PdfCreatorTest {
         void theLogoIsReadAtConstruction() throws Exception {
             Path logo = PdfTestSupport.writePngLogo(tempDir.resolve("logo.png"));
             Images images = Images.load(null, logo);
-            String xhtml = new HtmlCreator(null, images.logoUri(), DisplayFormat.defaults()).create(TestData.invoice());
+            String xhtml = new HtmlCreator(null, images.logoUri(), DisplayFormat.defaults(), BANK_ACCOUNT)
+                    .create(TestData.invoice());
             Files.delete(logo);
 
             assertThat(rasterImages(creatorWith(images).render(xhtml))).isEqualTo(1);

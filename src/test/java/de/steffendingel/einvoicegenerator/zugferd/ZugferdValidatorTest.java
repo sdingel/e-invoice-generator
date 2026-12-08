@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.BANK_ACCOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -28,7 +29,7 @@ class ZugferdValidatorTest {
     static void createPdfAndXml() throws Exception {
         Invoice invoice = PdfTestSupport.invoice();
         pdf = new PdfCreator(Images.load(null, null), DisplayFormat.defaults())
-                .create(invoice, new HtmlCreator(null, null, DisplayFormat.defaults()).create(invoice));
+                .create(invoice, new HtmlCreator(null, null, DisplayFormat.defaults(), BANK_ACCOUNT).create(invoice));
         xml = new String(new XmlInvoiceCodec().writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.CII)),
                 StandardCharsets.UTF_8);
         embedder = new XmlEmbedder(new XmlInvoiceCodec(), PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER);

@@ -11,6 +11,7 @@ import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 
 import java.io.IOException;
@@ -130,7 +131,8 @@ public final class ConfigLoader {
         Path logo = existingFile(raw.logo(), "logo", baseDir, file);
         Path template = existingFile(raw.template(), "template", baseDir, file);
         ZugferdConfiguration zugferd = new ZugferdConfiguration(template, logo, displayFormat,
-                AppInfo.nameAndVersion(), AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
+                BankAccount.of(invoiceFactory.seller()), AppInfo.nameAndVersion(),
+                AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
         return new Settings(displayFormat, invoiceFactory, archive,
                 new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd, dryRunPrefix(raw, file));
     }

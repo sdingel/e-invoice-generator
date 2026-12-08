@@ -15,6 +15,7 @@ import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.xml.MustangTestValidator;
 import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
@@ -48,8 +49,8 @@ class InvoiceServiceIntegrationTest {
     }
 
     private InvoiceService service(Path template) throws Exception {
-        ZugferdConfiguration zugferd = new ZugferdConfiguration(template, null, DisplayFormat.defaults(), PRODUCER,
-                PRODUCER);
+        ZugferdConfiguration zugferd = new ZugferdConfiguration(template, null, DisplayFormat.defaults(),
+                BankAccount.of(TestData.seller()), PRODUCER, PRODUCER);
         return new InvoiceService(new FileInvoiceNumberSource(counter), new InvoiceFactory(TestData.seller()),
                 new ZugferdInvoiceCodec(new XmlInvoiceCodec(), zugferd), new FileInvoiceArchive(invoicesDir, null));
     }
@@ -112,7 +113,8 @@ class InvoiceServiceIntegrationTest {
                     .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
                     .contains("Grund der Stornierung: Falscher Stundensatz")
                     .contains("-4.239,38 €")
-                    .doesNotContain("IBAN")
+                    // the bank details belong to the letterhead: in the footer, but not in the XML
+                    .contains("IBAN: DE89 3704 0044 0532 0130 00")
                     .doesNotContain("Gutschrift");
         }
 

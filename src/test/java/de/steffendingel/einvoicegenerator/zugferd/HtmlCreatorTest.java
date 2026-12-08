@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.BANK_ACCOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,12 +37,12 @@ class HtmlCreatorTest {
     Path tempDir;
 
     private static String create(Invoice invoice) throws IOException, InvoiceValidationException {
-        return new HtmlCreator(null, null, DisplayFormat.defaults()).create(invoice);
+        return new HtmlCreator(null, null, DisplayFormat.defaults(), BANK_ACCOUNT).create(invoice);
     }
 
     private HtmlCreator own(String template) throws IOException {
         return new HtmlCreator(Files.writeString(tempDir.resolve("own.ftlh"), template), null,
-                DisplayFormat.defaults());
+                DisplayFormat.defaults(), BANK_ACCOUNT);
     }
 
     private static Invoice withBuyer(Buyer buyer) {
@@ -101,7 +103,7 @@ class HtmlCreatorTest {
         @Test
         void showsTheTaxNumberIfThereIsNoVatId() throws Exception {
             Seller seller = new Seller("Max Mustermann", TestData.sellerAddress(), null, "123/456/78901",
-                    "DE89370400440532013000", null, "max@example.com", null);
+                    "DE89370400440532013000", "COBADEFFXXX", "max@example.com", null);
 
             String html = create(InvoiceBuilder.copyOf(TestData.invoice()).seller(seller).build());
 
@@ -273,11 +275,24 @@ class HtmlCreatorTest {
         }
 
         @Test
-        void hasNoBankDetails() throws Exception {
-            assertThat(create(TestData.cancellation()))
-                    .doesNotContain("Beispielbank")
-                    .doesNotContain("IBAN")
-                    .doesNotContain("BIC");
+        void showsTheBankDetailsInTheFooterLikeAnInvoice() throws Exception {
+            // the cancellation has none in the model (and the XML): the footer takes them from bankAccount
+            assertThat(TestData.cancellation().seller().iban()).isNull();
+
+            String footer = footer(create(TestData.cancellation()));
+
+            assertThat(footer)
+                    .contains("Beispielbank Musterstadt")
+                    .contains("IBAN: DE89 3704 0044 0532 0130 00")
+                    .doesNotContain("BIC")
+                    .isEqualTo(footer(create(TestData.invoice())));
+        }
+
+        private static String footer(String html) {
+            int start = html.indexOf("<div class=\"footer\">");
+            int end = html.indexOf("<table class=\"letterhead\">");
+            assertThat(start).isNotNegative().isLessThan(end);
+            return html.substring(start, end);
         }
 
         @Test
@@ -311,6 +326,55 @@ class HtmlCreatorTest {
     }
 
     @Nested
+    class BankDetails {
+
+        private HtmlCreator creator;
+
+        @BeforeEach
+        void createCreator() throws IOException {
+            creator = own("<p>${bankAccount.iban} ${bankAccount.bic!\"-\"} ${invoice.seller.iban!\"-\"}</p>");
+        }
+
+        @Test
+        void areTheConfiguredOnesForAnInvoiceAndACancellation() throws Exception {
+            assertThat(creator.create(TestData.invoice()))
+                    .isEqualTo("<p>DE89370400440532013000 COBADEFFXXX DE89370400440532013000</p>");
+            assertThat(creator.create(TestData.cancellation()))
+                    .isEqualTo("<p>DE89370400440532013000 COBADEFFXXX -</p>");
+        }
+
+        @Test
+        void mayHaveNoBic() throws Exception {
+            HtmlCreator withoutBic = new HtmlCreator(null, null, DisplayFormat.defaults(),
+                    new BankAccount("DE89370400440532013000", null));
+            Seller seller = TestData.seller();
+            Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).seller(new Seller(seller.name(),
+                    seller.address(), seller.vatId(), null, seller.iban(), null, seller.email(), null)).build();
+
+            assertThat(withoutBic.create(invoice)).contains("IBAN: DE89 3704 0044 0532 0130 00");
+        }
+
+        @Test
+        void mustBeThoseOfTheInvoice() {
+            Seller seller = TestData.seller();
+            Invoice otherIban = InvoiceBuilder.copyOf(TestData.invoice()).seller(new Seller(seller.name(),
+                    seller.address(), seller.vatId(), null, "AT611904300234573201", seller.bic(), seller.email(),
+                    null)).build();
+            Invoice otherBic = InvoiceBuilder.copyOf(TestData.invoice()).seller(new Seller(seller.name(),
+                    seller.address(), seller.vatId(), null, seller.iban(), null, seller.email(), null)).build();
+
+            assertThatThrownBy(() -> creator.create(otherIban))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("the bank details of the invoice (IBAN AT611904300234573201, BIC COBADEFFXXX) differ"
+                            + " from the configured ones (IBAN DE89370400440532013000, BIC COBADEFFXXX)");
+            assertThatThrownBy(() -> creator.create(otherBic))
+                    .isInstanceOf(InvoiceValidationException.class)
+                    .hasMessage("the bank details of the invoice (IBAN DE89370400440532013000, no BIC) differ"
+                            + " from the configured ones (IBAN DE89370400440532013000, BIC COBADEFFXXX)");
+        }
+    }
+
+    @Nested
     class Logo {
 
         @Test
@@ -320,7 +384,7 @@ class HtmlCreatorTest {
 
         @Test
         void isGivenToTheTemplateAsUri() throws Exception {
-            String html = new HtmlCreator(null, "file:/config/logo.pdf", DisplayFormat.defaults())
+            String html = new HtmlCreator(null, "file:/config/logo.pdf", DisplayFormat.defaults(), BANK_ACCOUNT)
                     .create(TestData.invoice());
 
             assertThat(html).contains("<img src=\"file:/config/logo.pdf\"");
@@ -348,10 +412,10 @@ class HtmlCreatorTest {
         }
 
         @Test
-        void providesOnlyInvoiceFormatAndLogo() throws Exception {
+        void providesOnlyInvoiceFormatBankAccountAndLogo() throws Exception {
             HtmlCreator creator = own("<p>${.data_model?keys?sort?join(\",\")}</p>");
 
-            assertThat(creator.create(TestData.invoice())).isEqualTo("<p>format,invoice</p>");
+            assertThat(creator.create(TestData.invoice())).isEqualTo("<p>bankAccount,format,invoice</p>");
         }
 
         @Test
@@ -363,7 +427,7 @@ class HtmlCreatorTest {
             DisplayFormat english = new DisplayFormat("MM/dd/yyyy", "M/d/yy", "yyyy-MM", "€#,##0.00", "#,##0.0#",
                     "0 %", ".", ",");
 
-            String html = new HtmlCreator(template, null, english).create(TestData.invoice());
+            String html = new HtmlCreator(template, null, english, BANK_ACCOUNT).create(TestData.invoice());
 
             assertThat(html).isEqualTo("<p>€4,239.38 37.5 19 % 11/02/2026 12/2/26 2026-10</p>");
         }
@@ -384,7 +448,7 @@ class HtmlCreatorTest {
         @Test
         void reportsErrorsWithTemplateNameAndPositionAsValidationFinding() throws IOException {
             HtmlCreator creator = new HtmlCreator(Files.writeString(tempDir.resolve("broken.ftlh"),
-                    "<p>\n${invoice.buyer.nam}</p>"), null, DisplayFormat.defaults());
+                    "<p>\n${invoice.buyer.nam}</p>"), null, DisplayFormat.defaults(), BANK_ACCOUNT);
 
             assertThatThrownBy(() -> creator.create(TestData.invoice()))
                     .isInstanceOf(InvoiceValidationException.class)
@@ -397,7 +461,7 @@ class HtmlCreatorTest {
         void reportsSyntaxErrorsAtConstruction() throws IOException {
             Path template = Files.writeString(tempDir.resolve("syntax.ftlh"), "<p><#if></p>");
 
-            assertThatThrownBy(() -> new HtmlCreator(template, null, DisplayFormat.defaults()))
+            assertThatThrownBy(() -> new HtmlCreator(template, null, DisplayFormat.defaults(), BANK_ACCOUNT))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining("syntax.ftlh");
         }
@@ -425,7 +489,8 @@ class HtmlCreatorTest {
 
         @Test
         void mustExist() {
-            assertThatThrownBy(() -> new HtmlCreator(tempDir.resolve("missing.ftlh"), null, DisplayFormat.defaults()))
+            assertThatThrownBy(() -> new HtmlCreator(tempDir.resolve("missing.ftlh"), null, DisplayFormat.defaults(),
+                    BANK_ACCOUNT))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining("template not found");
         }

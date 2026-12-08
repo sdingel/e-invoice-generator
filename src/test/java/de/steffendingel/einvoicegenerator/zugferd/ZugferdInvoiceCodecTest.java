@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.BANK_ACCOUNT;
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.codec;
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.write;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +64,7 @@ class ZugferdInvoiceCodecTest {
     static void writeExample() throws Exception {
         eInvoice = write(PdfTestSupport.invoice());
         pdfWithoutXml = new PdfCreator(Images.load(null, null), DisplayFormat.defaults())
-                .render(new HtmlCreator(null, null, DisplayFormat.defaults()).create(TestData.invoice()));
+                .render(new HtmlCreator(null, null, DisplayFormat.defaults(), BANK_ACCOUNT).create(TestData.invoice()));
     }
 
     private static int attachments(Arguments arguments) {
@@ -88,10 +89,20 @@ class ZugferdInvoiceCodecTest {
         void readsBackTheModelThatWasWritten(String description, Invoice model) throws Exception {
             Invoice invoice = PdfTestSupport.withUsableAttachments(model);
 
-            InvoiceWithFormat read = codec().readInvoice(write(invoice));
+            InvoiceWithFormat read = codec().readInvoice(writeWithItsBankDetails(invoice));
 
             assertThat(read.format()).isEqualTo(InvoiceFormat.ZUGFERD);
             assertThat(read.invoice()).isEqualTo(invoice);
+        }
+
+        /** The configured bank details must be those of an invoice; some models have other ones. */
+        private byte[] writeWithItsBankDetails(Invoice invoice) throws Exception {
+            if (invoice.isCancellation() || BANK_ACCOUNT.isOf(invoice.seller())) {
+                return write(invoice);
+            }
+            return new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults(
+                    BankAccount.of(invoice.seller()), PdfTestSupport.PRODUCER))
+                    .writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD));
         }
 
         @Test
@@ -167,7 +178,8 @@ class ZugferdInvoiceCodecTest {
 
         private ZugferdInvoiceCodec codec() throws IOException {
             if (codec == null) {
-                codec = new ZugferdInvoiceCodec(standIn, ZugferdConfiguration.defaults(PdfTestSupport.PRODUCER));
+                codec = new ZugferdInvoiceCodec(standIn,
+                        ZugferdConfiguration.defaults(BANK_ACCOUNT, PdfTestSupport.PRODUCER));
             }
             return codec;
         }
@@ -291,7 +303,8 @@ class ZugferdInvoiceCodecTest {
         void anErrorInTheTemplateIsAFinding() throws IOException {
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), "<p>${invoice.number}</p>");
             ZugferdInvoiceCodec codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), new ZugferdConfiguration(
-                    template, null, DisplayFormat.defaults(), PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER));
+                    template, null, DisplayFormat.defaults(), BANK_ACCOUNT, PdfTestSupport.PRODUCER,
+                    PdfTestSupport.PRODUCER));
             InvoiceWithFormat zugferd = new InvoiceWithFormat(PdfTestSupport.invoice(), InvoiceFormat.ZUGFERD);
 
             assertThatThrownBy(() -> codec.writeInvoice(zugferd))
@@ -311,7 +324,8 @@ class ZugferdInvoiceCodecTest {
                     "Vielen Dank für den Auftrag!<img src=\"signature.png\" style=\"height: 1cm\"/>"));
             PdfTestSupport.writePngLogo(tempDir.resolve("signature.png"));
             ZugferdInvoiceCodec codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), new ZugferdConfiguration(
-                    template, null, DisplayFormat.defaults(), PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER));
+                    template, null, DisplayFormat.defaults(), BANK_ACCOUNT, PdfTestSupport.PRODUCER,
+                    PdfTestSupport.PRODUCER));
 
             byte[] pdf = codec.writeInvoice(new InvoiceWithFormat(PdfTestSupport.invoice(), InvoiceFormat.ZUGFERD));
 
@@ -327,8 +341,8 @@ class ZugferdInvoiceCodecTest {
         @Test
         void aMissingTemplateIsReportedAtConstruction() {
             assertThatThrownBy(() -> new ZugferdInvoiceCodec(new XmlInvoiceCodec(), new ZugferdConfiguration(
-                    tempDir.resolve("missing.ftlh"), null, DisplayFormat.defaults(), PdfTestSupport.PRODUCER,
-                    PdfTestSupport.PRODUCER)))
+                    tempDir.resolve("missing.ftlh"), null, DisplayFormat.defaults(), BANK_ACCOUNT,
+                    PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER)))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining("template not found");
         }
@@ -336,17 +350,19 @@ class ZugferdInvoiceCodecTest {
         @Test
         void aMissingLogoIsReportedAtConstruction() {
             assertThatThrownBy(() -> new ZugferdInvoiceCodec(new XmlInvoiceCodec(), new ZugferdConfiguration(
-                    null, tempDir.resolve("missing.png"), DisplayFormat.defaults(), PdfTestSupport.PRODUCER,
-                    PdfTestSupport.PRODUCER)))
+                    null, tempDir.resolve("missing.png"), DisplayFormat.defaults(), BANK_ACCOUNT,
+                    PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER)))
                     .isInstanceOf(IOException.class)
                     .hasMessageContaining("logo not found");
         }
 
         @Test
         void producerAndCreatorAreRequired() {
-            assertThatThrownBy(() -> new ZugferdConfiguration(null, null, DisplayFormat.defaults(), " ", "creator"))
+            assertThatThrownBy(() -> new ZugferdConfiguration(null, null, DisplayFormat.defaults(), BANK_ACCOUNT, " ",
+                    "creator"))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> new ZugferdConfiguration(null, null, DisplayFormat.defaults(), "producer", null))
+            assertThatThrownBy(() -> new ZugferdConfiguration(null, null, DisplayFormat.defaults(), BANK_ACCOUNT,
+                    "producer", null))
                     .isInstanceOf(RuntimeException.class);
         }
     }

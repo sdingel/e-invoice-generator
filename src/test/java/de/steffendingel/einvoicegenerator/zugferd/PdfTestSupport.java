@@ -43,6 +43,9 @@ final class PdfTestSupport {
     /** The producer and creator of the PDFs in the tests. */
     static final String PRODUCER = "E-Invoice Generator (test)";
 
+    /** The bank details of the configured seller: those of the example seller. */
+    static final BankAccount BANK_ACCOUNT = BankAccount.of(TestData.seller());
+
     /** A one-page example timesheet, checked in because a newly created PDF differs on every run. */
     static final String TIMESHEET = "/timesheet/stundennachweis-2026-10.pdf";
 
@@ -54,7 +57,8 @@ final class PdfTestSupport {
     /** The ZUGFeRD layer with the built-in template, the default formats and the real XML layer. */
     static synchronized ZugferdInvoiceCodec codec() throws IOException {
         if (codec == null) {
-            codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults(PRODUCER));
+            codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(),
+                    ZugferdConfiguration.defaults(BANK_ACCOUNT, PRODUCER));
         }
         return codec;
     }
