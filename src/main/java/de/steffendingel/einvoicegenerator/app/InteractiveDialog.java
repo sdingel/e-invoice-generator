@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
 /**
  * The interactive dialog: asks for customer, invoice date, billing period, timesheet, hours and the
@@ -39,7 +38,7 @@ import java.util.regex.Pattern;
  *
  * <p>Implausible values have to be confirmed, otherwise they are asked again: an invoice date other than today or
  * before the date of the stored invoice (or cancellation) with the previous number, a billing period that ends after the invoice date or starts long before it, and more than
- * {@link #MAX_PLAUSIBLE_HOURS} hours.
+ * {@link HoursQuestion#MAX_PLAUSIBLE_HOURS} hours.
  *
  * <p>Before the timesheet and the hours are asked, it looks at the stored invoices for the same customer and month: a cancelled invoice
  * that was already replaced is only a note; an invoice that was not cancelled, or a stored file that cannot be read,
@@ -51,7 +50,8 @@ import java.util.regex.Pattern;
  *
  * <p>The timesheet is asked before the hours, when the billing period is known: it can be chosen from a list of the
  * newest files of a configured directory, and its file name and content are checked against the configuration of
- * the customer (see {@link TimesheetQuestion}).
+ * the customer (see {@link TimesheetQuestion}). The hours found in the timesheet are the default of the hours (see
+ * {@link HoursQuestion}).
  *
  * <p>In a dry run the dialog is the same, with the same checks; it says that it is a dry run and creates the
  * invoice as a dry run, with the prefix of a dry run before its number (e.g. "ENTWURF-304", see
@@ -61,8 +61,6 @@ import java.util.regex.Pattern;
  */
 public final class InteractiveDialog {
 
-    /** At most two decimals for the hours (quarter hours are enough), fewer if the hours format shows fewer. */
-    private static final int MAX_HOURS_DECIMALS = 2;
     /** Example month for the input hint, shown in the configured format. */
     private static final LocalDate EXAMPLE_MONTH = LocalDate.of(2026, 10, 1);
     /**
@@ -70,8 +68,6 @@ public final class InteractiveDialog {
      * invoices are normally created at the start of the following month.
      */
     private static final int MAX_DAYS_SINCE_PERIOD_START = 50;
-    /** More hours than this in one billing period are probably a typo (e.g. 375 instead of 37,5). */
-    private static final BigDecimal MAX_PLAUSIBLE_HOURS = new BigDecimal("200");
     private static final String INVOICE = "invoice";
     /** Answer that leaves a configured reference off the invoice. */
     private static final String NO_REFERENCE = "-";
@@ -81,13 +77,11 @@ public final class InteractiveDialog {
     private final Console console;
     private final LocalDate today;
     private final DisplayFormat format;
-    /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
-    private final Pattern hoursInput;
-    private final int hoursDecimals;
     private final boolean dryRun;
     private final DialogSupport support;
     private final Path timesheetDir;
     private final TimesheetQuestion timesheets;
+    private final HoursQuestion hoursQuestion;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
@@ -111,9 +105,7 @@ public final class InteractiveDialog {
         this.timesheetDir = timesheetDir;
         this.timesheets = new TimesheetQuestion(console, support, format, workingDirectory, homeDirectory,
                 textExtractor, ZoneId.systemDefault());
-        this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
-        this.hoursInput = Pattern.compile("[0-9]+" + (hoursDecimals == 0 ? ""
-                : "(" + Pattern.quote(String.valueOf(format.decimalSeparator())) + "[0-9]{1," + hoursDecimals + "})?"));
+        this.hoursQuestion = new HoursQuestion(console, support, format);
         if (this.customers.isEmpty()) {
             throw new IllegalArgumentException("customers must not be empty");
         }
@@ -140,7 +132,7 @@ public final class InteractiveDialog {
         Replacement replacement = askReplaced(existing.cancelled(), askedDate, previous);
 
         TimesheetQuestion.TimesheetFile timesheet = timesheets.ask(customer, timesheetDir, period);
-        BigDecimal hours = askHours();
+        BigDecimal hours = hoursQuestion.ask(customer.timesheet(), timesheet);
         References references = askReferences(customer.references());
         InvoiceRequest request = new InvoiceRequest(customer, period, hours, replacement.invoiceDate(), references,
                 timesheet.fileName(), timesheet.content(), replacement.replaced());
@@ -308,37 +300,6 @@ public final class InteractiveDialog {
             } catch (DateTimeParseException e) {
                 console.println("  Please enter a month like " + format.month(EXAMPLE_MONTH) + " (October 2026).");
             }
-        }
-    }
-
-    /**
-     * Asks for the hours; more than {@link #MAX_PLAUSIBLE_HOURS} have to be confirmed, otherwise they are asked
-     * again.
-     */
-    private BigDecimal askHours() {
-        while (true) {
-            BigDecimal hours = askPositiveHours();
-            if (hours.compareTo(MAX_PLAUSIBLE_HOURS) <= 0
-                    || support.confirmWarning(format.hours(hours) + " hours are more than "
-                    + format.hours(MAX_PLAUSIBLE_HOURS) + " hours in one billing period.")) {
-                return hours;
-            }
-        }
-    }
-
-    private BigDecimal askPositiveHours() {
-        while (true) {
-            String answer = console.readLine("Hours: ").trim();
-            if (hoursInput.matcher(answer).matches()) {
-                BigDecimal hours = new BigDecimal(answer.replace(format.decimalSeparator(), '.'));
-                if (hours.signum() > 0) {
-                    return hours;
-                }
-            }
-            console.println(hoursDecimals == 0
-                    ? "  Please enter a positive whole number, e.g. 37."
-                    : "  Please enter a positive number with at most " + (hoursDecimals == 1 ? "one decimal" : "two decimals")
-                    + ", e.g. 37" + format.decimalSeparator() + "5 (no grouping separators).");
         }
     }
 

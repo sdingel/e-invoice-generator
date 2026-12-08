@@ -39,7 +39,8 @@ import java.util.stream.Stream;
  *
  * <p>Then it checks, with warnings that have to be confirmed (otherwise it is asked again): that a path entered by
  * hand matches the file name pattern of the customer, and that the text of the timesheet contains every text of
- * {@code mustContain}. Whether the pages can be appended (e.g. not password-protected, PDF/A-compatible) is checked
+ * {@code mustContain}. The text is extracted once, for {@code mustContain} and for the hours
+ * ({@code hoursPattern}, see {@link HoursQuestion}), and only if one of them is configured. Whether the pages can be appended (e.g. not password-protected, PDF/A-compatible) is checked
  * when the invoice is created.
  */
 final class TimesheetQuestion {
@@ -49,8 +50,25 @@ final class TimesheetQuestion {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
     private static final String PDF_EXTENSION = ".pdf";
 
-    /** The timesheet as read in the dialog. */
-    record TimesheetFile(String fileName, byte[] content) {}
+    /** The timesheet as read in the dialog, with its text. */
+    record TimesheetFile(String fileName, byte[] content, TimesheetText text) {}
+
+    /**
+     * The text of the timesheet.
+     *
+     * @param text  the extracted text, {@code null} if it was not extracted or cannot be extracted
+     * @param error why the text cannot be extracted, e.g. "the PDF is password-protected"; {@code null} otherwise
+     */
+    record TimesheetText(String text, String error) {
+
+        /** Neither {@code mustContain} nor {@code hoursPattern} is configured, so the text is not needed. */
+        static final TimesheetText NOT_EXTRACTED = new TimesheetText(null, null);
+
+        /** Whether the text was extracted and contains anything (a scan contains no text). */
+        boolean readable() {
+            return text != null && !text.isBlank();
+        }
+    }
 
     /** A file of the list, with its last modification. */
     private record ListedFile(Path path, FileTime lastModified) {}
@@ -69,7 +87,7 @@ final class TimesheetQuestion {
     /**
      * @param workingDirectory relative paths refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory, and directories in it are shown with "~"
-     * @param textExtractor    extracts the text of the timesheet for {@code mustContain}
+     * @param textExtractor    extracts the text of the timesheet for {@code mustContain} and {@code hoursPattern}
      * @param zone             the time zone of the times of the listed files
      */
     TimesheetQuestion(Console console, DialogSupport support, DisplayFormat format, Path workingDirectory,
@@ -97,14 +115,15 @@ final class TimesheetQuestion {
             List<Path> listed = directory == null ? List.of() : list(directory, selection, period);
             Choice choice = listed.isEmpty() ? askPath() : askNumberOrPath(listed);
             List<String> warnings = new ArrayList<>();
+            TimesheetText text = extractText(selection, choice.content());
             String fileName = choice.path().getFileName().toString();
             if (!choice.listed() && !selection.matchesFileName(fileName, period)) {
-                warnings.add("The file name \"" + fileName + "\" does not match \"" + selection.fileNamePattern(period)
-                        + "\" (timesheet.fileName of " + customer.id() + ").");
+                warnings.add("The file name \"" + fileName + "\" does not match \"" + selection.fileNamePatternFor(period)
+                        + "\" (timesheet.fileNamePattern of " + customer.id() + ").");
             }
-            contentWarning(selection, period, choice.content()).ifPresent(warnings::add);
+            contentWarning(selection, period, text).ifPresent(warnings::add);
             if (support.confirmWarnings(warnings)) {
-                return new TimesheetFile(fileName, choice.content());
+                return new TimesheetFile(fileName, choice.content(), text);
             }
         }
     }
@@ -138,7 +157,7 @@ final class TimesheetQuestion {
         }
         if (files.isEmpty()) {
             console.println("ℹ No timesheet in " + shown + (selection.hasFileNamePattern()
-                    ? " matches \"" + selection.fileNamePattern(period) + "\"." : " (no PDF file)."));
+                    ? " matches \"" + selection.fileNamePatternFor(period) + "\"." : " (no PDF file)."));
             return List.of();
         }
         console.println("Timesheet (" + shown + ", newest first):");
@@ -205,25 +224,35 @@ final class TimesheetQuestion {
         }
     }
 
+    /** The text of the timesheet, if {@code mustContain} or {@code hoursPattern} needs it. */
+    private TimesheetText extractText(TimesheetSelection selection, byte[] content) {
+        if (selection.mustContain().isEmpty() && !selection.hasHoursPattern()) {
+            return TimesheetText.NOT_EXTRACTED;
+        }
+        try {
+            return new TimesheetText(textExtractor.extractText(content), null);
+        } catch (InvoiceValidationException e) {
+            return new TimesheetText(null, e.getMessage());
+        }
+    }
+
     /**
      * A warning if a text of {@code mustContain} is missing in the timesheet, or if its text cannot be checked; empty
      * if nothing is to be checked or everything is found.
      */
-    private Optional<String> contentWarning(TimesheetSelection selection, BillingPeriod period, byte[] content) {
+    private static Optional<String> contentWarning(TimesheetSelection selection, BillingPeriod period,
+                                                   TimesheetText text) {
         if (selection.mustContain().isEmpty()) {
             return Optional.empty();
         }
-        String text;
-        try {
-            text = textExtractor.extractText(content);
-        } catch (InvoiceValidationException e) {
-            return Optional.of("The content of the timesheet cannot be checked: " + e.getMessage() + ".");
+        if (text.error() != null) {
+            return Optional.of("The content of the timesheet cannot be checked: " + text.error() + ".");
         }
-        if (text.isBlank()) {
+        if (!text.readable()) {
             return Optional.of("The timesheet contains no text that can be read (e.g. a scan), so its content cannot"
                     + " be checked.");
         }
-        List<String> missing = selection.missingTexts(text, period);
+        List<String> missing = selection.missingTexts(text.text(), period);
         if (missing.isEmpty()) {
             return Optional.empty();
         }

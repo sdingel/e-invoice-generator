@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * How the timesheet of a customer is selected and checked, {@code timesheet} of a customer in
  * {@code customers.yaml}; every value is optional.
  *
- * <p>{@code fileName} and {@code mustContain} may contain the placeholders {@code {from:<pattern>}} and
+ * <p>{@code fileNamePattern} and {@code mustContain} may contain the placeholders {@code {from:<pattern>}} and
  * {@code {to:<pattern>}}, the first and the last day of the billing period, formatted with a date pattern of
  * {@code java.time} in the language of {@code locale} (see {@link PeriodPattern}). This is the only place where the
  * tool uses a locale; the formats of the invoice ({@code displayFormat}) are locale-free. The abbreviated month names
@@ -28,11 +28,14 @@ import java.util.regex.Pattern;
  *
  * @param directory   the directory of the timesheets, overrides {@code timesheetDir} of {@code settings.yaml};
  *                    {@code null} for that one. Resolved by the configuration (absolute after loading)
- * @param fileName    the pattern of the file name, {@code null} for any PDF file: {@code *} and {@code ?} as in the
+ * @param fileNamePattern the pattern of the file name, {@code null} for any PDF file: {@code *} and {@code ?} as in the
  *                    shell, case is ignored, matched against the file name only (no directories) and compared
  *                    Unicode-normalized (NFC), because macOS stores umlauts decomposed
  * @param mustContain texts that must occur in the text of the timesheet; whitespace (including line breaks) counts
  *                    as a single space, case is ignored. Never {@code null}
+ * @param hoursPattern where the number of hours is in the text of the timesheet, with exactly one {@code {hours}},
+ *                    e.g. "Summe {hours}" (see {@link HoursPattern}); {@code null} for none, then the hours are asked
+ *                    without a default
  * @param locale      the language tag of month and day names in the patterns, e.g. "de" or "en"; default
  *                    {@value #DEFAULT_LOCALE}
  * @param monthAbbreviations the abbreviated month names for {@code MMM} and {@code LLL} in the patterns, exactly 12
@@ -40,19 +43,21 @@ import java.util.regex.Pattern;
  *                    than Java (e.g. "Sep." instead of "Sept."); {@code null} for those of {@code locale}, which
  *                    also provides everything else (full month names, day names)
  */
-public record TimesheetSelection(String directory, String fileName, List<String> mustContain, String locale,
-                                 List<String> monthAbbreviations) {
+public record TimesheetSelection(String directory, String fileNamePattern, List<String> mustContain,
+                                 String hoursPattern, String locale, List<String> monthAbbreviations) {
 
     public static final String DEFAULT_LOCALE = "de";
 
     /** Nothing configured: the default directory, any PDF file, no check of the content. */
-    public static final TimesheetSelection NONE = new TimesheetSelection(null, null, null, null, null);
+    public static final TimesheetSelection NONE = new TimesheetSelection(null, null, null, null, null, null);
 
+    private static final String FILE_NAME_PATTERN = "fileNamePattern";
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
 
     public TimesheetSelection {
         directory = optionalText(directory);
-        fileName = optionalText(fileName);
+        fileNamePattern = optionalText(fileNamePattern);
+        hoursPattern = optionalText(hoursPattern);
         mustContain = mustContain == null ? List.of() : List.copyOf(mustContain);
         locale = optionalText(locale) == null ? DEFAULT_LOCALE : locale;
         Locale parsedLocale = parseLocale(locale);
@@ -60,12 +65,15 @@ public record TimesheetSelection(String directory, String fileName, List<String>
             checkMonthAbbreviations(monthAbbreviations);
             monthAbbreviations = List.copyOf(monthAbbreviations);
         }
-        if (fileName != null) {
-            if (fileName.contains("/") || fileName.contains("\\")) {
-                throw new IllegalArgumentException("fileName is matched against the file name only and must not"
-                        + " contain / or \\ (the directory is \"directory\"): " + fileName);
+        if (fileNamePattern != null) {
+            if (fileNamePattern.contains("/") || fileNamePattern.contains("\\")) {
+                throw new IllegalArgumentException("fileNamePattern is matched against the file name only and must"
+                        + " not contain / or \\ (the directory is \"directory\"): " + fileNamePattern);
             }
-            PeriodPattern.check("fileName", fileName, parsedLocale, monthAbbreviations);
+            PeriodPattern.check(FILE_NAME_PATTERN, fileNamePattern, parsedLocale, monthAbbreviations);
+        }
+        if (hoursPattern != null) {
+            HoursPattern.check(hoursPattern);
         }
         for (String text : mustContain) {
             requireText(text, "mustContain");
@@ -112,29 +120,30 @@ public record TimesheetSelection(String directory, String fileName, List<String>
 
     /** The same selection with another directory, e.g. the resolved one. */
     public TimesheetSelection withDirectory(String directory) {
-        return new TimesheetSelection(directory, fileName, mustContain, locale, monthAbbreviations);
+        return new TimesheetSelection(directory, fileNamePattern, mustContain, hoursPattern, locale,
+                monthAbbreviations);
     }
 
     /** Whether a file name pattern is configured. */
     public boolean hasFileNamePattern() {
-        return fileName != null;
+        return fileNamePattern != null;
     }
 
     /**
      * The file name pattern for this billing period, with the placeholders filled in, e.g.
      * "Tätigkeitsbericht*2026-10*.pdf"; empty without a pattern.
      */
-    public String fileNamePattern(BillingPeriod period) {
-        return fileName == null ? "" : pattern("fileName", fileName).format(period);
+    public String fileNamePatternFor(BillingPeriod period) {
+        return fileNamePattern == null ? "" : pattern(FILE_NAME_PATTERN, fileNamePattern).format(period);
     }
 
     /** Whether the file name (without directories) matches the pattern; always true without a pattern. */
     public boolean matchesFileName(String name, BillingPeriod period) {
         Objects.requireNonNull(name, "name must not be null");
-        if (fileName == null) {
+        if (fileNamePattern == null) {
             return true;
         }
-        String regex = pattern("fileName", fileName).format(period, TimesheetSelection::globToRegex,
+        String regex = pattern(FILE_NAME_PATTERN, fileNamePattern).format(period, TimesheetSelection::globToRegex,
                 value -> Pattern.quote(nfc(value)));
         return Pattern.compile(regex, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL)
                 .matcher(nfc(name)).matches();
@@ -161,6 +170,22 @@ public record TimesheetSelection(String directory, String fileName, List<String>
             }
         }
         return missing;
+    }
+
+    /** Whether a pattern for the hours is configured. */
+    public boolean hasHoursPattern() {
+        return hoursPattern != null;
+    }
+
+    /**
+     * Every value of the hours pattern in the text of the timesheet, in the order of the text; empty without a
+     * pattern.
+     *
+     * @param text the text of the timesheet
+     */
+    public List<HoursPattern.Match> findHours(String text) {
+        Objects.requireNonNull(text, "text must not be null");
+        return hoursPattern == null ? List.of() : new HoursPattern(hoursPattern).find(text);
     }
 
     private PeriodPattern pattern(String what, String text) {

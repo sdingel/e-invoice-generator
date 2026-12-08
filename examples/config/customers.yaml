@@ -50,15 +50,21 @@ customers:
     timesheet:                        # optional, each entry optional: choosing and checking the timesheet
       directory: ~/Timesheets/muster  # directory of the timesheets of this customer (default: timesheetDir
                                       # of settings.yaml); the dialog lists the newest matching PDF files
-      fileName: "Stundennachweis*{from:yyyy-MM}*.pdf"   # only matching files are listed, a path entered by
-                                      # hand that does not match is a warning. * any text, ? one character,
-                                      # case is ignored. {from:<pattern>} and {to:<pattern>}: first and last
-                                      # day of the billing period with a Java date pattern (yyyy-MM → 2026-10)
+      fileNamePattern: "Stundennachweis*{from:yyyy-MM}*.pdf"   # only matching files are listed, a path
+                                      # entered by hand that does not match is a warning. * any text, ? one
+                                      # character, case is ignored. {from:<pattern>} and {to:<pattern>}: first
+                                      # and last day of the billing period with a Java date pattern
+                                      # (yyyy-MM → 2026-10)
       mustContain:                    # texts that must occur in the PDF (whitespace and case do not
                                       # matter); a missing text is a warning
         - "Muster AG"
         - "{from:MMMM yyyy}"          # "Oktober 2026"; e.g. Jira: "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}"
                                       # → "Zeitraum: 01/Okt./26 - 31/Okt./26"
+      hoursPattern: "Insgesamt Gebucht: {hours}"   # where the total hours are in the PDF: they become the
+                                      # default of the hours in the dialog (Enter takes them). The text around
+                                      # {hours} is compared like mustContain, e.g. "Summe {hours}"; {hours}
+                                      # reads 37, 37.5, 37,5 and 37:30 (hours:minutes). Leave it out if the
+                                      # total cannot be read reliably: then the hours are asked as before
       locale: de                      # language of month names in the patterns (default de), e.g. en
       # monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]
                                       # optional: abbreviated month names for MMM and LLL (January to

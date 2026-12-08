@@ -21,24 +21,24 @@ class TimesheetSelectionTest {
 
     private static final BillingPeriod OCTOBER = BillingPeriod.of(YearMonth.of(2026, 10));
 
-    private static TimesheetSelection fileName(String pattern) {
-        return new TimesheetSelection(null, pattern, null, null, null);
+    private static TimesheetSelection fileNamePattern(String pattern) {
+        return new TimesheetSelection(null, pattern, null, null, null, null);
     }
 
     private static TimesheetSelection mustContain(String locale, String... texts) {
-        return new TimesheetSelection(null, null, Arrays.asList(texts), locale, null);
+        return new TimesheetSelection(null, null, Arrays.asList(texts), null, locale, null);
     }
 
     @Test
     void nothingConfiguredAcceptsEveryFileAndChecksNothing() {
         assertThat(TimesheetSelection.NONE.directory()).isNull();
         assertThat(TimesheetSelection.NONE.hasFileNamePattern()).isFalse();
-        assertThat(TimesheetSelection.NONE.fileNamePattern(OCTOBER)).isEmpty();
+        assertThat(TimesheetSelection.NONE.fileNamePatternFor(OCTOBER)).isEmpty();
         assertThat(TimesheetSelection.NONE.matchesFileName("irgendwas.pdf", OCTOBER)).isTrue();
         assertThat(TimesheetSelection.NONE.mustContain()).isEmpty();
         assertThat(TimesheetSelection.NONE.missingTexts("", OCTOBER)).isEmpty();
         assertThat(TimesheetSelection.NONE.locale()).isEqualTo(TimesheetSelection.DEFAULT_LOCALE).isEqualTo("de");
-        assertThat(new TimesheetSelection(" ", " ", null, " ", null)).isEqualTo(TimesheetSelection.NONE);
+        assertThat(new TimesheetSelection(" ", " ", null, null, " ", null)).isEqualTo(TimesheetSelection.NONE);
     }
 
     @Nested
@@ -48,19 +48,19 @@ class TimesheetSelectionTest {
         @ValueSource(strings = {"Tätigkeitsbericht 2026-10.pdf", "Tätigkeitsbericht 2026-10 (1).pdf",
                 "Tätigkeitsbericht_Beispiel_2026-10.pdf", "tätigkeitsBERICHT 2026-10.PDF", "Tätigkeitsbericht2026-10.pdf"})
         void matchesWithWildcardsAndIgnoresCase(String name) {
-            assertThat(fileName("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").matchesFileName(name, OCTOBER)).isTrue();
+            assertThat(fileNamePattern("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").matchesFileName(name, OCTOBER)).isTrue();
         }
 
         @ParameterizedTest(name = "\"{0}\" does not match")
         @ValueSource(strings = {"Tätigkeitsbericht 2026-09.pdf", "Taetigkeitsbericht 2026-10.pdf",
                 "Tätigkeitsbericht 2026-10.pdf.txt", "Kopie Tätigkeitsbericht 2026-10.pdf", "Tätigkeitsbericht 2026x10.pdf"})
         void doesNotMatchOtherNames(String name) {
-            assertThat(fileName("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").matchesFileName(name, OCTOBER)).isFalse();
+            assertThat(fileNamePattern("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").matchesFileName(name, OCTOBER)).isFalse();
         }
 
         @Test
         void aQuestionMarkIsExactlyOneCharacter() {
-            TimesheetSelection selection = fileName("Bericht-?.pdf");
+            TimesheetSelection selection = fileNamePattern("Bericht-?.pdf");
 
             assertThat(selection.matchesFileName("Bericht-1.pdf", OCTOBER)).isTrue();
             assertThat(selection.matchesFileName("Bericht-ä.pdf", OCTOBER)).isTrue();
@@ -70,7 +70,7 @@ class TimesheetSelectionTest {
 
         @Test
         void otherCharactersOfRegularExpressionsAreLiteral() {
-            TimesheetSelection selection = fileName("Bericht (1) [a].pdf");
+            TimesheetSelection selection = fileNamePattern("Bericht (1) [a].pdf");
 
             assertThat(selection.matchesFileName("Bericht (1) [a].pdf", OCTOBER)).isTrue();
             assertThat(selection.matchesFileName("Bericht 1 a.pdf", OCTOBER)).isFalse();
@@ -82,33 +82,33 @@ class TimesheetSelectionTest {
             String decomposed = Normalizer.normalize("Tätigkeitsbericht 2026-10.pdf", Normalizer.Form.NFD);
             assertThat(decomposed).hasSize("Tätigkeitsbericht 2026-10.pdf".length() + 1);
 
-            assertThat(fileName("Tätigkeitsbericht {from:yyyy-MM}.pdf").matchesFileName(decomposed, OCTOBER)).isTrue();
-            assertThat(fileName(Normalizer.normalize("Tätigkeitsbericht {from:yyyy-MM}.pdf", Normalizer.Form.NFD))
+            assertThat(fileNamePattern("Tätigkeitsbericht {from:yyyy-MM}.pdf").matchesFileName(decomposed, OCTOBER)).isTrue();
+            assertThat(fileNamePattern(Normalizer.normalize("Tätigkeitsbericht {from:yyyy-MM}.pdf", Normalizer.Form.NFD))
                     .matchesFileName("Tätigkeitsbericht 2026-10.pdf", OCTOBER)).isTrue();
         }
 
         @Test
         void wildcardsInTheFormattedDateAreLiteral() {
-            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM}.pdf", null, "de", null);
+            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM}.pdf", null, null, "de", null);
 
-            assertThat(selection.fileNamePattern(OCTOBER)).isEqualTo("Bericht Okt..pdf");
+            assertThat(selection.fileNamePatternFor(OCTOBER)).isEqualTo("Bericht Okt..pdf");
             assertThat(selection.matchesFileName("Bericht Okt..pdf", OCTOBER)).isTrue();
             assertThat(selection.matchesFileName("Bericht Okt-x.pdf", OCTOBER)).isFalse();
         }
 
         @Test
         void showsThePatternWithTheDatesOfThePeriod() {
-            assertThat(fileName("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").fileNamePattern(OCTOBER))
+            assertThat(fileNamePattern("Tätigkeitsbericht*{from:yyyy-MM}*.pdf").fileNamePatternFor(OCTOBER))
                     .isEqualTo("Tätigkeitsbericht*2026-10*.pdf");
-            assertThat(fileName("{from:dd.MM.}-{to:dd.MM.yyyy}.pdf").fileNamePattern(OCTOBER))
+            assertThat(fileNamePattern("{from:dd.MM.}-{to:dd.MM.yyyy}.pdf").fileNamePatternFor(OCTOBER))
                     .isEqualTo("01.10.-31.10.2026.pdf");
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"Berichte/{from:yyyy-MM}.pdf", "Berichte\\{from:yyyy-MM}.pdf"})
         void rejectsDirectories(String pattern) {
-            assertThatIllegalArgumentException().isThrownBy(() -> fileName(pattern))
-                    .withMessageStartingWith("fileName is matched against the file name only and must not contain");
+            assertThatIllegalArgumentException().isThrownBy(() -> fileNamePattern(pattern))
+                    .withMessageStartingWith("fileNamePattern is matched against the file name only and must not contain");
         }
     }
 
@@ -164,8 +164,8 @@ class TimesheetSelectionTest {
 
         @Test
         void checksThePlaceholdersOfTheFileNameToo() {
-            assertThatIllegalArgumentException().isThrownBy(() -> fileName("{month}.pdf"))
-                    .withMessageStartingWith("unknown placeholder in fileName: {month}");
+            assertThatIllegalArgumentException().isThrownBy(() -> fileNamePattern("{month}.pdf"))
+                    .withMessageStartingWith("unknown placeholder in fileNamePattern: {month}");
         }
     }
 
@@ -202,7 +202,7 @@ class TimesheetSelectionTest {
         private static final BillingPeriod SEPTEMBER = BillingPeriod.of(YearMonth.of(2026, 9));
 
         private TimesheetSelection months(List<String> months, String... texts) {
-            return new TimesheetSelection(null, null, Arrays.asList(texts), "de", months);
+            return new TimesheetSelection(null, null, Arrays.asList(texts), null, "de", months);
         }
 
         @Test
@@ -250,10 +250,10 @@ class TimesheetSelectionTest {
 
         @Test
         void areUsedInTheFileNameToo() {
-            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM yyyy}.pdf", null, "de",
+            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM yyyy}.pdf", null, null, "de",
                     OLD_CLDR);
 
-            assertThat(selection.fileNamePattern(SEPTEMBER)).isEqualTo("Bericht Sep. 2026.pdf");
+            assertThat(selection.fileNamePatternFor(SEPTEMBER)).isEqualTo("Bericht Sep. 2026.pdf");
             assertThat(selection.matchesFileName("Bericht Sep. 2026.pdf", SEPTEMBER)).isTrue();
             assertThat(selection.matchesFileName("Bericht Sept. 2026.pdf", SEPTEMBER)).isFalse();
         }
@@ -262,7 +262,7 @@ class TimesheetSelectionTest {
         void workWithAnotherLocale() {
             List<String> months = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
 
-            assertThat(new TimesheetSelection(null, null, List.of("{from:MMM, EEEE}"), "en", months)
+            assertThat(new TimesheetSelection(null, null, List.of("{from:MMM, EEEE}"), null, "en", months)
                     .expectedTexts(SEPTEMBER)).containsExactly("9, Tuesday");
         }
 
@@ -349,19 +349,50 @@ class TimesheetSelectionTest {
         @Test
         void theListIsCopied() {
             List<String> texts = new java.util.ArrayList<>(List.of("Beispiel"));
-            TimesheetSelection selection = new TimesheetSelection(null, null, texts, null, null);
+            TimesheetSelection selection = new TimesheetSelection(null, null, texts, null, null, null);
             texts.add("Projekt X");
 
             assertThat(selection.mustContain()).containsExactly("Beispiel");
         }
     }
 
+    @Nested
+    class Hours {
+
+        private static TimesheetSelection hoursPattern(String pattern) {
+            return new TimesheetSelection(null, null, null, pattern, null, null);
+        }
+
+        @Test
+        void findsTheHoursWithThePattern() {
+            TimesheetSelection selection = hoursPattern("Summe {hours}");
+
+            assertThat(selection.hasHoursPattern()).isTrue();
+            assertThat(selection.findHours("Stundennachweis 10/2026\nSumme 37:30"))
+                    .containsExactly(new HoursPattern.Match("37:30", "Summe 37:30"));
+        }
+
+        @Test
+        void withoutAPatternNothingIsFound() {
+            assertThat(TimesheetSelection.NONE.hasHoursPattern()).isFalse();
+            assertThat(hoursPattern(" ").hoursPattern()).isNull();
+            assertThat(TimesheetSelection.NONE.findHours("Summe 37:30")).isEmpty();
+        }
+
+        @Test
+        void anInvalidPatternIsRejected() {
+            assertThatIllegalArgumentException().isThrownBy(() -> hoursPattern("Summe"))
+                    .withMessage("hoursPattern must contain {hours} exactly once: Summe");
+        }
+    }
+
     @Test
     void withDirectoryKeepsTheOtherValues() {
         List<String> months = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
-        TimesheetSelection selection = new TimesheetSelection("~/x", "*.pdf", List.of("Beispiel"), "en", months);
+        TimesheetSelection selection = new TimesheetSelection("~/x", "*.pdf", List.of("Beispiel"), "Summe {hours}",
+                "en", months);
 
-        assertThat(selection.withDirectory("/home/x"))
-                .isEqualTo(new TimesheetSelection("/home/x", "*.pdf", List.of("Beispiel"), "en", months));
+        assertThat(selection.withDirectory("/home/x")).isEqualTo(new TimesheetSelection("/home/x", "*.pdf",
+                List.of("Beispiel"), "Summe {hours}", "en", months));
     }
 }

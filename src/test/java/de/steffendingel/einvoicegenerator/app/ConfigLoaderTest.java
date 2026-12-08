@@ -134,7 +134,7 @@ class ConfigLoaderTest {
             assertThat(first.timesheet()).isEqualTo(TimesheetSelection.NONE);
             assertThat(second.timesheet()).isEqualTo(new TimesheetSelection(
                     home.resolve("Timesheets/muster").toAbsolutePath().toString(), "Stundennachweis*{from:yyyy-MM}*.pdf",
-                    List.of("Muster AG", "{from:MMMM yyyy}"), "de", null));
+                    List.of("Muster AG", "{from:MMMM yyyy}"), "Insgesamt Gebucht: {hours}", "de", null));
         }
     }
 
@@ -794,10 +794,11 @@ class ConfigLoaderTest {
             Path file = write("customers.yaml", CUSTOMER + """
                         timesheet:
                           directory: ~/Timesheets/beispiel
-                          fileName: " Tätigkeitsbericht*{from:yyyy-MM}*.pdf "
+                          fileNamePattern: " Tätigkeitsbericht*{from:yyyy-MM}*.pdf "
                           mustContain:
                             - "Beispiel GmbH"
                             - "{from:MMMM yyyy}"
+                          hoursPattern: " Summe {hours} "
                           locale: de
                           monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]
                     """);
@@ -806,8 +807,8 @@ class ConfigLoaderTest {
 
             assertThat(timesheet).isEqualTo(new TimesheetSelection(
                     home.resolve("Timesheets/beispiel").toAbsolutePath().toString(),
-                    "Tätigkeitsbericht*{from:yyyy-MM}*.pdf", List.of("Beispiel GmbH", "{from:MMMM yyyy}"), "de",
-                    List.of("Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.",
+                    "Tätigkeitsbericht*{from:yyyy-MM}*.pdf", List.of("Beispiel GmbH", "{from:MMMM yyyy}"), "Summe {hours}",
+                    "de", List.of("Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.",
                             "Dez.")));
         }
 
@@ -819,7 +820,7 @@ class ConfigLoaderTest {
             assertThat(loader().loadCustomers(none).get(0).timesheet()).isEqualTo(TimesheetSelection.NONE);
             assertThat(loader().loadCustomers(relative).get(0).timesheet())
                     .isEqualTo(new TimesheetSelection(configDir.resolve("nachweise").toAbsolutePath().toString(), null,
-                            null, null, null));
+                            null, null, null, null));
         }
 
         @Test
@@ -831,6 +832,14 @@ class ConfigLoaderTest {
                     + "    timesheet:\n      monthAbbreviations: [a, b, c, d, e, f, g, h, i, j, k]\n");
             Path empty = write("empty.yaml", CUSTOMER
                     + "    timesheet:\n      monthAbbreviations: [a, b, c, d, e, f, g, h, i, j, k, \"\"]\n");
+            // renamed to fileNamePattern in #127, no special message
+            Path oldName = write("old-name.yaml", CUSTOMER + "    timesheet:\n      fileName: \"*.pdf\"\n");
+            Path noHours = write("no-hours.yaml", CUSTOMER + "    timesheet:\n      hoursPattern: \"Summe\"\n");
+            Path twice = write("twice.yaml", CUSTOMER
+                    + "    timesheet:\n      hoursPattern: \"{hours} von {hours}\"\n");
+            Path otherPlaceholder = write("other.yaml", CUSTOMER
+                    + "    timesheet:\n      hoursPattern: \"Summe {from:MM} {hours}\"\n");
+            Path bare = write("bare.yaml", CUSTOMER + "    timesheet:\n      hoursPattern: \"{hours}\"\n");
 
             assertThatThrownBy(() -> loader().loadCustomers(locale)).isInstanceOf(ConfigException.class)
                     .hasMessageContaining("locale.yaml: customers[0].timesheet: unknown locale: xx");
@@ -845,6 +854,19 @@ class ConfigLoaderTest {
             assertThatThrownBy(() -> loader().loadCustomers(empty)).isInstanceOf(ConfigException.class)
                     .hasMessageContaining("empty.yaml: customers[0].timesheet: monthAbbreviations: the entry for"
                             + " December must not be empty");
+            assertThatThrownBy(() -> loader().loadCustomers(oldName)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].timesheet.fileName: Unrecognized field");
+            assertThatThrownBy(() -> loader().loadCustomers(noHours)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("no-hours.yaml: customers[0].timesheet: hoursPattern must contain {hours}"
+                            + " exactly once: Summe");
+            assertThatThrownBy(() -> loader().loadCustomers(twice)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("twice.yaml: customers[0].timesheet: hoursPattern must contain {hours}"
+                            + " exactly once");
+            assertThatThrownBy(() -> loader().loadCustomers(otherPlaceholder)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("other.yaml: customers[0].timesheet: unknown placeholder in hoursPattern:"
+                            + " {from:MM} (known: {hours})");
+            assertThatThrownBy(() -> loader().loadCustomers(bare)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("bare.yaml: customers[0].timesheet: hoursPattern needs text besides {hours}");
         }
     }
 }
