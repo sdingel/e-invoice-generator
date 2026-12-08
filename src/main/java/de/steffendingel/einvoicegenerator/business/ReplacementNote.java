@@ -32,7 +32,7 @@ public final class ReplacementNote extends TemplatedText {
     }
 
     /** The note for an invoice that replaces this cancelled invoice. */
-    public String format(ReplacedInvoice replaced, DisplayFormat format) {
+    public String format(CancelledInvoice replaced, DisplayFormat format) {
         Objects.requireNonNull(replaced, "replaced must not be null");
         Objects.requireNonNull(format, "format must not be null");
         return replacePlaceholders(Map.of(

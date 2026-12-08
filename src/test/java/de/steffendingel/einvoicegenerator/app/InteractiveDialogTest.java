@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
@@ -111,6 +112,11 @@ class InteractiveDialogTest {
                 TODAY, workDir, homeDir, format, dryRun).run();
     }
 
+    /** The cancellation of the example invoice with number {@code cancelledNumber}, with this number and date. */
+    private static Invoice cancellation(String number, String cancelledNumber, LocalDate date) {
+        return InvoiceBuilder.copyOf(TestData.cancellation(number, cancelledNumber)).invoiceDate(date).build();
+    }
+
     /** The only attachment of the only invoice that was created (not as a dry run). */
     private Attachment attachment() {
         assertThat(generated).hasSize(1);
@@ -210,14 +216,30 @@ class InteractiveDialogTest {
             assertThat(console.allAnswersUsed()).isTrue();
         }
 
+        /** A dry run shows what a real run would do now, e.g. after the real invoice to test a template change. */
         @Test
-        void doesNotWarnAboutAnExistingInvoice() {
+        void warnsAboutAnExistingInvoiceLikeARealRun() {
             archive.put("/invoices/old.pdf", TestData.invoice("302"));
             archive.putUnreadable("/invoices/kaputt.pdf");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "37,5", "nachweis.pdf", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript()).doesNotContain("There is already an invoice").doesNotContain("kaputt");
+            assertThat(console.transcript())
+                    .contains("⚠ There is already an invoice for Beispielkunde for 10/2026:\n  /invoices/old.pdf\n")
+                    .contains("⚠ Cannot read /invoices/kaputt.pdf")
+                    .contains("Continue anyway? [y/N]: y");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void asksWhetherTheInvoiceReplacesACancelledInvoiceLikeARealRun() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", LocalDate.of(2026, 11, 10)));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "37,5", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(dryRuns).singleElement().extracting(prepared -> prepared.invoice().precedingInvoice())
+                    .isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
             assertThat(console.allAnswersUsed()).isTrue();
         }
 
@@ -593,33 +615,21 @@ class InteractiveDialogTest {
         }
 
         @Test
-        void aCancelledInvoiceIsOnlyANote() {
-            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
-
-            assertThat(run(console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript())
-                    .contains("Billing period [10/2026]: \n"
-                            + "ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
-                            + "Hours: 1")
-                    .doesNotContain("⚠");
-            assertThat(console.allAnswersUsed()).isTrue();
-        }
-
-        @Test
         void onlyTheInvoiceThatIsNotCancelledIsWarnedAbout() {
             archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
-            archive.put("/invoices/Stornorechnung 310.pdf", TestData.cancellation("310", "302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", LocalDate.of(2026, 11, 10)));
             archive.put("/invoices/Rechnung 311.pdf", TestData.invoice("311"));
             ScriptedConsole console = new ScriptedConsole("", "", "", "");
 
             assertThat(run(console)).isEqualTo(Outcome.ABORTED);
             assertThat(console.transcript())
-                    .contains("ℹ Invoice 302 for 10/2026 was cancelled by 310.\n"
+                    .contains("Billing period [10/2026]: \n"
                             + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
                             + "  /invoices/Rechnung 311.pdf\n"
-                            + "Continue anyway? [y/N]: ");
+                            + "Continue anyway? [y/N]: \n"
+                            + "Aborted, no invoice was created.")
+                    // whoever stops at the warning does not need the question
+                    .doesNotContain("replace");
         }
 
         @Test
@@ -650,6 +660,139 @@ class InteractiveDialogTest {
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.txt\n  Not a PDF file: " + text + "\n");
             assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("nachweis.pdf");
+        }
+    }
+
+    /** The question whether the invoice replaces a cancelled invoice of the customer and month. */
+    @Nested
+    class Replacement {
+
+        private static final LocalDate CANCELLATION_DATE = LocalDate.of(2026, 11, 10);
+
+        @BeforeEach
+        void storeACancelledInvoice() {
+            archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
+            archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", CANCELLATION_DATE));
+        }
+
+        @Test
+        void refersToTheChosenCancelledInvoiceAndItsCancellation() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: \n"
+                            + "Does this invoice replace a cancelled invoice?\n"
+                            + "  1) 302 of 02.11.2026, cancelled by 310 of 10.11.2026\n"
+                            + "  2) No, a new independent invoice\n"
+                            + "Choice: 1\n"
+                            + "Hours: 1")
+                    .contains("Replaces                 302 of 02.11.2026, cancelled by 310 of 10.11.2026\n"
+                            + "Note                     Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
+                            + " Stornorechnung 310 vom 10.11.2026 storniert wurde.\n")
+                    .doesNotContain("⚠")
+                    .doesNotContain("ℹ");
+            assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
+                assertThat(invoice.precedingInvoice()).isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
+                assertThat(invoice.note()).isEqualTo("Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
+                        + " Stornorechnung 310 vom 10.11.2026 storniert wurde.");
+            });
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aNewIndependentInvoiceRefersToNothing() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "2", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
+                assertThat(invoice.precedingInvoice()).isNull();
+                assertThat(invoice.note()).isNull();
+            });
+            assertThat(console.transcript()).doesNotContain("Replaces").doesNotContain("Note   ");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void hasNoDefault() {
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "0", "3", "2", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Choice: \n  Please enter a number from 1 to 2.\n"
+                            + "Choice: 0\n  Please enter a number from 1 to 2.\n"
+                            + "Choice: 3\n  Please enter a number from 1 to 2.\n"
+                            + "Choice: 2\n");
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void listsAllCancelledInvoicesThatWereNotReplacedAndNotesTheReplacedOnes() {
+            archive.put("/invoices/Rechnung 303.pdf", TestData.invoice("303"));
+            archive.put("/invoices/Stornorechnung 311.pdf", cancellation("311", "303", LocalDate.of(2026, 11, 11)));
+            archive.put("/invoices/Rechnung 301.pdf", TestData.invoice("301"));
+            archive.put("/invoices/Stornorechnung 305.pdf", cancellation("305", "301", LocalDate.of(2026, 11, 3)));
+            archive.put("/invoices/Rechnung 306.pdf", TestData.replacement("306", "301"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "2", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Billing period [10/2026]: \n"
+                            + "ℹ Invoice 301 for 10/2026 was cancelled by 305 and replaced by 306.\n"
+                            + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                            + "  /invoices/Rechnung 306.pdf\n"
+                            + "Continue anyway? [y/N]: y\n"
+                            + "Does this invoice replace a cancelled invoice?\n"
+                            + "  1) 302 of 02.11.2026, cancelled by 310 of 10.11.2026\n"
+                            + "  2) 303 of 02.11.2026, cancelled by 311 of 11.11.2026\n"
+                            + "  3) No, a new independent invoice\n"
+                            + "Choice: 2\n");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().precedingInvoice())
+                    .isEqualTo(new PrecedingInvoice("303", LocalDate.of(2026, 11, 2)));
+        }
+
+        @Test
+        void noQuestionIfAllCancelledInvoicesWereReplaced() {
+            archive.put("/invoices/Rechnung 311.pdf", TestData.replacement("311", "302"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("ℹ Invoice 302 for 10/2026 was cancelled by 310 and replaced by 311.\n")
+                    .doesNotContain("Does this invoice replace");
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().precedingInvoice())
+                    .isNull();
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aDateBeforeTheCancellationIsAnErrorAndTheDateIsAskedAgain() {
+            archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", LocalDate.of(2026, 11, 20)));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "20.11.2026", "y", "1", "1",
+                    "nachweis.pdf", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Choice: 1\n"
+                            + "✘ The invoice date 13.11.2026 is before cancellation 310 of 20.11.2026.\n"
+                            + "Invoice date [13.11.2026]: 20.11.2026\n"
+                            + "⚠ The invoice date 20.11.2026 is not today (13.11.2026).\n"
+                            + "Continue anyway? [y/N]: y\n"
+                            + "Does this invoice replace a cancelled invoice?\n");
+            assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
+                assertThat(invoice.invoiceDate()).isEqualTo(LocalDate.of(2026, 11, 20));
+                assertThat(invoice.precedingInvoice().invoiceNumber()).isEqualTo("302");
+            });
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void theDateOfTheCancellationIsAllowed() {
+            archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", TODAY));
+
+            assertThat(run(new ScriptedConsole("", "", "", "1", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+            assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().note()).asString()
+                    .endsWith("Stornorechnung 310 vom 13.11.2026 storniert wurde.");
         }
     }
 

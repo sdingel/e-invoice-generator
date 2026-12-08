@@ -125,8 +125,8 @@ class CancellationDialogTest {
                         + "Creating the cancellation …\n"
                         + "\n"
                         + "Cancellation created: /invoices/Stornorechnung 310.pdf\n"
-                        + "Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
-                        + " send both to the customer.");
+                        + "Create the corrected invoice, if needed, with e-invoice-generator (without cancel): it"
+                        + " asks whether the new invoice replaces invoice 302. Send both to the customer.");
         assertThat(console.allAnswersUsed()).isTrue();
     }
 
@@ -240,14 +240,15 @@ class CancellationDialogTest {
         }
 
         @Test
-        void areOnlyAWarningInADryRun() {
+        void haveToBeConfirmedInADryRunToo() {
             dryRun = true;
-            ScriptedConsole console = new ScriptedConsole("", "", "");
+            ScriptedConsole console = new ScriptedConsole("");
 
-            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript()).contains("⚠ Cannot read /invoices/fremd.pdf")
-                    .doesNotContain("Continue anyway?");
-            assertThat(console.allAnswersUsed()).isTrue();
+            assertThat(run("302", console)).isEqualTo(Outcome.ABORTED);
+            assertThat(console.transcript()).contains("⚠ Cannot read /invoices/fremd.pdf: ")
+                    .endsWith("Continue anyway? [y/N]: \n"
+                            + "Aborted, no cancellation was created.");
+            assertThat(archive.dryRuns).isEmpty();
         }
     }
 
@@ -468,15 +469,26 @@ class CancellationDialogTest {
                             + " again.");
         }
 
+        /** A dry run shows what a real run would do now. */
         @Test
-        void anEarlierCancellationIsOnlyANote() {
+        void anEarlierCancellationStopsItLikeARealRun() {
             archive.put("/invoices/Stornorechnung 305.pdf", TestData.cancellation("305", "302"));
+            ScriptedConsole console = new ScriptedConsole();
+
+            assertThat(run("302", console)).isEqualTo(Outcome.FAILED);
+            assertThat(console.transcript()).endsWith("✘ Invoice 302 was already cancelled by 305:"
+                    + " /invoices/Stornorechnung 305.pdf");
+            assertThat(archive.dryRuns).isEmpty();
+        }
+
+        @Test
+        void refusesANumberThatIsAlreadyUsedLikeARealRun() {
+            archive.put("/invoices/Rechnung 310.pdf", TestData.invoice("310"));
             ScriptedConsole console = new ScriptedConsole("", "", "");
 
-            assertThat(run("302", console)).isEqualTo(Outcome.CREATED);
-            assertThat(console.transcript()).contains("ℹ Invoice 302 was already cancelled by 305:"
-                    + " /invoices/Stornorechnung 305.pdf (continuing, as this is a dry run)");
-            assertThat(archive.dryRuns).hasSize(1);
+            assertThat(run("302", console)).isEqualTo(Outcome.FAILED);
+            assertThat(console.transcript()).contains("invoice number 310 is already used: /invoices/Rechnung 310.pdf");
+            assertThat(archive.dryRuns).isEmpty();
         }
     }
 

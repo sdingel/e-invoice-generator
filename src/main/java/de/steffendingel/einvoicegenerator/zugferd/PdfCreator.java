@@ -90,6 +90,10 @@ final class PdfCreator {
             + " negative amounts. Does the template have a part for cancellations (<#if invoice.cancellation>, see"
             + " the built-in template)?";
 
+    static final String REPLACEMENT_HINT = "An invoice that replaces a cancelled invoice must show the note about it"
+            + " with the number of the replaced invoice. Does the template show ${invoice.note} for a replacement"
+            + " (<#if invoice.precedingInvoice??>, see the built-in template)?";
+
     static {
         VeraGreenfieldFoundryProvider.initialise();
     }
@@ -147,6 +151,8 @@ final class PdfCreator {
         List<String> findings = new ArrayList<>(checkText(rendered, expectedTexts(invoice)));
         if (!findings.isEmpty() && invoice.isCancellation()) {
             findings.add(CANCELLATION_HINT);
+        } else if (!findings.isEmpty() && invoice.precedingInvoice() != null) {
+            findings.add(REPLACEMENT_HINT);
         }
         byte[] merged = append(rendered, invoice.attachments());
         findings.addAll(checkPdfA(merged));

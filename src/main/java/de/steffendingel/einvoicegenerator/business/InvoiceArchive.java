@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Stores finished e-invoices, and finds and loads them again by their number or billing period.
@@ -67,6 +68,15 @@ public interface InvoiceArchive {
      * @throws IOException if it cannot be read
      */
     StoredFile read(String location) throws IOException;
+
+    /**
+     * Where the invoice or cancellation with this number is stored, e.g. to check that the number of a dry run is
+     * not used yet. Dry runs are ignored.
+     *
+     * @return where it is stored (the first, if there is more than one), or empty if the number is not used
+     * @throws IOException if the stored files cannot be listed
+     */
+    Optional<String> findNumber(String number) throws IOException;
 
     /**
      * Stores the e-invoice. Never overwrites an existing file.

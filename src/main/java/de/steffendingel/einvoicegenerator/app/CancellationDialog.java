@@ -41,9 +41,11 @@ import java.util.stream.Stream;
  * <p>The cancellation date has to be confirmed if it is not today or before the date of the stored invoice (or
  * cancellation) with the previous number, as the dates must follow the order of the numbers.
  *
- * <p>In a dry run the number of the cancellation has the prefix of a dry run, the cancellation is stored as a dry
- * run and the invoice counter is not changed; an earlier
- * cancellation of the invoice is then only a note.
+ * <p>In a dry run the dialog is the same, with the same checks; the number of the cancellation has the prefix of a
+ * dry run, the cancellation is stored as a dry run and the invoice counter is not changed.
+ *
+ * <p>After a real cancellation it points to the corrected invoice: the dialog of a new invoice asks whether it
+ * replaces the cancelled invoice (see {@link InteractiveDialog}).
  */
 public final class CancellationDialog {
 
@@ -133,8 +135,9 @@ public final class CancellationDialog {
         }
         Outcome outcome = support.generate(service, cancellation, dryRun, CANCELLATION);
         if (outcome == Outcome.CREATED && !dryRun) {
-            console.println("Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and"
-                    + " send both to the customer.");
+            console.println("Create the corrected invoice, if needed, with e-invoice-generator (without cancel): it"
+                    + " asks whether the new invoice replaces invoice " + original.invoiceNumber() + ". Send both to"
+                    + " the customer.");
         }
         return outcome;
     }
@@ -164,8 +167,7 @@ public final class CancellationDialog {
     }
 
     /**
-     * Stops if the invoice was already cancelled (in a dry run only a note); files that cannot be read have to be
-     * confirmed (in a dry run only a warning).
+     * Stops if the invoice was already cancelled; files that cannot be read have to be confirmed.
      *
      * @return how the dialog ends, or empty to continue
      */
@@ -173,16 +175,12 @@ public final class CancellationDialog {
         InvoiceService.CancellationSearch search = service.findCancellation(original);
         if (search.cancellation().isPresent()) {
             InvoiceService.StoredFileContent cancellation = search.cancellation().get();
-            String message = "Invoice " + original.invoiceNumber() + " was already cancelled by "
-                    + cancellation.invoice().invoiceNumber() + ": " + cancellation.location();
-            if (!dryRun) {
-                console.println("✘ " + message);
-                return Optional.of(Outcome.FAILED);
-            }
-            console.println("ℹ " + message + " (continuing, as this is a dry run)");
+            console.println("✘ Invoice " + original.invoiceNumber() + " was already cancelled by "
+                    + cancellation.invoice().invoiceNumber() + ": " + cancellation.location());
+            return Optional.of(Outcome.FAILED);
         }
         support.printUnreadable(search.unreadable());
-        if (!dryRun && !search.unreadable().isEmpty() && !support.askYesNo("Continue anyway?", false)) {
+        if (!search.unreadable().isEmpty() && !support.askYesNo("Continue anyway?", false)) {
             return Optional.of(support.abort(CANCELLATION));
         }
         return Optional.empty();

@@ -24,7 +24,7 @@ import java.util.Objects;
  */
 public record InvoiceRequest(Customer customer, BillingPeriod period, BigDecimal hours, LocalDate invoiceDate,
                              References references, String timesheetFileName, byte[] timesheet,
-                             ReplacedInvoice replaced) {
+                             CancelledInvoice replaced) {
 
     /** A new independent invoice, which replaces no cancelled invoice. */
     public InvoiceRequest(Customer customer, BillingPeriod period, BigDecimal hours, LocalDate invoiceDate,

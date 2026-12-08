@@ -362,7 +362,7 @@ class InvoiceFactoryTest {
     @Nested
     class Replacement {
 
-        private final ReplacedInvoice replaced = new ReplacedInvoice(
+        private final CancelledInvoice replaced = new CancelledInvoice(
                 new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)),
                 new PrecedingInvoice("310", TestData.CANCELLATION_DATE));
 
@@ -374,7 +374,7 @@ class InvoiceFactoryTest {
         }
 
         @Test
-        void isANormalInvoiceThatRefersToTheReplacedInvoiceWithTheReplacementNote() {
+        void isANormalInvoiceThatRefersToTheCancelledInvoiceWithTheReplacementNote() {
             Invoice replacement = factory.create(request(TestData.CANCELLATION_DATE), "311");
 
             assertThat(replacement.type()).isEqualTo(InvoiceType.INVOICE);

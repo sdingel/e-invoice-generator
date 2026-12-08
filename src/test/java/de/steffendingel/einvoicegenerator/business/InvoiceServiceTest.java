@@ -12,14 +12,17 @@ import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.NoSuchFileException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -126,6 +129,11 @@ class InvoiceServiceTest {
             String name = invoice.invoice().invoiceNumber() + "_" + invoice.customer().id() + "-dry-run.pdf";
             dryRuns.put(name, eInvoice);
             return name;
+        }
+
+        @Override
+        public Optional<String> findNumber(String number) {
+            return files.keySet().stream().filter(name -> name.startsWith(number + "_")).findFirst();
         }
 
         @Override
@@ -257,6 +265,20 @@ class InvoiceServiceTest {
             assertThat(codec.written).isEmpty();
             assertThat(archive.dryRuns).isEmpty();
         }
+
+        /** Like a real run when storing; e.g. the counter file was reset. Dry runs do not count. */
+        @Test
+        void refusesANumberThatIsAlreadyUsed() throws Exception {
+            archive.dryRuns.put("ENTWURF-302_beispiel-dry-run.pdf", new byte[] {1});
+            String dryRun = service().generateDryRun(preparedDryRun());
+            archive.files.put("302_muster.pdf", new byte[] {1});
+
+            assertThatThrownBy(() -> service().generateDryRun(preparedDryRun()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("invoice number 302 is already used: 302_muster.pdf. Is the invoice counter file"
+                            + " correct?");
+            assertThat(archive.dryRuns).containsOnlyKeys(dryRun);
+        }
     }
 
     @Nested
@@ -313,6 +335,10 @@ class InvoiceServiceTest {
     class StoredFiles {
 
         private final BillingPeriod period = TestData.invoice().period();
+        /** The example invoice 302, cancelled by 310. */
+        private static final CancelledInvoice CANCELLED_302 = new CancelledInvoice(
+                new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)),
+                new PrecedingInvoice("310", TestData.CANCELLATION_DATE));
 
         private void store(String name, Invoice invoice) {
             codec.put(name, invoice);
@@ -322,7 +348,7 @@ class InvoiceServiceTest {
         @Test
         void findExistingFindsNothingWithoutFiles() throws IOException {
             assertThat(service().findExisting(TestData.customer(), period))
-                    .isEqualTo(new InvoiceService.ExistingInvoices(List.of(), List.of(), List.of()));
+                    .isEqualTo(new InvoiceService.ExistingInvoices(List.of(), List.of(), List.of(), List.of()));
         }
 
         /** The example invoice with this number for a buyer with this name and customer number. */
@@ -339,7 +365,7 @@ class InvoiceServiceTest {
             store("303_muster.pdf", invoiceFor("303", "Muster AG", "10027"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
-                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of()));
+                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of(), List.of()));
         }
 
         @Test
@@ -369,7 +395,43 @@ class InvoiceServiceTest {
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of("311_beispiel.pdf", "312_beispiel.pdf"),
-                            List.of(new InvoiceService.CancelledInvoice("302", "310")), List.of()));
+                            List.of(CANCELLED_302), List.of(), List.of()));
+        }
+
+        @Test
+        void findExistingSortsOutReplacedInvoices() throws IOException {
+            store("301_beispiel.pdf", TestData.invoice("301"));
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("309_beispiel.pdf", TestData.cancellation("309", "301"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "302"));
+            store("311_beispiel.pdf", TestData.replacement("311", "302"));
+            // an invoice of another customer that refers to 301 does not replace it
+            store("312_muster.pdf", InvoiceBuilder.copyOf(invoiceFor("312", "Muster AG", "10027"))
+                    .precedingInvoice(new PrecedingInvoice("301", TestData.invoice().invoiceDate()))
+                    .note("Diese Rechnung ersetzt Rechnung 301.").build());
+
+            CancelledInvoice cancelled301 = new CancelledInvoice(
+                    new PrecedingInvoice("301", TestData.invoice().invoiceDate()),
+                    new PrecedingInvoice("309", TestData.CANCELLATION_DATE));
+            assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
+                    new InvoiceService.ExistingInvoices(List.of("311_beispiel.pdf"), List.of(cancelled301),
+                            List.of(new InvoiceService.ReplacedInvoice(CANCELLED_302, "311")), List.of()));
+        }
+
+        @Test
+        void aCancelledReplacementCanBeReplacedInTurn() throws IOException {
+            store("302_beispiel.pdf", TestData.invoice("302"));
+            store("310_beispiel.pdf", TestData.cancellation("310", "302"));
+            store("311_beispiel.pdf", TestData.replacement("311", "302"));
+            store("312_beispiel.pdf", TestData.cancellation("312", "311"));
+
+            InvoiceService.ExistingInvoices existing = service().findExisting(TestData.customer(), period);
+
+            assertThat(existing.notCancelled()).isEmpty();
+            assertThat(existing.replaced()).containsExactly(new InvoiceService.ReplacedInvoice(CANCELLED_302, "311"));
+            assertThat(existing.cancelled()).containsExactly(new CancelledInvoice(
+                    new PrecedingInvoice("311", TestData.invoice().invoiceDate()),
+                    new PrecedingInvoice("312", TestData.CANCELLATION_DATE)));
         }
 
         @Test
@@ -387,7 +449,7 @@ class InvoiceServiceTest {
             store("302_beispiel.pdf", TestData.invoice("302"));
 
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
-                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(),
+                    new InvoiceService.ExistingInvoices(List.of("302_beispiel.pdf"), List.of(), List.of(),
                             List.of(new InvoiceService.UnreadableFile("301_beispiel.pdf",
                                     "the PDF contains no embedded factur-x.xml"))));
         }
@@ -438,7 +500,7 @@ class InvoiceServiceTest {
                     "unexpected error: IllegalStateException: broken cross-reference table");
             assertThat(service().findExisting(TestData.customer(), period)).isEqualTo(
                     new InvoiceService.ExistingInvoices(List.of(),
-                            List.of(new InvoiceService.CancelledInvoice("302", "310")), List.of(unreadable)));
+                            List.of(CANCELLED_302), List.of(), List.of(unreadable)));
             InvoiceService.CancellationSearch search = service().findCancellation(TestData.invoice("302"));
             assertThat(search.cancellation()).isPresent();
             assertThat(search.unreadable()).containsExactly(unreadable);

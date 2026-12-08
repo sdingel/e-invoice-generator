@@ -263,6 +263,24 @@ class FileInvoiceArchiveTest {
     }
 
     @Nested
+    class FindNumber {
+
+        @Test
+        void findsTheInvoiceOrCancellationWithThisNumberButNoDryRun() throws IOException {
+            assertThat(archive().findNumber("302")).isEmpty();
+            archive().storeDryRun(TestData.prepared(), CONTENT);
+            assertThat(archive().findNumber("302")).isEmpty();
+
+            String invoice = archive().store(TestData.prepared(), CONTENT);
+            String cancellation = archive().store(TestData.preparedCancellation(), CONTENT);
+
+            assertThat(archive().findNumber("302")).contains(invoice);
+            assertThat(archive().findNumber("310")).contains(cancellation);
+            assertThat(archive().findNumber("30")).isEmpty();
+        }
+    }
+
+    @Nested
     class Load {
 
         @Test

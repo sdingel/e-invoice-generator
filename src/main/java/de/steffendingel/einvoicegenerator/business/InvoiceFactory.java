@@ -149,7 +149,7 @@ public final class InvoiceFactory {
      */
     public Invoice create(InvoiceRequest request, String number) {
         Objects.requireNonNull(request, "request must not be null");
-        ReplacedInvoice replaced = request.replaced();
+        CancelledInvoice replaced = request.replaced();
         if (replaced != null && request.invoiceDate().isBefore(replaced.cancellation().invoiceDate())) {
             throw new IllegalArgumentException("the invoice date " + format.date(request.invoiceDate())
                     + " must not be before the date of cancellation " + replaced.cancellation().invoiceNumber() + " ("

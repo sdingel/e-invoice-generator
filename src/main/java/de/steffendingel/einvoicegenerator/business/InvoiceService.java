@@ -7,6 +7,7 @@ import de.steffendingel.einvoicegenerator.api.InvoiceCodec;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.Seller;
 
 import java.io.IOException;
@@ -33,8 +34,8 @@ import java.util.Optional;
  * </ul>
  *
  * <p>{@link #loadInvoice} reads a stored invoice back through the same codec; {@link #findExisting} and
- * {@link #findCancellation} read the stored files of a billing period to check for double billing and earlier
- * cancellations.
+ * {@link #findCancellation} read the stored files of a billing period to check for double billing, earlier
+ * cancellations and the cancelled invoices a new invoice can replace.
  */
 public final class InvoiceService {
 
@@ -66,32 +67,35 @@ public final class InvoiceService {
     }
 
     /**
-     * An invoice that was cancelled.
+     * A cancelled invoice that was already replaced by a new invoice.
      *
-     * @param number             the number of the invoice
-     * @param cancellationNumber the number of its cancellation
+     * @param cancelled         the cancelled invoice with its cancellation
+     * @param replacementNumber the number of the invoice that replaces it
      */
-    public record CancelledInvoice(String number, String cancellationNumber) {
+    public record ReplacedInvoice(CancelledInvoice cancelled, String replacementNumber) {
 
-        public CancelledInvoice {
-            Objects.requireNonNull(number, "number must not be null");
-            Objects.requireNonNull(cancellationNumber, "cancellationNumber must not be null");
+        public ReplacedInvoice {
+            Objects.requireNonNull(cancelled, "cancelled must not be null");
+            Objects.requireNonNull(replacementNumber, "replacementNumber must not be null");
         }
     }
 
     /**
-     * The stored invoices for a customer and billing period (see {@link #findExisting}).
+     * The stored invoices for a customer and billing period (see {@link #findExisting}), each in the order of the
+     * stored files.
      *
      * @param notCancelled where the invoices are stored that were not cancelled: a new invoice could bill twice
-     * @param cancelled    the invoices that were cancelled
+     * @param cancelled    the invoices that were cancelled and not replaced yet: a new invoice can replace one
+     * @param replaced     the invoices that were cancelled and already replaced
      * @param unreadable   files that could not be read; each of them could be an invoice that was not cancelled
      */
     public record ExistingInvoices(List<String> notCancelled, List<CancelledInvoice> cancelled,
-                                   List<UnreadableFile> unreadable) {
+                                   List<ReplacedInvoice> replaced, List<UnreadableFile> unreadable) {
 
         public ExistingInvoices {
             notCancelled = List.copyOf(notCancelled);
             cancelled = List.copyOf(cancelled);
+            replaced = List.copyOf(replaced);
             unreadable = List.copyOf(unreadable);
         }
     }
@@ -167,13 +171,15 @@ public final class InvoiceService {
     }
 
     /**
-     * Checks for double billing: reads all stored files of the billing period (both file name templates, no dry
-     * runs), keeps those whose buyer has the customer number of the customer and sorts out the invoices that were
-     * cancelled. The customer number identifies the customer, so an invoice is found even if the customer's name has
-     * changed since.
+     * Checks for double billing and finds the cancelled invoices a new invoice can replace: reads all stored files
+     * of the billing period (both file name templates, no dry runs), keeps those whose buyer has the customer number
+     * of the customer and sorts out the invoices that were cancelled, and among them those that were already
+     * replaced (an invoice of the customer refers to them). The customer number identifies the customer, so an
+     * invoice is found even if the customer's name has changed since.
      *
-     * @return the invoices of the customer that are not cancelled, those that are, and all files of the period that
-     *         could not be read (each of them could be an invoice of the customer)
+     * @return the invoices of the customer that are not cancelled, those that are cancelled and not replaced, those
+     *         that are replaced, and all files of the period that could not be read (each of them could be an
+     *         invoice of the customer)
      * @throws IOException if the stored files cannot be listed
      */
     public ExistingInvoices findExisting(Customer customer, BillingPeriod period) throws IOException {
@@ -185,21 +191,38 @@ public final class InvoiceService {
                 .toList();
         List<StoredFileContent> cancellations = ofCustomer.stream().filter(file -> file.invoice().isCancellation())
                 .toList();
+        List<Invoice> invoices = ofCustomer.stream().map(StoredFileContent::invoice)
+                .filter(invoice -> !invoice.isCancellation()).toList();
         List<String> notCancelled = new ArrayList<>();
         List<CancelledInvoice> cancelled = new ArrayList<>();
+        List<ReplacedInvoice> replaced = new ArrayList<>();
         for (StoredFileContent file : ofCustomer) {
-            if (file.invoice().isCancellation()) {
+            Invoice invoice = file.invoice();
+            if (invoice.isCancellation()) {
                 continue;
             }
-            Optional<StoredFileContent> cancellation = cancellationOf(file.invoice(), cancellations);
-            if (cancellation.isPresent()) {
-                cancelled.add(new CancelledInvoice(file.invoice().invoiceNumber(),
-                        cancellation.get().invoice().invoiceNumber()));
-            } else {
+            Optional<StoredFileContent> cancellation = cancellationOf(invoice, cancellations);
+            if (cancellation.isEmpty()) {
                 notCancelled.add(file.location());
+                continue;
+            }
+            CancelledInvoice withCancellation = new CancelledInvoice(precedingInvoice(invoice),
+                    precedingInvoice(cancellation.get().invoice()));
+            Optional<Invoice> replacement = invoices.stream()
+                    .filter(other -> other.precedingInvoice() != null
+                            && other.precedingInvoice().invoiceNumber().equals(invoice.invoiceNumber()))
+                    .findFirst();
+            if (replacement.isPresent()) {
+                replaced.add(new ReplacedInvoice(withCancellation, replacement.get().invoiceNumber()));
+            } else {
+                cancelled.add(withCancellation);
             }
         }
-        return new ExistingInvoices(notCancelled, cancelled, files.unreadable());
+        return new ExistingInvoices(notCancelled, cancelled, replaced, files.unreadable());
+    }
+
+    private static PrecedingInvoice precedingInvoice(Invoice invoice) {
+        return new PrecedingInvoice(invoice.invoiceNumber(), invoice.invoiceDate());
     }
 
     /**
@@ -393,16 +416,25 @@ public final class InvoiceService {
 
     /**
      * Dry run of {@link #generate}: writes the invoice, prepared as a dry run (its number has the
-     * {@link #dryRunPrefix}), with all checks and stores it as a dry run; the invoice number stays unused.
+     * {@link #dryRunPrefix}), with all checks and stores it as a dry run; the invoice number stays unused. Like a
+     * real run, it fails if its number without the prefix is already used by a stored invoice or cancellation.
      *
      * @return where the dry run was stored
      * @throws InvoiceValidationException if the codec finds a problem in the invoice; nothing was stored
-     * @throws IOException                if the invoice number is no longer the next one or the file cannot be
-     *                                    written
+     * @throws IOException                if the invoice number is no longer the next one, is already used or the
+     *                                    file cannot be written
      * @throws IllegalArgumentException   if the invoice was not prepared as a dry run
      */
     public String generateDryRun(PreparedInvoice prepared) throws InvoiceValidationException, IOException {
-        return archive.storeDryRun(prepared, write(prepared, true));
+        byte[] eInvoice = write(prepared, true);
+        // as generate does when storing, so that the dry run fails where the real run would
+        String number = numberWithoutDryRunPrefix(prepared, true);
+        Optional<String> sameNumber = archive.findNumber(number);
+        if (sameNumber.isPresent()) {
+            throw new IOException("invoice number " + number + " is already used: " + sameNumber.get()
+                    + ". Is the invoice counter file correct?");
+        }
+        return archive.storeDryRun(prepared, eInvoice);
     }
 
     /**

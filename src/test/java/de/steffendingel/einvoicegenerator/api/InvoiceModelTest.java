@@ -499,7 +499,7 @@ class InvoiceModelTest {
         }
 
         @Test
-        void isNotDatedBeforeTheReplacedInvoice() {
+        void isNotDatedBeforeTheCancelledInvoice() {
             LocalDate invoiceDate = TestData.invoice().invoiceDate();
 
             assertThatIllegalArgumentException()

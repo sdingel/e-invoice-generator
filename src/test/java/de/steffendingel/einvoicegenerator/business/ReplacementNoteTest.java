@@ -14,12 +14,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ReplacementNoteTest {
 
-    private static final ReplacedInvoice REPLACED = new ReplacedInvoice(
+    private static final CancelledInvoice REPLACED = new CancelledInvoice(
             new PrecedingInvoice("301", LocalDate.of(2026, 11, 3)),
             new PrecedingInvoice("303", LocalDate.of(2026, 11, 10)));
 
     @Test
-    void defaultRefersToTheReplacedInvoiceAndItsCancellation() {
+    void defaultRefersToTheCancelledInvoiceAndItsCancellation() {
         assertThat(new ReplacementNote(null).format(REPLACED, DisplayFormat.defaults()))
                 .isEqualTo("Diese Rechnung ersetzt Rechnung 301 vom 03.11.2026, die mit Stornorechnung 303 vom"
                         + " 10.11.2026 storniert wurde.");

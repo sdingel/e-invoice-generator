@@ -76,7 +76,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     /** The files of invoices and cancellations with this number (no dry runs), sorted by name. */
-    private List<Path> findNumber(String number) throws IOException {
+    private List<Path> filesWithNumber(String number) throws IOException {
         return Stream.concat(findFiles(fileNameTemplate.patternForNumber(number)).stream(),
                         findFiles(cancellationFileNameTemplate.patternForNumber(number)).stream())
                 .distinct()
@@ -137,7 +137,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     @Override
     public StoredFile load(String number) throws IOException {
         Objects.requireNonNull(number, "number must not be null");
-        List<Path> files = findNumber(number);
+        List<Path> files = filesWithNumber(number);
         if (files.isEmpty()) {
             throw new NoSuchInvoiceException("no invoice with number " + number + " found in " + directory + ". Only files"
                     + " whose names match the current file name templates are found: " + fileNameTemplate
@@ -152,6 +152,12 @@ public final class FileInvoiceArchive implements InvoiceArchive {
     }
 
     @Override
+    public Optional<String> findNumber(String number) throws IOException {
+        Objects.requireNonNull(number, "number must not be null");
+        return filesWithNumber(number).stream().findFirst().map(Path::toString);
+    }
+
+    @Override
     public String store(PreparedInvoice invoice, byte[] eInvoice) throws IOException {
         Objects.requireNonNull(invoice, "invoice must not be null");
         Objects.requireNonNull(eInvoice, "eInvoice must not be null");
@@ -162,7 +168,7 @@ public final class FileInvoiceArchive implements InvoiceArchive {
         }
         // Invoice numbers must be unique; a reset counter file would otherwise create a second invoice
         // with the same number under another file name (other date)
-        Optional<String> sameNumber = findNumber(invoice.invoice().invoiceNumber()).stream().findFirst().map(Path::toString);
+        Optional<String> sameNumber = findNumber(invoice.invoice().invoiceNumber());
         if (sameNumber.isPresent()) {
             throw new IOException("invoice number " + invoice.invoice().invoiceNumber() + " is already used: " + sameNumber.get()
                     + ". Is the invoice counter file correct?");

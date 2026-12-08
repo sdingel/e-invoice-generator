@@ -131,6 +131,17 @@ public final class TestData {
                 reason, "310");
     }
 
+    /**
+     * The example invoice with another number, replacing the cancelled invoice with number {@code replacedNumber}
+     * (dated like the example invoice).
+     */
+    public static Invoice replacement(String number, String replacedNumber) {
+        Invoice invoice = invoice(number);
+        return InvoiceBuilder.copyOf(invoice)
+                .precedingInvoice(new PrecedingInvoice(replacedNumber, invoice.invoiceDate()))
+                .note("Diese Rechnung ersetzt Rechnung " + replacedNumber + ".").build();
+    }
+
     /** The example cancellation with another number, cancelling the invoice with number {@code cancelledNumber}. */
     public static Invoice cancellation(String number, String cancelledNumber) {
         Invoice c = cancellation();
