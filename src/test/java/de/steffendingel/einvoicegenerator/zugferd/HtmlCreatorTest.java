@@ -11,6 +11,7 @@ import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.LineItem;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.api.TestData;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -322,6 +324,43 @@ class HtmlCreatorTest {
                     .contains("<title>Rechnung Nr. 302</title>")
                     .contains("<meta name=\"subject\" content=\"Rechnung Nr. 302\"/>")
                     .doesNotContain("Storn");
+        }
+    }
+
+    /** The part of the built-in template for an invoice that replaces a cancelled invoice. */
+    @Nested
+    class Replacement {
+
+        private static Invoice replacement(String note) {
+            return InvoiceBuilder.copyOf(TestData.invoice())
+                    .precedingInvoice(new PrecedingInvoice("301", LocalDate.of(2026, 11, 2))).note(note).build();
+        }
+
+        @Test
+        void showsTheNoteBeforeTheSentenceAboutTheContract() throws Exception {
+            String html = create(replacement("Diese Rechnung ersetzt Rechnung 301 vom 02.11.2026, die mit"
+                    + " Stornorechnung 303 vom 10.11.2026 storniert wurde."));
+
+            assertThat(html)
+                    .contains("<title>Rechnung Nr. 302</title>")
+                    .containsSubsequence("<p>Diese Rechnung ersetzt Rechnung 301 vom 02.11.2026, die mit Stornorechnung"
+                            + " 303 vom 10.11.2026 storniert wurde.</p>", "Gemäß unserem Vertrag vom 15.01.2026")
+                    .doesNotContain("Storno ")
+                    .doesNotContain("storniert.</p>");
+            assertWellFormedXhtml(html);
+        }
+
+        @Test
+        void escapesTheNote() throws Exception {
+            String html = create(replacement("Ersetzt <301> & mehr"));
+
+            assertThat(html).contains("<p>Ersetzt &lt;301&gt; &amp; mehr</p>");
+            assertWellFormedXhtml(html);
+        }
+
+        @Test
+        void anInvoiceThatReplacesNothingHasNoNote() throws Exception {
+            assertThat(create(TestData.invoice())).doesNotContain("ersetzt");
         }
     }
 

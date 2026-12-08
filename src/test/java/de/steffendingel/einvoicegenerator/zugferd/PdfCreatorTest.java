@@ -13,6 +13,7 @@ import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.TestData;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
@@ -20,6 +21,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -144,6 +146,10 @@ class PdfCreatorTest {
         void expectsNumberAndTotalFormattedLikeTheTemplate() {
             assertThat(creator.expectedTexts(TestData.invoice())).containsExactly("302", "4.239,38 €");
             assertThat(creator.expectedTexts(TestData.cancellation())).containsExactly("310", "302", "-4.239,38 €");
+            Invoice replacement = InvoiceBuilder.copyOf(TestData.invoice())
+                    .precedingInvoice(new PrecedingInvoice("301", LocalDate.of(2026, 11, 2)))
+                    .note("Diese Rechnung ersetzt Rechnung 301.").build();
+            assertThat(creator.expectedTexts(replacement)).containsExactly("302", "301", "4.239,38 €");
         }
     }
 

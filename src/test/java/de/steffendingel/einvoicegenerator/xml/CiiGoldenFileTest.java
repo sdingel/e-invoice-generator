@@ -79,6 +79,12 @@ class CiiGoldenFileTest {
             Invoice model() {
                 return cancellation();
             }
+        },
+        REPLACEMENT("replacement") {
+            @Override
+            Invoice model() {
+                return replacement();
+            }
         };
 
         final String prefix;
@@ -167,6 +173,22 @@ class CiiGoldenFileTest {
                 seller().withoutBankDetails(), buyer(), references(), item, "EUR", Totals.calculate(item),
                 "Wird mit der korrigierten Rechnung verrechnet.", null,
                 new PrecedingInvoice("1001", LocalDate.of(2026, 11, 2)), "Falscher Stundensatz", List.of());
+    }
+
+    /**
+     * The invoice that replaces {@link #invoice(String)} after its {@link #cancellation()}: it refers to the
+     * cancelled invoice (BG-3) and has the text about it and the cancellation (BT-22).
+     */
+    static Invoice replacement() {
+        LineItem item = item(new BigDecimal("40"));
+        return new Invoice(InvoiceType.INVOICE, "1003", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
+                period(), seller(), buyer(), references(), item, "EUR", Totals.calculate(item),
+                "Zahlbar bis 31.12.2026 ohne Abzug.", "Rechnung 1003 vom 01.12.2026",
+                new PrecedingInvoice("1001", LocalDate.of(2026, 11, 2)),
+                "Diese Rechnung ersetzt Rechnung 1001 vom 02.11.2026, die mit Stornorechnung 1002 vom 01.12.2026"
+                        + " storniert wurde.", List.of(
+                        new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026",
+                                "%PDF-1.7 Stundennachweis".getBytes(StandardCharsets.US_ASCII))));
     }
 
     private static final String PAYMENT_REFERENCE = "Rechnung 1001 vom 02.11.2026";
