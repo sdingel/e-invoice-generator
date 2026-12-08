@@ -54,6 +54,11 @@ class HtmlCreatorTest {
         factory.newDocumentBuilder().parse(new InputSource(new StringReader(xhtml)));
     }
 
+    /** A row of the information block of the built-in template. */
+    private static String infoRow(String label, String value) {
+        return "<td class=\"label\">" + label + "</td><td>" + value + "</td>";
+    }
+
     @Nested
     class BuiltInTemplate {
 
@@ -63,7 +68,7 @@ class HtmlCreatorTest {
 
             assertThat(html)
                     .contains("Rechnung Nr. 302")
-                    .contains("Rechnungsdatum: 02.11.2026")
+                    .contains(infoRow("Rechnungsdatum", "02.11.2026"))
                     .contains("01.10.26 – 31.10.26")
                     .contains("37,50")
                     .contains("Stunden")
@@ -81,11 +86,12 @@ class HtmlCreatorTest {
             assertThat(create(TestData.invoice()))
                     .contains("Max Mustermann")
                     .contains("Musterstraße 1")
-                    .contains("D-12345 Musterstadt")
-                    .contains("USt-IdNr.: DE123456789")
+                    .contains("12345 Musterstadt")
+                    .doesNotContain("D-12345")
+                    .contains("USt-IdNr. DE123456789")
                     .contains("Bankverbindung")
-                    .contains("IBAN: DE89 3704 0044 0532 0130 00")
-                    .contains("BIC: COBADEFFXXX")
+                    .contains("IBAN DE89 3704 0044 0532 0130 00")
+                    .contains("BIC COBADEFFXXX")
                     .contains("max@example.com")
                     .contains("Tel. +49 000 0000000");
         }
@@ -97,7 +103,7 @@ class HtmlCreatorTest {
 
             String html = create(InvoiceBuilder.copyOf(TestData.invoice()).seller(seller).build());
 
-            assertThat(html).contains("Steuernummer: 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC:")
+            assertThat(html).contains("Steuernummer 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC")
                     .doesNotContain("Tel.");
         }
 
@@ -105,7 +111,7 @@ class HtmlCreatorTest {
         void containsBuyerItemAndAttachments() throws Exception {
             assertThat(create(TestData.invoice()))
                     .contains("Beispiel GmbH")
-                    .contains("z. Hd. Erika Musterfrau")
+                    .contains("Erika Musterfrau")
                     .contains("Beispielweg 2")
                     .contains("54321 Beispielstadt")
                     .contains("Beratungs- und Entwicklungsleistungen")
@@ -120,21 +126,54 @@ class HtmlCreatorTest {
             String html = create(withBuyer(new Buyer(buyer.name(), buyer.address(), buyer.customerNumber(), null,
                     null)));
 
-            assertThat(html).doesNotContain("z. Hd.");
+            assertThat(html).doesNotContain("Erika Musterfrau");
         }
 
         @Test
-        void showsTheReferencesBelowTheInvoiceDateAndTheContractInTheIntroSentence() throws Exception {
+        void showsTheContactOnALineOfItsOwnBelowTheCompanyNameWithoutZuHaenden() throws Exception {
+            String html = create(TestData.invoice());
+
+            assertThat(html).contains("Beispiel GmbH<br/>").contains("Erika Musterfrau<br/>").doesNotContain("z. Hd.");
+            assertThat(html.indexOf("Beispiel GmbH")).isLessThan(html.indexOf("Erika Musterfrau"));
+            assertThat(html.indexOf("Erika Musterfrau")).isLessThan(html.indexOf("Beispielweg 2"));
+        }
+
+        @Test
+        void hasNoSenderLineAboveTheRecipient() throws Exception {
+            assertThat(create(TestData.invoice())).doesNotContain("Max Mustermann, Musterstraße 1");
+        }
+
+        @Test
+        void showsNeitherCustomerNumberNorInvoiceEmailOfTheCustomer() throws Exception {
+            Buyer buyer = TestData.buyer();
+
+            assertThat(create(TestData.invoice()))
+                    .doesNotContain(buyer.customerNumber())
+                    .doesNotContain(buyer.email())
+                    .doesNotContain("Kundennummer");
+        }
+
+        @Test
+        void hasNoHintOnTheElectronicInvoice() throws Exception {
+            assertThat(create(TestData.invoice())).doesNotContainIgnoringCase("e-rechnung")
+                    .doesNotContainIgnoringCase("elektronisch").doesNotContainIgnoringCase("zugferd");
+        }
+
+        @Test
+        void showsTheReferencesInTheInformationBlockAndTheContractInTheIntroSentence() throws Exception {
             String html = create(TestData.invoice());
 
             assertThat(html)
-                    .contains("Ihre Bestellnummer: 4500012345")
-                    .contains("Ihre Referenz: ABC-123")
-                    .contains("Lieferantennummer: 70001234")
+                    .contains(infoRow("Ihre Bestellnummer", "4500012345"))
+                    .contains(infoRow("Ihre Referenz", "ABC-123"))
+                    .contains(infoRow("Lieferantennummer", "70001234"))
                     .doesNotContain("Unsere")
                     .doesNotContain("Vertrag:")
                     .contains("Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:");
-            assertThat(html.indexOf("Rechnungsdatum:")).isLessThan(html.indexOf("Ihre Bestellnummer:"));
+            // the date is the last line of the information block (DIN 5008)
+            assertThat(html.indexOf("Ihre Bestellnummer")).isLessThan(html.indexOf("Ihre Referenz"));
+            assertThat(html.indexOf("Ihre Referenz")).isLessThan(html.indexOf("Lieferantennummer"));
+            assertThat(html.indexOf("Lieferantennummer")).isLessThan(html.indexOf("Rechnungsdatum"));
             assertThat(html.indexOf("Rechnung Nr. 302")).isLessThan(html.indexOf("Gemäß unserem"));
         }
 
@@ -159,7 +198,7 @@ class HtmlCreatorTest {
                     .references(new References(null, "4500012345", null, null)).build();
 
             assertThat(create(invoice))
-                    .contains("Ihre Bestellnummer: 4500012345")
+                    .contains(infoRow("Ihre Bestellnummer", "4500012345"))
                     .doesNotContain("Vertrag")
                     .doesNotContain("Ihre Referenz")
                     .doesNotContain("Lieferantennummer");
@@ -197,7 +236,7 @@ class HtmlCreatorTest {
             assertThat(html)
                     .contains("Müller &amp; Söhne &lt;GmbH&gt;")
                     .contains("Beratung &amp; Entwicklung")
-                    .contains("z. Hd. &lt;Chef&gt;")
+                    .contains("&lt;Chef&gt;<br/>")
                     .contains("Gemäß unserem Vertrag &lt;A&amp;B&gt; werden")
                     .doesNotContain("<GmbH>");
             assertWellFormedXhtml(html);
@@ -221,7 +260,7 @@ class HtmlCreatorTest {
                     .contains("<title>Stornorechnung Nr. 310</title>")
                     .contains("<meta name=\"subject\" content=\"Stornorechnung Nr. 310\"/>")
                     .contains("<p class=\"title\">Stornorechnung Nr. 310</p>")
-                    .contains("Rechnungsdatum: 01.12.2026")
+                    .contains(infoRow("Rechnungsdatum", "01.12.2026"))
                     .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
                     .doesNotContain("in Rechnung gestellt")
                     .doesNotContain("Grund der Stornierung")

@@ -4,6 +4,7 @@ import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.pdfAProb
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Attachment;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 
 import org.apache.pdfbox.Loader;
@@ -164,10 +166,43 @@ class PdfCreatorTest {
         @Test
         void fitsOnOnePageWithAllReferences() throws IOException {
             assertThat(TestData.invoice().references()).hasNoNullFieldsOrProperties();
-            assertThat(text(examplePdf)).contains("Lieferantennummer: 70001234");
+            assertThat(text(examplePdf)).contains("Lieferantennummer 70001234");
             try (PDDocument document = Loader.loadPDF(examplePdf)) {
                 assertThat(document.getNumberOfPages()).isEqualTo(1);
             }
+        }
+
+        /**
+         * DIN 5008 form B, so that the recipient fits the window of a window envelope: the recipient in the address
+         * zone (from 62.7 mm to 90 mm from the top, text from 25 mm to 105 mm from the left), the information block
+         * from 125 mm from the left and 50 mm from the top, the title below the address field.
+         */
+        @Test
+        void placesRecipientAndInformationBlockAsInDin5008FormB() throws IOException {
+            List<TextLine> lines = TextLine.of(examplePdf);
+
+            List<TextLine> recipient = TextLine.find(lines, "Beispiel GmbH", "Erika Musterfrau",
+                    "Beispielweg 2", "54321 Beispielstadt");
+            assertThat(recipient).hasSize(4).allSatisfy(line -> {
+                assertThat(line.left()).isCloseTo(25, within(0.5));
+                assertThat(line.right()).isLessThan(105);
+                assertThat(line.top()).isBetween(62.7, 90.0);
+                assertThat(line.baseline()).isBetween(62.7, 90.0);
+            });
+            assertThat(recipient.get(0).top()).isLessThan(62.7 + 3);
+            assertThat(recipient).isSortedAccordingTo(Comparator.comparingDouble(TextLine::baseline));
+
+            List<TextLine> information = TextLine.find(lines, "Ihre Bestellnummer 4500012345",
+                    "Ihre Referenz ABC-123", "Lieferantennummer 70001234", "Rechnungsdatum 02.11.2026");
+            assertThat(information).hasSize(4).allSatisfy(line -> {
+                assertThat(line.left()).isCloseTo(125, within(0.5));
+                assertThat(line.right()).isLessThanOrEqualTo(200);
+            });
+            assertThat(information.get(0).top()).isBetween(50.0, 50.0 + 3);
+
+            TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
+            assertThat(title.top()).isGreaterThan(90).isLessThan(102);
+            assertThat(title.left()).isCloseTo(25, within(0.5));
         }
 
         @Test
