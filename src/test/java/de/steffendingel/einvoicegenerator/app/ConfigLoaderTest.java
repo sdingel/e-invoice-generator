@@ -14,6 +14,7 @@ import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.business.TimesheetSelection;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 
@@ -763,6 +764,69 @@ class ConfigLoaderTest {
                     .isInstanceOf(ConfigException.class).hasMessageContaining("file is empty");
             assertThatThrownBy(() -> loader().loadCustomers(broken))
                     .isInstanceOf(ConfigException.class).hasMessageContaining("broken.yaml");
+        }
+    }
+
+    /** {@code timesheetDir} in {@code settings.yaml} and {@code timesheet} of a customer (#116). */
+    @Nested
+    class Timesheets {
+
+        @Test
+        void theTimesheetDirectoryIsOptionalAndResolvedLikeTheOtherPaths() throws Exception {
+            Path none = write("none.yaml", SELLER + "outputDir: out\n");
+            Path tilde = write("tilde.yaml", SELLER + "outputDir: out\ntimesheetDir: ~/Downloads\n");
+            Path relative = write("relative.yaml", SELLER + "outputDir: out\ntimesheetDir: nachweise\n");
+
+            assertThat(loader().loadSettings(none).timesheetDir()).isNull();
+            // not checked: it may be created later or be on a drive that is not mounted
+            assertThat(loader().loadSettings(tilde).timesheetDir()).isEqualTo(home.resolve("Downloads").toAbsolutePath());
+            assertThat(loader().loadSettings(relative).timesheetDir())
+                    .isEqualTo(configDir.resolve("nachweise").toAbsolutePath());
+        }
+
+        @Test
+        void readsTheTimesheetOfACustomerAndResolvesItsDirectory() throws Exception {
+            Path file = write("customers.yaml", CUSTOMER + """
+                        timesheet:
+                          directory: ~/Timesheets/beispiel
+                          fileName: " Tätigkeitsbericht*{from:yyyy-MM}*.pdf "
+                          mustContain:
+                            - "Beispiel GmbH"
+                            - "{from:MMMM yyyy}"
+                          locale: en
+                    """);
+
+            TimesheetSelection timesheet = loader().loadCustomers(file).get(0).timesheet();
+
+            assertThat(timesheet).isEqualTo(new TimesheetSelection(
+                    home.resolve("Timesheets/beispiel").toAbsolutePath().toString(),
+                    "Tätigkeitsbericht*{from:yyyy-MM}*.pdf", List.of("Beispiel GmbH", "{from:MMMM yyyy}"), "en"));
+        }
+
+        @Test
+        void theTimesheetOfACustomerIsOptionalAndARelativeDirectoryIsRelativeToTheCustomersFile() throws Exception {
+            Path none = write("none.yaml", CUSTOMER);
+            Path relative = write("relative.yaml", CUSTOMER + "    timesheet:\n      directory: nachweise\n");
+
+            assertThat(loader().loadCustomers(none).get(0).timesheet()).isEqualTo(TimesheetSelection.NONE);
+            assertThat(loader().loadCustomers(relative).get(0).timesheet())
+                    .isEqualTo(new TimesheetSelection(configDir.resolve("nachweise").toAbsolutePath().toString(), null,
+                            null, null));
+        }
+
+        @Test
+        void reportsAnInvalidTimesheetOfACustomer() throws IOException {
+            Path locale = write("locale.yaml", CUSTOMER + "    timesheet:\n      locale: xx\n");
+            Path pattern = write("pattern.yaml", CUSTOMER + "    timesheet:\n      mustContain: [\"{from:HH:mm}\"]\n");
+            Path typo = write("typo.yaml", CUSTOMER + "    timesheet:\n      mustContains: [\"Beispiel\"]\n");
+
+            assertThatThrownBy(() -> loader().loadCustomers(locale)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("locale.yaml: customers[0].timesheet: unknown locale: xx");
+            assertThatThrownBy(() -> loader().loadCustomers(pattern)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].timesheet: the date pattern in mustContain cannot format a"
+                            + " date: {from:HH:mm}");
+            assertThatThrownBy(() -> loader().loadCustomers(typo)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("customers[0].timesheet.mustContains: Unrecognized field");
         }
     }
 }
