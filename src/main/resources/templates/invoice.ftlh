@@ -169,18 +169,18 @@
 
   /* Footer on every page: three blocks of three lines (sender, contact, tax and bank details) without headings,
      each only as wide as its longest line. The space left is shared by the gaps between them (2 parts each) and
-     the gap before the red square (1 part), which ends at the right margin. */
+     the gap before the green square (1 part), which ends at the right margin. */
   .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt;
             border-top: 0.75pt solid #b3b3b3; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; white-space: nowrap; }
   .footer td.gap { width: 40%; }
   .footer td.gap-mark { width: 20%; }
-  /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
-     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is 4/19 of the height of
-     the logo (48.42 pt) */
+  /* the green square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
+     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is the height of the capitals
+     of the footer text (0.6416 em of 10 pt) */
   .footer .mark { vertical-align: bottom; }
-  .footer .mark div { width: 10.19pt; height: 10.19pt; background: #e01010; margin-left: auto;
+  .footer .mark div { width: 6.42pt; height: 6.42pt; background: #1aa02e; margin-left: auto;
                       margin-bottom: 3.585pt; }
 </style>
 </head>
