@@ -158,16 +158,19 @@
   .attachments { margin-top: 34.8pt; }
   .attachments .label { font-weight: bold; }
 
-  /* Footer on every page: three blocks of three lines (sender, contact, tax and bank details) without headings; its
-     columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
+  /* Footer on every page: three blocks of three lines (sender, contact, tax and bank details) without headings,
+     each only as wide as its longest line. The space left is shared by the gaps between them (2 parts each) and
+     the gap before the red square (1 part), which ends at the right margin. */
   .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt;
             border-top: 0.75pt solid #b3b3b3; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
-  .footer td { vertical-align: top; padding: 0; }
+  .footer td { vertical-align: top; padding: 0; white-space: nowrap; }
+  .footer td.gap { width: 40%; }
+  .footer td.gap-mark { width: 20%; }
   /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
      line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is 4/19 of the height of
      the logo (48.42 pt) */
-  .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
+  .footer .mark { vertical-align: bottom; }
   .footer .mark div { width: 10.19pt; height: 10.19pt; background: #e01010; margin-left: auto;
                       margin-bottom: 3.585pt; }
 </style>
@@ -175,30 +178,33 @@
 <body>
 
 <div class="footer">
+  <#-- one div per line: with <br/>, the space before </td> would count in the width of the column -->
   <table>
     <tr>
-      <td style="width: 50mm">
-        ${seller.name}<br/>
-        ${seller.address.street}<br/>
-        ${seller.address.zip} ${seller.address.city}
-      </td>
-      <td style="width: 50mm">
-        <#if seller.phone??>Tel.: ${seller.phone}<br/></#if>
-        <#-- display only (not in the XML, which has only one phone number): -->
-        Mobil: +49 000 1111111<br/>
-        ${seller.email}
-      </td>
       <td>
-        <#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if>
+        <div>${seller.name}</div>
+        <div>${seller.address.street}</div>
+        <div>${seller.address.zip} ${seller.address.city}</div>
+      </td>
+      <td class="gap"></td>
+      <td>
+        <#if seller.phone??><div>Tel.: ${seller.phone}</div></#if>
+        <#-- display only (not in the XML, which has only one phone number): -->
+        <div>Mobil: +49 000 1111111</div>
+        <div>${seller.email}</div>
+      </td>
+      <td class="gap"></td>
+      <td>
+        <div><#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if></div>
         <#-- a cancellation has no bank details: it asks for no transfer -->
         <#if seller.iban??>
-        <br/>
         <#-- display only (not in the XML): -->
-        Beispielbank Musterstadt<br/>
+        <div>Beispielbank Musterstadt</div>
         <#-- the BIC (seller.bic) is not shown: an IBAN is enough for SEPA transfers -->
-        IBAN: ${format.iban(seller.iban)}
+        <div>IBAN: ${format.iban(seller.iban)}</div>
         </#if>
       </td>
+      <td class="gap-mark"></td>
       <td class="mark"><div></div></td>
     </tr>
   </table>

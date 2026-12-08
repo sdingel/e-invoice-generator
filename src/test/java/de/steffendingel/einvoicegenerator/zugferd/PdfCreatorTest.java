@@ -225,6 +225,18 @@ class PdfCreatorTest {
             // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
             TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt max@example.com IBAN: DE89 3704 0044 0532 0130 00");
             assertThat(lastFooterLine.baseline()).isBetween(297 - 10 - 2.5, 297 - 10 - 0.5);
+
+            // the blocks of the footer, each as wide as its longest line, with equal gaps between them
+            List<TextLine> sender = TextLine.find(TextLine.of(examplePdf, 0, 65), "Max Mustermann", "Musterstraße 1",
+                    "12345 Musterstadt");
+            List<TextLine> contact = TextLine.find(TextLine.of(examplePdf, 65, 120), "Tel.: +49 000 0000000",
+                    "Mobil: +49 000 1111111", "max@example.com");
+            List<TextLine> bank = TextLine.find(TextLine.of(examplePdf, 120, 210), "USt-IdNr.: DE123456789",
+                    "IBAN: DE89 3704 0044 0532 0130 00");
+            double firstGap = contact.get(0).left() - sender.stream().mapToDouble(TextLine::right).max().orElseThrow();
+            double secondGap = bank.get(0).left() - contact.stream().mapToDouble(TextLine::right).max().orElseThrow();
+            assertThat(sender.get(0).left()).isCloseTo(25, within(0.5));
+            assertThat(firstGap).isGreaterThan(10).isCloseTo(secondGap, within(0.3));
         }
 
         @Test
