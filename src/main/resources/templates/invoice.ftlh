@@ -100,36 +100,35 @@
   body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.15; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
-  /* Typography: three clearly different sizes (15 pt title, 12 pt text, 10 pt letterhead, information block,
-     table headings and footer), black text and one grey (#a6a6a6, that of the logo) for thin lines only */
+  /* Typography: two sizes, 12 pt for the text and 10 pt for the sender in the letterhead, the table headings and
+     the footer. Bold only for the title, the table headings, the total and the heading of the attachments.
+     All text black, all lines grey (#ababab). */
 
   /* Letterhead: the sender aligned with the information block (125 mm from the left), the logo to the left of
      it, ending 4 mm before the sender (right: 210 mm - 121 mm) */
   .letterhead { position: absolute; top: 0; left: 125mm; width: 65mm; font-size: 10pt; line-height: 1.3; }
-  .letterhead .name { font-weight: bold; }
   .logo { position: absolute; top: 0; right: 89mm; }
-  /* Only the height is fixed (that of the four lines of the sender); the width follows the aspect ratio of the
-     logo */
-  .logo img { height: 18mm; }
+  /* Only the height is fixed: that of the four lines of the sender (4 x 10 pt x 1.3); the width follows the
+     aspect ratio of the logo */
+  .logo img { height: 52pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
   .recipient { position: absolute; top: 52.7mm; left: 25mm; width: 80mm; }
 
   /* Information block (page: 125 mm from the left, 50 mm from the top) */
-  table.info { position: absolute; top: 40mm; left: 125mm; width: 65mm; border-collapse: collapse;
-               font-size: 10pt; line-height: 1.3; }
+  table.info { position: absolute; top: 40mm; left: 125mm; width: 65mm; border-collapse: collapse; }
   table.info td { padding: 0 0 1pt 0; vertical-align: top; }
   table.info td.label { padding-right: 4mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 98.5 mm from the top) */
   .content { padding-top: 85.5mm; }
-  .title { font-size: 15pt; font-weight: bold; margin-bottom: 8pt; }
+  .title { font-weight: bold; margin-bottom: 8pt; }
 
   /* Line items */
   table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
   table.items th { font-size: 10pt; font-weight: bold; text-align: left;
-                   padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #000000; }
-  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.5pt solid #a6a6a6; }
+                   padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #ababab; }
+  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.5pt solid #ababab; }
   table.items th.first, table.items td.first { padding-left: 0; }
   table.items .num { text-align: right; white-space: nowrap; }
 
@@ -139,7 +138,7 @@
   table.totals td { padding: 3pt 0 3pt 0; }
   table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
   table.totals tr.total td { font-weight: bold; padding-top: 6pt;
-                             border-top: 1pt solid #000000; }
+                             border-top: 0.75pt solid #ababab; }
 
   .payment { margin-top: 18pt; }
 
@@ -148,10 +147,9 @@
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
   .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt; line-height: 1.3;
-            border-top: 0.5pt solid #a6a6a6; padding-top: 6pt; }
+            border-top: 0.5pt solid #ababab; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; }
-  .footer .heading { font-weight: bold; }
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
   .footer .mark div { width: 3.3mm; height: 3.3mm; background: #e2231a; margin-left: auto; }
 </style>
@@ -162,13 +160,12 @@
   <table>
     <tr>
       <td style="width: 50mm">
-        <div class="heading">${seller.name}</div>
+        ${seller.name}<br/>
         ${seller.address.street}<br/>
         ${seller.address.zip} ${seller.address.city}<br/>
         <#if seller.vatId??>USt-IdNr. ${seller.vatId}<#else>Steuernummer ${seller.taxNumber}</#if>
       </td>
       <td style="width: 50mm">
-        <div class="heading">Kontakt</div>
         <#if seller.phone??>Tel. ${seller.phone}<br/></#if>
         <#-- display only (not in the XML, which has only one phone number): -->
         Mobil +49 000 1111111<br/>
@@ -179,7 +176,6 @@
       <td>
         <#-- a cancellation has no bank details: it asks for no transfer -->
         <#if seller.iban??>
-        <div class="heading">Bankverbindung</div>
         <#-- display only (not in the XML): -->
         Beispielbank Musterstadt<br/>
         IBAN ${format.iban(seller.iban)}<br/>

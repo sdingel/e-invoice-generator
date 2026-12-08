@@ -600,7 +600,7 @@ the next invoice (with the prefix of a dry run before its number) without using 
   start-up. Other files, URLs and style sheets cannot be used; the invoice is then rejected, because the
   resource would otherwise be left out silently.
 - A cancellation has no bank details (`invoice.seller.iban` is missing): the built-in template leaves out the
-  whole block "Bankverbindung".
+  bank details (bank, IBAN, BIC) in the footer.
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so

@@ -89,7 +89,7 @@ class HtmlCreatorTest {
                     .contains("12345 Musterstadt")
                     .doesNotContain("D-12345")
                     .contains("USt-IdNr. DE123456789")
-                    .contains("Bankverbindung")
+                    .contains("Beispielbank Musterstadt")
                     .contains("IBAN DE89 3704 0044 0532 0130 00")
                     .contains("BIC COBADEFFXXX")
                     .contains("max@example.com")
@@ -273,7 +273,7 @@ class HtmlCreatorTest {
         @Test
         void hasNoBankDetails() throws Exception {
             assertThat(create(TestData.cancellation()))
-                    .doesNotContain("Bankverbindung")
+                    .doesNotContain("Beispielbank")
                     .doesNotContain("IBAN")
                     .doesNotContain("BIC");
         }
