@@ -68,12 +68,12 @@
   margin), the right margin is 20 mm. The information block starts at 62.7 mm like the recipient (DIN 5008:
   50 mm; aligned with the recipient, because the zone above it stays empty), right-aligned (its longest line
   ends at the right margin) and within the zone from 125 mm from the left. The letterhead (logo and sender)
-  starts at 15 mm (the top page margin) and is right-aligned too, independently of the information block.
+  starts at 17 mm (the top page margin) and is right-aligned too, independently of the information block.
   The title starts at about 104.5 mm, one empty line below the address field; the attachments follow the text. The footer
-  ends 10 mm above the bottom edge of the page and is repeated on every page; a longer invoice continues on
-  the next page, whose text starts at 15 mm.
-  Because of the top page margin of 15 mm, "top" of absolutely positioned elements is 15 mm less than the
-  position on the page (e.g. top: 47.7mm for 62.7 mm).
+  ends 12 mm above the bottom edge of the page and is repeated on every page; a longer invoice continues on
+  the next page, whose text starts at 17 mm.
+  Because of the top page margin of 17 mm, "top" of absolutely positioned elements is 17 mm less than the
+  position on the page (e.g. top: 45.7mm for 62.7 mm).
 
   Customer number: the customer number (buyer.customerNumber, BT-46) is always in the XML, but this template
   does not show it: it is a technical key for reading invoices. To show it, add a row to the information
@@ -99,9 +99,9 @@
     size: A4;
     /* Left/right page margins are implemented as body padding: openhtmltopdf clips everything
        outside the page content area, but the letterhead sits in the top margin. */
-    margin: 15mm 0 33mm 0;
-    /* the footer ends 10 mm above the bottom edge of the page and grows upwards */
-    @bottom-center { content: element(footer); vertical-align: bottom; padding-bottom: 10mm; }
+    margin: 17mm 0 35mm 0;
+    /* the footer ends 12 mm above the bottom edge of the page and grows upwards */
+    @bottom-center { content: element(footer); vertical-align: bottom; padding-bottom: 12mm; }
   }
   body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.4; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
@@ -122,17 +122,17 @@
   table.letterhead td.logo img { display: block; margin-top: 4pt; height: 48.42pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
-  .recipient { position: absolute; top: 47.7mm; left: 25mm; width: 80mm; }
+  .recipient { position: absolute; top: 45.7mm; left: 25mm; width: 80mm; }
 
   /* Information block, only as wide as needed and right-aligned; its top is aligned with the recipient (page:
      62.7 mm from the top) */
-  table.info { position: absolute; top: 47.7mm; right: 20mm; border-collapse: collapse; }
+  table.info { position: absolute; top: 45.7mm; right: 20mm; border-collapse: collapse; }
   table.info td { padding: 0; vertical-align: top; }
   table.info td.label { padding-right: 2mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 104.5 mm from the top; one empty line of 12 pt x 1.4
      more than the end of the address field) */
-  .content { padding-top: 86.4mm; }
+  .content { padding-top: 84.4mm; }
   .title { font-weight: bold; margin-bottom: 8pt; }
 
   /* Line items. Widths of the columns (without the left padding of 2 mm of all but the first, 4 mm of the unit):

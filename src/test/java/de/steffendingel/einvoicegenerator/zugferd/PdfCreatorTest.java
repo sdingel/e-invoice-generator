@@ -176,8 +176,8 @@ class PdfCreatorTest {
          * DIN 5008 form B, so that the recipient fits the window of a window envelope: the recipient in the address
          * zone (from 62.7 mm to 90 mm from the top, text from 25 mm to 105 mm from the left), the information block
          * aligned with the top of the recipient, right-aligned within the zone from 125 mm from the left, the
-         * letterhead right-aligned at the top page margin of 15 mm, the title below the address field, the
-         * attachments below the text and the footer 10 mm above the bottom edge of the page.
+         * letterhead right-aligned at the top page margin of 17 mm, the title below the address field, the
+         * attachments below the text and the footer 12 mm above the bottom edge of the page.
          */
         @Test
         void placesRecipientAndInformationBlockAsInDin5008FormB() throws IOException {
@@ -208,7 +208,7 @@ class PdfCreatorTest {
             assertThat(information.get(0).baseline()).isCloseTo(recipient.get(0).baseline(), within(0.1));
 
             // the letterhead at the top page margin, right-aligned independently of the information block
-            assertThat(TextLine.find(lines, "Max Mustermann").top()).isBetween(15.0, 15.0 + 3);
+            assertThat(TextLine.find(lines, "Max Mustermann").top()).isBetween(17.0, 17.0 + 3);
             assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
 
             TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
@@ -222,9 +222,9 @@ class PdfCreatorTest {
             TextLine thanks = lines.get(lines.indexOf(attachments) - 1);
             assertThat(attachments.top() - thanks.baseline()).isGreaterThan(13);
 
-            // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
+            // the last line of the footer ends about 12 mm above the bottom edge (line box of 10 pt x 1.4)
             TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt max@example.com IBAN: DE89 3704 0044 0532 0130 00");
-            assertThat(lastFooterLine.baseline()).isBetween(297 - 10 - 2.5, 297 - 10 - 0.5);
+            assertThat(lastFooterLine.baseline()).isBetween(297 - 12 - 2.5, 297 - 12 - 0.5);
 
             // the blocks of the footer, each as wide as its longest line, with equal gaps between them
             List<TextLine> sender = TextLine.find(TextLine.of(examplePdf, 0, 65), "Max Mustermann", "Musterstraße 1",
