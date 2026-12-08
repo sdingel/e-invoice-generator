@@ -551,9 +551,9 @@ number. For such customers, `customers.yaml` takes an optional block `references
 | Key | Dialog | Built-in template | XML (EN 16931) |
 |---|---|---|---|
 | `contract` | Contract | Gemäß unserem … werden folgende Leistungen in Rechnung gestellt: | BT-12, `ContractReferencedDocument` |
-| `orderNumber` | Order number | Ihre Bestellnummer … (information block) | BT-13, `BuyerOrderReferencedDocument` |
-| `buyerReference` | Buyer reference | Ihre Referenz … (information block) | BT-10, `BuyerReference` |
-| `supplierNumber` | Supplier number | Lieferantennummer … (information block) | BT-29, `SellerTradeParty/ID` |
+| `orderNumber` | Order number | Ihre Bestellnummer: … (information block) | BT-13, `BuyerOrderReferencedDocument` |
+| `buyerReference` | Buyer reference | Ihre Referenz: … (information block) | BT-10, `BuyerReference` |
+| `supplierNumber` | Supplier number | Lieferantennummer: … (information block) | BT-29, `SellerTradeParty/ID` |
 
 - The values are free text without format checks; leading and trailing spaces are removed. Write them in
   quotes: unquoted, YAML would read `0070001234` as a number (the tool rejects that).

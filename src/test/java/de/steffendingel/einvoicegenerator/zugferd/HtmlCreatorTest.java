@@ -56,7 +56,7 @@ class HtmlCreatorTest {
 
     /** A row of the information block of the built-in template. */
     private static String infoRow(String label, String value) {
-        return "<td class=\"label\">" + label + "</td><td>" + value + "</td>";
+        return "<td class=\"label\">" + label + ":</td><td>" + value + "</td>";
     }
 
     @Nested

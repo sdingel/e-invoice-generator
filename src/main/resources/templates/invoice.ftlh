@@ -68,7 +68,7 @@
   50 mm; aligned with the recipient, because the zone above it stays empty), right-aligned (its longest line
   ends at the right margin) and within the zone from 125 mm from the left. The letterhead (logo and sender)
   starts at 15 mm (the top page margin) and is right-aligned too, independently of the information block.
-  The title starts at about 98.5 mm, below the address field; the attachments follow the text. The footer
+  The title starts at about 104.5 mm, one empty line below the address field; the attachments follow the text. The footer
   ends 10 mm above the bottom edge of the page and is repeated on every page; a longer invoice continues on
   the next page, whose text starts at 15 mm.
   Because of the top page margin of 15 mm, "top" of absolutely positioned elements is 15 mm less than the
@@ -77,7 +77,7 @@
   Customer number: the customer number (buyer.customerNumber, BT-46) is always in the XML, but this template
   does not show it: it is a technical key for reading invoices. To show it, add a row to the information
   block, e.g.:
-    <tr><td class="label">Kundennummer</td><td>${buyer.customerNumber}</td></tr>
+    <tr><td class="label">Kundennummer:</td><td>${buyer.customerNumber}</td></tr>
 
   Missing optional values: ${x!} prints nothing, <#if x??>...</#if> tests for presence.
   Text is escaped automatically (.ftlh), e.g. "&" becomes "&amp;".
@@ -127,8 +127,9 @@
   table.info td { padding: 0; vertical-align: top; }
   table.info td.label { padding-right: 4mm; white-space: nowrap; }
 
-  /* Title and text below the address field (page: about 98.5 mm from the top) */
-  .content { padding-top: 80.5mm; }
+  /* Title and text below the address field (page: about 104.5 mm from the top; one empty line of 12 pt x 1.4
+     more than the end of the address field) */
+  .content { padding-top: 86.4mm; }
   .title { font-weight: bold; margin-bottom: 8pt; }
 
   /* Line items */
@@ -149,8 +150,9 @@
 
   .payment { margin-top: 18pt; }
 
-  /* Attachments below the text, in the flow, so that a longer invoice continues on the next page */
-  .attachments { margin-top: 18pt; }
+  /* Attachments below the text, in the flow, so that a longer invoice continues on the next page; one empty
+     line (12 pt x 1.4) more than the space before the payment terms */
+  .attachments { margin-top: 34.8pt; }
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
@@ -221,16 +223,16 @@
 
 <table class="info">
   <#if references.orderNumber??>
-  <tr><td class="label">Ihre Bestellnummer</td><td>${references.orderNumber}</td></tr>
+  <tr><td class="label">Ihre Bestellnummer:</td><td>${references.orderNumber}</td></tr>
   </#if>
   <#if references.buyerReference??>
-  <tr><td class="label">Ihre Referenz</td><td>${references.buyerReference}</td></tr>
+  <tr><td class="label">Ihre Referenz:</td><td>${references.buyerReference}</td></tr>
   </#if>
   <#if references.supplierNumber??>
-  <tr><td class="label">Lieferantennummer</td><td>${references.supplierNumber}</td></tr>
+  <tr><td class="label">Lieferantennummer:</td><td>${references.supplierNumber}</td></tr>
   </#if>
   <#-- the date is the last line of the information block (DIN 5008) -->
-  <tr><td class="label">Rechnungsdatum</td><td>${format.date(invoice.invoiceDate)}</td></tr>
+  <tr><td class="label">Rechnungsdatum:</td><td>${format.date(invoice.invoiceDate)}</td></tr>
 </table>
 
 <div class="content">

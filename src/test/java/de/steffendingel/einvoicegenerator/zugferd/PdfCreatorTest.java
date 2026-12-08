@@ -166,7 +166,7 @@ class PdfCreatorTest {
         @Test
         void fitsOnOnePageWithAllReferences() throws IOException {
             assertThat(TestData.invoice().references()).hasNoNullFieldsOrProperties();
-            assertThat(text(examplePdf)).contains("Lieferantennummer 70001234");
+            assertThat(text(examplePdf)).contains("Lieferantennummer: 70001234");
             try (PDDocument document = Loader.loadPDF(examplePdf)) {
                 assertThat(document.getNumberOfPages()).isEqualTo(1);
             }
@@ -195,8 +195,8 @@ class PdfCreatorTest {
             assertThat(recipient.get(0).top()).isLessThan(62.7 + 3);
             assertThat(recipient).isSortedAccordingTo(Comparator.comparingDouble(TextLine::baseline));
 
-            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Ihre Bestellnummer 4500012345",
-                    "Ihre Referenz ABC-123", "Lieferantennummer 70001234", "Rechnungsdatum 02.11.2026");
+            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Ihre Bestellnummer: 4500012345",
+                    "Ihre Referenz: ABC-123", "Lieferantennummer: 70001234", "Rechnungsdatum: 02.11.2026");
             assertThat(information).hasSize(4).allSatisfy(line -> {
                 assertThat(line.left()).isGreaterThanOrEqualTo(125);
                 assertThat(line.right()).isLessThanOrEqualTo(190 + 0.5);
@@ -212,7 +212,7 @@ class PdfCreatorTest {
             assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
 
             TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
-            assertThat(title.top()).isGreaterThan(90).isLessThan(102);
+            assertThat(title.top()).isGreaterThan(100).isLessThan(108);
             assertThat(title.left()).isCloseTo(25, within(0.5));
 
             // the attachments below the payment terms
