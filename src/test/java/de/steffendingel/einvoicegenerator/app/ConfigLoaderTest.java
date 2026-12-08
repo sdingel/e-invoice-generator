@@ -134,7 +134,7 @@ class ConfigLoaderTest {
             assertThat(first.timesheet()).isEqualTo(TimesheetSelection.NONE);
             assertThat(second.timesheet()).isEqualTo(new TimesheetSelection(
                     home.resolve("Timesheets/muster").toAbsolutePath().toString(), "Stundennachweis*{from:yyyy-MM}*.pdf",
-                    List.of("Muster AG", "{from:MMMM yyyy}"), "de"));
+                    List.of("Muster AG", "{from:MMMM yyyy}"), "de", null));
         }
     }
 
@@ -798,14 +798,17 @@ class ConfigLoaderTest {
                           mustContain:
                             - "Beispiel GmbH"
                             - "{from:MMMM yyyy}"
-                          locale: en
+                          locale: de
+                          monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]
                     """);
 
             TimesheetSelection timesheet = loader().loadCustomers(file).get(0).timesheet();
 
             assertThat(timesheet).isEqualTo(new TimesheetSelection(
                     home.resolve("Timesheets/beispiel").toAbsolutePath().toString(),
-                    "Tätigkeitsbericht*{from:yyyy-MM}*.pdf", List.of("Beispiel GmbH", "{from:MMMM yyyy}"), "en"));
+                    "Tätigkeitsbericht*{from:yyyy-MM}*.pdf", List.of("Beispiel GmbH", "{from:MMMM yyyy}"), "de",
+                    List.of("Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.",
+                            "Dez.")));
         }
 
         @Test
@@ -816,7 +819,7 @@ class ConfigLoaderTest {
             assertThat(loader().loadCustomers(none).get(0).timesheet()).isEqualTo(TimesheetSelection.NONE);
             assertThat(loader().loadCustomers(relative).get(0).timesheet())
                     .isEqualTo(new TimesheetSelection(configDir.resolve("nachweise").toAbsolutePath().toString(), null,
-                            null, null));
+                            null, null, null));
         }
 
         @Test
@@ -824,6 +827,10 @@ class ConfigLoaderTest {
             Path locale = write("locale.yaml", CUSTOMER + "    timesheet:\n      locale: xx\n");
             Path pattern = write("pattern.yaml", CUSTOMER + "    timesheet:\n      mustContain: [\"{from:HH:mm}\"]\n");
             Path typo = write("typo.yaml", CUSTOMER + "    timesheet:\n      mustContains: [\"Beispiel\"]\n");
+            Path eleven = write("eleven.yaml", CUSTOMER
+                    + "    timesheet:\n      monthAbbreviations: [a, b, c, d, e, f, g, h, i, j, k]\n");
+            Path empty = write("empty.yaml", CUSTOMER
+                    + "    timesheet:\n      monthAbbreviations: [a, b, c, d, e, f, g, h, i, j, k, \"\"]\n");
 
             assertThatThrownBy(() -> loader().loadCustomers(locale)).isInstanceOf(ConfigException.class)
                     .hasMessageContaining("locale.yaml: customers[0].timesheet: unknown locale: xx");
@@ -832,6 +839,12 @@ class ConfigLoaderTest {
                             + " date: {from:HH:mm}");
             assertThatThrownBy(() -> loader().loadCustomers(typo)).isInstanceOf(ConfigException.class)
                     .hasMessageContaining("customers[0].timesheet.mustContains: Unrecognized field");
+            assertThatThrownBy(() -> loader().loadCustomers(eleven)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("eleven.yaml: customers[0].timesheet: monthAbbreviations must have 12"
+                            + " entries, January to December, but has 11");
+            assertThatThrownBy(() -> loader().loadCustomers(empty)).isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("empty.yaml: customers[0].timesheet: monthAbbreviations: the entry for"
+                            + " December must not be empty");
         }
     }
 }

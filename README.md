@@ -762,6 +762,7 @@ timesheetDir: ~/Downloads     # optional: directory of the timesheets
         - "{from:MMMM yyyy}"                    # "Oktober 2026"
         # e.g. Jira: "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}" → "Zeitraum: 01/Okt./26 - 31/Okt./26"
       locale: de                                # language of month names in the patterns, default de
+      monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]  # for MMM
 ```
 
 - **Directory:** paths as in `settings.yaml` (`~/`, or relative to the configuration file). Only the files
@@ -787,6 +788,14 @@ timesheetDir: ~/Downloads     # optional: directory of the timesheets
   [display formats](#display-formats) of the invoice do not depend on a language. Java abbreviates German
   months as Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sept., Okt., Nov., Dez.; another program may
   abbreviate them differently (Jira writes "Okt.", but for other months check a real timesheet).
+- **`monthAbbreviations`:** the abbreviated month names for `MMM` and `LLL`, exactly 12 entries from January to
+  December, if another program abbreviates differently than Java. Example: a timesheet says
+  `Zeitraum: 01/Sep./26 - 30/Sep./26`, because the program that writes it uses older locale data of Java, which
+  abbreviates September as "Sep."; Java 17 and newer write "Sept.". With the pattern
+  `Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}` every month except September matches; with the list in the
+  example above, all months match. The list replaces only the abbreviations (in `fileName` and `mustContain`);
+  full month names (`MMMM`, `LLLL`) and day names still come from `locale`. Without it, `locale` provides all
+  names. Fewer or more than 12 entries, or an empty one, are an error at start-up.
 - The same applies to a [dry run](#dry-run).
 
 ## Storage and file names

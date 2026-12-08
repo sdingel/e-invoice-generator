@@ -787,7 +787,14 @@ Further design decisions:
   `DateTimeFormatter` patterns in the language of `timesheet.locale` (default `de`); this is **the only place
   where a locale is used**, and it affects only the comparison with the timesheet, never the invoice. Unknown
   language tags (not in `Locale.getAvailableLocales()`) and patterns that cannot format a date are errors when
-  `customers.yaml` is loaded. The file name pattern knows only `*` and `?` (no character classes), ignores case
+  `customers.yaml` is loaded. The abbreviated month names depend on the CLDR data of the Java version (Java 17
+  writes German "Sept.", older data "Sep."), and other programs may use other data; no Java option fixes this
+  for one pattern (`java.locale.providers=COMPAT` gives yet other names and is removed in Java 23, a locale
+  provider of our own would affect the whole JVM). So `timesheet.monthAbbreviations` (optional, exactly 12
+  non-blank entries) replaces them: `PeriodPattern` splits the date pattern at every `MMM` and `LLL` outside of
+  quoted text and builds the formatter with `DateTimeFormatterBuilder.appendPattern` for the rest and
+  `appendText(MONTH_OF_YEAR, Map)` for the month; the builder keeps optional sections (`[...]`) across the calls.
+  Full month names and day names still come from the locale. The file name pattern knows only `*` and `?` (no character classes), ignores case
   and compares NFC-normalized names, because macOS stores umlauts decomposed; the dates filled in are literal.
   The content check normalizes whitespace (including non-breaking spaces) to one space, ignores case
   (`Locale.ROOT`) and normalizes to NFC, like the text check of the ZUGFeRD layer does for whitespace.

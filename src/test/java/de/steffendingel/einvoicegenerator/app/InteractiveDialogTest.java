@@ -940,7 +940,7 @@ class InteractiveDialogTest {
 
         @Test
         void listsOnlyTheFilesThatMatchTheFileNamePatternOfTheCustomer() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
             pdf("Tätigkeitsbericht 2026-09.pdf", 0);
             pdf("Rechnung 2026-10.pdf", 1);
             pdf("tätigkeitsbericht_2026-10.pdf", 2);
@@ -956,7 +956,7 @@ class InteractiveDialogTest {
         @Test
         void theDirectoryOfTheCustomerOverridesTheDirectoryOfTheSettings() throws IOException {
             Path own = Files.createDirectories(homeDir.resolve("Timesheets/beispiel"));
-            timesheet = new TimesheetSelection(own.toString(), null, null, null);
+            timesheet = new TimesheetSelection(own.toString(), null, null, null, null);
             pdf("neuer.pdf", 0);
             pdf(own, "eigener.pdf", 5, "eigener");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
@@ -980,7 +980,7 @@ class InteractiveDialogTest {
 
         @Test
         void withoutAMatchingFileThePathIsAsked() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
             pdf("Tätigkeitsbericht 2026-09.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
 
@@ -1028,7 +1028,7 @@ class InteractiveDialogTest {
 
         @Test
         void aPathThatDoesNotMatchThePatternIsAskedAgainWhenDeclined() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
             pdf("Tätigkeitsbericht 2026-10.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "n", "", "1", "");
 
@@ -1046,7 +1046,7 @@ class InteractiveDialogTest {
 
         @Test
         void aPathThatMatchesThePatternIsNoWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
             timesheetDir = null;
             pdf(workDir, "Tätigkeitsbericht 2026-10.pdf", 0, "");
             ScriptedConsole console = new ScriptedConsole("", "", "", "Tätigkeitsbericht 2026-10.pdf", "1", "");
@@ -1057,7 +1057,7 @@ class InteractiveDialogTest {
 
         @Test
         void checksTheContentOfTheChosenTimesheet() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null);
             extractTheText();
             pdf(downloads, "oktober.pdf", 0, "Beispiel\nGMBH Zeitraum: Oktober 2026");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
@@ -1069,7 +1069,7 @@ class InteractiveDialogTest {
 
         @Test
         void aMissingTextIsAWarningAndTheTimesheetIsAskedAgainWhenDeclined() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null);
             extractTheText();
             pdf(downloads, "september.pdf", 0, "Beispiel GmbH, September 2026");
             pdf(downloads, "oktober.pdf", 1, "Beispiel GmbH, Oktober 2026");
@@ -1085,7 +1085,7 @@ class InteractiveDialogTest {
 
         @Test
         void aMissingTextCanBeConfirmed() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "Projekt X"), null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "Projekt X"), null, null);
             extractTheText();
             pdf(downloads, "bericht.pdf", 0, "Muster AG");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
@@ -1099,7 +1099,7 @@ class InteractiveDialogTest {
 
         @Test
         void allWarningsAreConfirmedTogether() {
-            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null);
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null);
             extractTheText();
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
 
@@ -1113,7 +1113,7 @@ class InteractiveDialogTest {
 
         @Test
         void aTimesheetWithoutTextIsAWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null);
             textExtractor = pdf -> " \n";
             pdf("scan.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
@@ -1125,7 +1125,7 @@ class InteractiveDialogTest {
 
         @Test
         void aTimesheetWhoseTextCannotBeReadIsAWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null);
             textExtractor = pdf -> {
                 throw new InvoiceValidationException("the PDF is password-protected");
             };
@@ -1139,7 +1139,7 @@ class InteractiveDialogTest {
 
         @Test
         void withoutTextsToCheckTheTextIsNotExtracted() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
             textExtractor = pdf -> {
                 throw new AssertionError("the text must not be extracted");
             };
@@ -1151,7 +1151,7 @@ class InteractiveDialogTest {
         @Test
         void theTimesheetIsChosenTheSameWayInADryRun() throws IOException {
             dryRun = true;
-            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null);
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null);
             extractTheText();
             pdf(downloads, "Tätigkeitsbericht 2026-10.pdf", 0, "Muster AG");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
