@@ -10,7 +10,7 @@ import java.util.Objects;
  * the model does not check the content, an unusable PDF is reported when the invoice is written.
  *
  * @param fileName    file name (BT-125-2), e.g. "timesheet-2026-10.pdf"; unique within an invoice
- * @param description description (BT-123), e.g. "Tätigkeitsnachweis 10/2026"
+ * @param description description (BT-123), e.g. "Tätigkeitsbericht 10/2026"
  * @param content     content of the file (BT-125), not empty
  */
 public record Attachment(String fileName, String description, byte[] content) {

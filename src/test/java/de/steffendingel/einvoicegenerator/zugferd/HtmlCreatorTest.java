@@ -117,7 +117,7 @@ class HtmlCreatorTest {
                     .contains("54321 Beispielstadt")
                     .contains("Beratungs- und Entwicklungsleistungen")
                     .contains("Anlagen")
-                    .contains("Tätigkeitsnachweis 10/2026");
+                    .contains("Tätigkeitsbericht 10/2026");
         }
 
         @Test
@@ -208,10 +208,10 @@ class HtmlCreatorTest {
         @Test
         void listsAllAttachments() throws Exception {
             Invoice invoice = InvoiceBuilder.copyOf(TestData.invoice()).attachments(List.of(
-                    new Attachment("a.pdf", "Tätigkeitsnachweis 10/2026", new byte[] {1}),
+                    new Attachment("a.pdf", "Tätigkeitsbericht 10/2026", new byte[] {1}),
                     new Attachment("b.pdf", "Reisekosten 10/2026", new byte[] {1}))).build();
 
-            assertThat(create(invoice)).contains("Tätigkeitsnachweis 10/2026").contains("Reisekosten 10/2026")
+            assertThat(create(invoice)).contains("Tätigkeitsbericht 10/2026").contains("Reisekosten 10/2026")
                     .doesNotContain("a.pdf");
         }
 

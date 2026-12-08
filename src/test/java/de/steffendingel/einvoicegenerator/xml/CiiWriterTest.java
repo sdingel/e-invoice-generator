@@ -123,7 +123,7 @@ class CiiWriterTest {
                 Arguments.of("tax type", TAX + "/ram:TypeCode", "VAT"),
                 Arguments.of("BT-122", ATTACHMENT + "/ram:IssuerAssignedID", "timesheet-2026-10.pdf"),
                 Arguments.of("BG-24 type", ATTACHMENT + "/ram:TypeCode", "916"),
-                Arguments.of("BT-123", ATTACHMENT + "/ram:Name", "Tätigkeitsnachweis 10/2026"),
+                Arguments.of("BT-123", ATTACHMENT + "/ram:Name", "Tätigkeitsbericht 10/2026"),
                 Arguments.of("BT-125-1", ATTACHMENT + "/ram:AttachmentBinaryObject/@mimeCode", "application/pdf"),
                 Arguments.of("BT-125-2", ATTACHMENT + "/ram:AttachmentBinaryObject/@filename", "timesheet-2026-10.pdf"),
                 Arguments.of("BT-126", LINE + "/ram:AssociatedDocumentLineDocument/ram:LineID", "1"),

@@ -31,7 +31,7 @@
                  buyer.name/address.street/zip/city/country/customerNumber/email/contact
                    (email and contact may be missing; this template shows neither the customer number nor
                    the e-mail address, see "Customer number" below),
-                 attachments (list, each with fileName and description, e.g. "Tätigkeitsnachweis 10/2026"),
+                 attachments (list, each with fileName and description, e.g. "Tätigkeitsbericht 10/2026"),
                  cancellation (true for a cancellation, see below)
     logo         URI of the logo (missing if no logo is configured)
     format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
@@ -115,9 +115,11 @@
   table.letterhead { position: absolute; top: 0; right: 20mm; border-collapse: collapse; font-size: 10pt; }
   table.letterhead td { vertical-align: top; padding: 0; }
   table.letterhead td.logo { padding-right: 4mm; }
-  /* Only the height is fixed: that of the four lines of the sender (4 x 10 pt x 1.4); the width follows the
-     aspect ratio of the logo */
-  table.letterhead td.logo img { height: 56pt; }
+  /* Only the height is fixed; the width follows the aspect ratio of the logo. The logo reaches from the top of the
+     capitals of the first line of the sender to the baseline of the last one: the first baseline is 10.42 pt below
+     the top of the line box (half leading 0.0895 em plus the ascent of Carlito, 0.952 em), the capitals are
+     6.42 pt high (0.6416 em), the lines 14 pt apart; so 4 pt from the top and 3 x 14 pt + 6.42 pt high. */
+  table.letterhead td.logo img { display: block; margin-top: 4pt; height: 48.42pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
   .recipient { position: absolute; top: 47.7mm; left: 25mm; width: 80mm; }
@@ -164,9 +166,9 @@
   .footer td { vertical-align: top; padding: 0; }
   /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
      line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is 4/19 of the height of
-     the logo (56 pt) */
+     the logo (48.42 pt) */
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
-  .footer .mark div { width: 11.79pt; height: 11.79pt; background: #e01010; margin-left: auto;
+  .footer .mark div { width: 10.19pt; height: 10.19pt; background: #e01010; margin-left: auto;
                       margin-bottom: 3.585pt; }
 </style>
 </head>

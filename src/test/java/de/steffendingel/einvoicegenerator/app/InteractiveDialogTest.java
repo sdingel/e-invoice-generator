@@ -144,7 +144,7 @@ class InteractiveDialogTest {
         });
         assertThat(archive.written).containsExactly(generated.get(0).invoice());
         assertThat(attachment()).satisfies(timesheet -> {
-            assertThat(timesheet.description()).isEqualTo("Tätigkeitsnachweis 10/2026");
+            assertThat(timesheet.description()).isEqualTo("Tätigkeitsbericht 10/2026");
             assertThat(timesheet.fileName()).isEqualTo("nachweis.pdf");
             assertThat(timesheet.content()).asString().isEqualTo("%PDF-1.7 timesheet");
         });
@@ -249,7 +249,7 @@ class InteractiveDialogTest {
                 .contains("€3,538.75")
                 .contains("plus 19 % VAT")
                 .contains("Due date                 02/01/2027")
-                .contains("Attachment               Tätigkeitsnachweis 2026-11 (nachweis.pdf)");
+                .contains("Attachment               Tätigkeitsbericht 2026-11 (nachweis.pdf)");
     }
 
     @Test

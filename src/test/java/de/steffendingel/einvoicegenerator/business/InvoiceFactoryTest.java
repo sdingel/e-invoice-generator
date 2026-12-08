@@ -133,7 +133,7 @@ class InvoiceFactoryTest {
         Invoice invoice = factory.create(TestData.request("37.5"), "302");
 
         assertThat(invoice.attachments()).containsExactly(new Attachment(TestData.TIMESHEET_FILE_NAME,
-                "Tätigkeitsnachweis 10/2026", TestData.timesheet()));
+                "Tätigkeitsbericht 10/2026", TestData.timesheet()));
 
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new PaymentReference(null), new CancellationNote(null),

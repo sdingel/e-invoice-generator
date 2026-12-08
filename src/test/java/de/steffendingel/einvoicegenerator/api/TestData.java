@@ -48,7 +48,7 @@ public final class TestData {
     }
 
     public static Attachment attachment(String fileName) {
-        return new Attachment(fileName, "Tätigkeitsnachweis 10/2026", new byte[] {'%', 'P', 'D', 'F'});
+        return new Attachment(fileName, "Tätigkeitsbericht 10/2026", new byte[] {'%', 'P', 'D', 'F'});
     }
 
     /**

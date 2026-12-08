@@ -164,7 +164,7 @@ Choice [1]:
 Invoice date [14.11.2026]:
 Billing period [10/2026]:
 Hours: 37,5
-Timesheet (PDF): ~/Downloads/Tätigkeitsnachweis 2026-10.pdf
+Timesheet (PDF): ~/Downloads/Tätigkeitsbericht 2026-10.pdf
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
 Order number: 4500012345
@@ -184,7 +184,7 @@ Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
 Supplier number          70001234
-Attachment               Tätigkeitsnachweis 10/2026 (Tätigkeitsnachweis 2026-10.pdf)
+Attachment               Tätigkeitsbericht 10/2026 (Tätigkeitsbericht 2026-10.pdf)
 ────────────────────────────────────────────────────
 Create the invoice? [Y/n]:
 Creating the invoice …
@@ -198,7 +198,7 @@ Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rech
   `37.5` is then rejected, never misread) and at most two decimals, fewer if the hours format shows fewer;
   no grouping separators, signs or exponents.
 - The customer can be chosen by its number in the list or by its ID (in any case).
-- Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
+- Exactly one timesheet per invoice. It is labelled "Tätigkeitsbericht MM/YYYY" on the invoice (can be
   changed). Paths may start with `~/` or `~\` (home directory); a missing, empty or unreadable file, or one
   that is not a PDF, is reported and asked for again. Everything else is checked when the invoice is created
   (see [Timesheet](#timesheet)).
@@ -584,7 +584,7 @@ the next invoice (with the prefix of a dry run before its number) without using 
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
   formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
   for a cancellation), the references and the attachments (file name and description, e.g.
-  "Tätigkeitsnachweis 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
+  "Tätigkeitsbericht 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
   `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),
   `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
@@ -653,17 +653,17 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
 - The hours in the timesheet must match the invoice; the tool does not check that.
 - What the customer sees of it: the **file name** goes unchanged into the XML (attribute `filename` of
   the attachment), and the PDF is embedded unchanged, **including its metadata** (title, author, …). So
-  name the file deliberately (e.g. `Tätigkeitsnachweis 2026-10.pdf` instead of `export (3).pdf`) and
+  name the file deliberately (e.g. `Tätigkeitsbericht 2026-10.pdf` instead of `export (3).pdf`) and
   check its document properties before exporting.
 
-The timesheet is labelled "Tätigkeitsnachweis 10/2026" by default, in the "Anlagen" section of the
+The timesheet is labelled "Tätigkeitsbericht 10/2026" by default, in the "Anlagen" section of the
 invoice and as the description of the attachment in the XML (BT-123). The label can be changed with
 `timesheetLabel:` in `settings.yaml`, e.g. `timesheetLabel: "Stundennachweis {period}"` →
 "Stundennachweis 10/2026".
 
 - The only placeholder is `{period}`, the month in which the billing period starts, in the format `month`
   of the [display formats](#display-formats). It takes no format of its own.
-- Default: `Tätigkeitsnachweis {period}`. Unknown placeholders and a blank label are an error at
+- Default: `Tätigkeitsbericht {period}`. Unknown placeholders and a blank label are an error at
   start-up.
 
 ## Storage and file names

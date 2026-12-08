@@ -160,7 +160,7 @@ class PdfCreatorTest {
                     .contains("Rechnung Nr. 302")
                     .contains("4.239,38 €")
                     .contains("Max Mustermann")
-                    .contains("10/2026"); // "Tätigkeitsnachweis" is extracted without its ligature "ti"
+                    .contains("10/2026"); // "Tätigkeitsbericht" is extracted without its ligature "ti"
         }
 
         @Test

@@ -215,15 +215,15 @@ class InvoiceModelTest {
         @Test
         void isImmutableAndComparedByContent() {
             byte[] content = {1, 2, 3};
-            Attachment attachment = new Attachment("timesheet.pdf", "Tätigkeitsnachweis 10/2026", content);
+            Attachment attachment = new Attachment("timesheet.pdf", "Tätigkeitsbericht 10/2026", content);
             content[0] = 9;
             attachment.content()[1] = 9;
 
-            Attachment equal = new Attachment("timesheet.pdf", "Tätigkeitsnachweis 10/2026", new byte[] {1, 2, 3});
+            Attachment equal = new Attachment("timesheet.pdf", "Tätigkeitsbericht 10/2026", new byte[] {1, 2, 3});
             assertThat(attachment.content()).containsExactly(1, 2, 3);
             assertThat(attachment).isEqualTo(equal).hasSameHashCodeAs(equal);
             assertThat(attachment).isNotEqualTo(
-                    new Attachment("timesheet.pdf", "Tätigkeitsnachweis 10/2026", new byte[] {1, 2, 4}));
+                    new Attachment("timesheet.pdf", "Tätigkeitsbericht 10/2026", new byte[] {1, 2, 4}));
             assertThat(attachment.toString()).contains("3 bytes");
         }
 

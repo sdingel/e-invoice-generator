@@ -75,7 +75,7 @@ cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."
 
 # Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
 # month in which the billing period starts, in the format "month" above. Default:
-timesheetLabel: "Tätigkeitsnachweis {period}"
+timesheetLabel: "Tätigkeitsbericht {period}"
 
 # Prefix of the invoice number in a dry run (--dry-run, optional), so that a dry run can never be taken for
 # a real invoice: e.g. "ENTWURF-302" on the PDF, in the XML and through {number} in the file name. The
