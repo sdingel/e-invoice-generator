@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * @param name            name of the customer, the buyer on the invoice (BT-44)
  * @param shortName       short name, e.g. for file names; optional, defaults to {@code name}
  * @param address         postal address of the buyer (BG-8)
- * @param customerNumber  the customer number on the invoice (buyer identifier, BT-46): free text, unique among
+ * @param customerNumber  the customer number in the XML (buyer identifier, BT-46): free text, unique among
  *                        the customers and never changed once it was used on an invoice
  * @param contact         contact person at the customer (BT-56), e.g. "Erika Musterfrau", optional
  * @param email           invoice e-mail address, the electronic address of the buyer (BT-49), optional; its

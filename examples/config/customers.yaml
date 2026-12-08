@@ -10,12 +10,18 @@ customers:
       zip: "54321"                    # always quoted
       city: Beispielstadt
       country: DE
-    customerNumber: "10001"           # your number for the customer, on every invoice (BT-46); free text,
-                                      # quoted. Choose it freely, e.g. with several digits and not consecutive
-                                      # (so it does not tell how many customers you have); unique, and never
-                                      # change it once it was used on an invoice
-    contact: Erika Musterfrau         # optional: contact person, "z. Hd. Erika Musterfrau" in the address
-    email: buchhaltung@example.com    # optional: invoice e-mail address, also in the e-invoice
+    customerNumber: "10001"           # your number for the customer (BT-46): always in the e-invoice (XML),
+                                      # where it identifies the customer when invoices are read; not shown by
+                                      # the built-in template. Free text, quoted. Choose it freely, e.g. with
+                                      # several digits and not consecutive (so it does not tell how many
+                                      # customers you have); unique, and never change it once it was used on
+                                      # an invoice
+    contact: Erika Musterfrau         # optional: contact person (BT-56), in the XML and in the address as a
+                                      # line of its own below the name. Usually not needed: configure it only
+                                      # if the customer asks for it
+    email: buchhaltung@example.com    # optional: invoice e-mail address (BT-49), only in the XML. Preferably a
+                                      # function address of the customer, a personal address only if the
+                                      # customer asks for it; not needed for sending the invoice by e-mail
     hourlyRate: 95.00                 # net, in the currency of settings.yaml, at most two decimals
     paymentTermDays: 30               # whole number of days, at least 1
     itemName: Beratungs- und Entwicklungsleistungen   # the name of the invoice line

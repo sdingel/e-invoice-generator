@@ -387,10 +387,17 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   the line item (`itemName`) and optional [references](#references) (`references`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
-  The **customer number** (`customerNumber`, text in quotes) is your number for the customer and is on every
-  invoice and in the XML (BT-46). Choose it freely, e.g. with several digits and not consecutive, so that it
-  does not tell how many customers you have. It must be unique and must not be changed once it was used on an
-  invoice. The contact person (`contact`) appears in the address as "z. Hd. …" and in the XML (BT-56).
+  The **customer number** (`customerNumber`, text in quotes) is your number for the customer. It is always in
+  the XML (BT-46), where it identifies the customer when invoices are read; the built-in template does not
+  show it (see [Invoice template](#invoice-template)). Choose it freely, e.g. with several digits and not
+  consecutive, so that it does not tell how many customers you have. It must be unique and must not be changed
+  once it was used on an invoice.
+  The **contact person** (`contact`, optional) is in the XML (BT-56) and in the PDF as a line of its own below
+  the company name (without "z. Hd.", as in DIN 5008); without it, it is in neither. Usually no contact person
+  is needed: configure one only if the customer asks for it.
+  The **invoice e-mail address** (`email`, optional) is only in the XML (BT-49), not in the PDF. Use a function
+  address of the customer (e.g. `rechnung@example.com`), a personal address only if the customer asks for it.
+  It is not required for sending the e-invoice by e-mail.
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
   an invoice was stored (not in a [dry run](#dry-run)).
 
@@ -544,9 +551,9 @@ number. For such customers, `customers.yaml` takes an optional block `references
 | Key | Dialog | Built-in template | XML (EN 16931) |
 |---|---|---|---|
 | `contract` | Contract | Gemäß unserem … werden folgende Leistungen in Rechnung gestellt: | BT-12, `ContractReferencedDocument` |
-| `orderNumber` | Order number | Ihre Bestellnummer: … | BT-13, `BuyerOrderReferencedDocument` |
-| `buyerReference` | Buyer reference | Ihre Referenz: … | BT-10, `BuyerReference` |
-| `supplierNumber` | Supplier number | Lieferantennummer: … | BT-29, `SellerTradeParty/ID` |
+| `orderNumber` | Order number | Ihre Bestellnummer … (information block) | BT-13, `BuyerOrderReferencedDocument` |
+| `buyerReference` | Buyer reference | Ihre Referenz … (information block) | BT-10, `BuyerReference` |
+| `supplierNumber` | Supplier number | Lieferantennummer … (information block) | BT-29, `SellerTradeParty/ID` |
 
 - The values are free text without format checks; leading and trailing spaces are removed. Write them in
   quotes: unquoted, YAML would read `0070001234` as a number (the tool rejects that).
@@ -596,8 +603,17 @@ the next invoice (with the prefix of a dry run before its number) without using 
   whole block "Bankverbindung".
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
-The built-in template has no salutation and no closing, as usual for invoices. It shows the order number,
-buyer reference and supplier number below the invoice date; the contract is part of the intro sentence:
+The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so
+that it fits the window of a window envelope (DL or C6/5), without a sender line above it and without "D-"
+before the postal code. To the right of it, the information block shows the order number, buyer reference and
+supplier number (if present) and, as its last line, the invoice date; the letterhead with logo and sender is
+aligned with it. The exact measures are in the comment at the top of the template. The PDF has no hint on the
+electronic invoice (it would no longer be true on a printout). The customer number and the invoice e-mail
+address of the customer are only in the XML; the comment at the top of the template shows how to add the
+customer number to the information block in an own template.
+
+The built-in template has no salutation and no closing, as usual for invoices. The contract is part of the
+intro sentence:
 "Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:" (with the contract
 `Vertrag vom 15.01.2026`). So write the contract in `customers.yaml` in a form that fits after "unserem"
 ("Vertrag", "Rahmenvertrag", "Angebot", but not "Vereinbarung"). Without a contract there is no intro
