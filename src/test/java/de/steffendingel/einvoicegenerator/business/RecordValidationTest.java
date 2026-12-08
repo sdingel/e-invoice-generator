@@ -34,7 +34,7 @@ class RecordValidationTest {
         void contactAndEmailAreOptional() {
             Customer c = TestData.customer();
             Customer customer = new Customer(c.id(), c.name(), null, c.address(), c.customerNumber(), " ", "",
-                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), null);
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), null, null);
 
             assertThat(customer.contact()).isNull();
             assertThat(customer.email()).isNull();
@@ -48,7 +48,7 @@ class RecordValidationTest {
 
             assertThatIllegalArgumentException().isThrownBy(() -> new Customer(c.id(), c.name(), null, c.address(),
                             c.customerNumber(), null, "buchhaltung@example", c.hourlyRate(), c.paymentTermDays(),
-                            c.itemName(), null))
+                            c.itemName(), null, null))
                     .withMessageStartingWith("email is not a plausible e-mail address");
         }
 
@@ -86,13 +86,13 @@ class RecordValidationTest {
         private Customer customerWithId(String id) {
             Customer c = TestData.customer();
             return new Customer(id, c.name(), c.shortName(), c.address(), c.customerNumber(), c.contact(), c.email(),
-                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references(), c.timesheet());
         }
 
         private Customer customerWithNumber(String customerNumber) {
             Customer c = TestData.customer();
             return new Customer(c.id(), c.name(), c.shortName(), c.address(), customerNumber, c.contact(), c.email(),
-                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
+                    c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references(), c.timesheet());
         }
     }
 
@@ -216,7 +216,7 @@ class RecordValidationTest {
         void theBuyerMustBeTheCustomer() {
             Customer c = TestData.customer();
             Customer other = new Customer(c.id(), c.name(), c.shortName(), c.address(), "K-9999", c.contact(),
-                    c.email(), c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
+                    c.email(), c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references(), c.timesheet());
 
             assertThat(TestData.prepared().customer()).isEqualTo(c);
             assertThatIllegalArgumentException().isThrownBy(() -> new PreparedInvoice(other, TestData.invoice()))

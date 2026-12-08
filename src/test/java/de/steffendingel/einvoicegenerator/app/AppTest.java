@@ -61,7 +61,7 @@ class AppTest {
      * (asked), buyer reference, supplier number.
      */
     private static ScriptedConsole answers() {
-        return new ScriptedConsole("", "02.11.2026", "y", "", "37,5", "nachweis.pdf", "", "4500012345", "", "", "");
+        return new ScriptedConsole("", "02.11.2026", "y", "", "nachweis.pdf", "37,5", "", "4500012345", "", "", "");
     }
 
     private String counter() throws IOException {
@@ -138,7 +138,7 @@ class AppTest {
         assertThat(again.transcript()).endsWith("✘ Invoice 302 was already cancelled by 303: " + cancellation);
 
         // The corrected invoice for the same month replaces the cancelled invoice
-        ScriptedConsole corrected = new ScriptedConsole("", "", "", "1", "30", "nachweis.pdf", "", "4500012345", "", "",
+        ScriptedConsole corrected = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "30", "", "4500012345", "", "",
                 "");
         assertThat(run(corrected)).as(corrected.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         assertThat(corrected.transcript())

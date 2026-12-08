@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 
+import java.nio.file.Path;
 import java.util.Objects;
 
 /**
@@ -19,9 +20,12 @@ import java.util.Objects;
  *                       {@code settings.yaml}); not read yet, so it may not exist
  * @param zugferd        invoice template, logo, formats and bank details of the ZUGFeRD layer
  * @param dryRunPrefix   the prefix of the invoice number in a dry run, not blank
+ * @param timesheetDir   the directory of the timesheets ({@code timesheetDir}, absolute), {@code null} if not
+ *                       configured; it may not exist
  */
 public record Settings(DisplayFormat displayFormat, InvoiceFactory invoiceFactory, FileInvoiceArchive archive,
-                       FileInvoiceNumberSource invoiceNumbers, ZugferdConfiguration zugferd, String dryRunPrefix) {
+                       FileInvoiceNumberSource invoiceNumbers, ZugferdConfiguration zugferd, String dryRunPrefix,
+                       Path timesheetDir) {
 
     public Settings {
         Objects.requireNonNull(displayFormat, "displayFormat must not be null");

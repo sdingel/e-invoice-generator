@@ -138,7 +138,7 @@ class ExecutableJarIT {
      * customer: contract, order number (asked), buyer reference, supplier number.
      */
     private Result createInvoice() throws IOException, InterruptedException {
-        return run(java(), "\n02.11.2026\ny\n\n37,5\nnachweis.pdf\n\n4500012345\n\n\n\n");
+        return run(java(), "\n02.11.2026\ny\n\nnachweis.pdf\n37,5\n\n4500012345\n\n\n\n");
     }
 
     @Test

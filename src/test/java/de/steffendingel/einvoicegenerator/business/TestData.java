@@ -46,14 +46,14 @@ public final class TestData {
         Buyer buyer = de.steffendingel.einvoicegenerator.api.TestData.buyer();
         return new Customer("beispiel", buyer.name(), "Beispielkunde", buyer.address(), buyer.customerNumber(),
                 buyer.contact(), buyer.email(), hourlyRate, paymentTermDays,
-                de.steffendingel.einvoicegenerator.api.TestData.item().name(), references());
+                de.steffendingel.einvoicegenerator.api.TestData.item().name(), references(), null);
     }
 
     /** Copy of the example customer with other configured references. */
     public static Customer customerWithReferences(ConfiguredReferences references) {
         Customer c = customer();
         return new Customer(c.id(), c.name(), c.shortName(), c.address(), c.customerNumber(), c.contact(), c.email(),
-                c.hourlyRate(), c.paymentTermDays(), c.itemName(), references);
+                c.hourlyRate(), c.paymentTermDays(), c.itemName(), references, c.timesheet());
     }
 
     /** All four references of the invoice model, as configured for the example customer. */

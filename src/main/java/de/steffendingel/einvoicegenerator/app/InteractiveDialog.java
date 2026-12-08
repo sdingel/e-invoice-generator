@@ -5,7 +5,6 @@ import static de.steffendingel.einvoicegenerator.app.DialogSupport.row;
 import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Invoice;
-import de.steffendingel.einvoicegenerator.api.Pdf;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.CancelledInvoice;
@@ -17,15 +16,13 @@ import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.PdfTextExtractor;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.FileSystemException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -35,7 +32,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * The interactive dialog: asks for customer, invoice date, billing period, hours, timesheet and the
+ * The interactive dialog: asks for customer, invoice date, billing period, timesheet, hours and the
  * configured references, shows a summary and generates the invoice after confirmation. The texts are
  * English; dates, the billing period, hours and amounts are shown and read in the formats of the invoice
  * ({@code displayFormat} in {@code settings.yaml}).
@@ -44,13 +41,17 @@ import java.util.regex.Pattern;
  * before the date of the stored invoice (or cancellation) with the previous number, a billing period that ends after the invoice date or starts long before it, and more than
  * {@link #MAX_PLAUSIBLE_HOURS} hours.
  *
- * <p>Before the hours are asked, it looks at the stored invoices for the same customer and month: a cancelled invoice
+ * <p>Before the timesheet and the hours are asked, it looks at the stored invoices for the same customer and month: a cancelled invoice
  * that was already replaced is only a note; an invoice that was not cancelled, or a stored file that cannot be read,
  * is warned about and has to be confirmed (double billing). Then, if there are cancelled invoices that were not
  * replaced yet, it asks whether the new invoice replaces one of them, without a default, as the choice ends up
  * permanently in the invoice. A replacement refers to the cancelled invoice and its cancellation (see
  * {@link ReplacementNote}); its invoice date must not be before the cancellation, otherwise the invoice date is
  * asked again.
+ *
+ * <p>The timesheet is asked before the hours, when the billing period is known: it can be chosen from a list of the
+ * newest files of a configured directory, and its file name and content are checked against the configuration of
+ * the customer (see {@link TimesheetQuestion}).
  *
  * <p>In a dry run the dialog is the same, with the same checks; it says that it is a dry run and creates the
  * invoice as a dry run, with the prefix of a dry run before its number (e.g. "ENTWURF-304", see
@@ -79,32 +80,37 @@ public final class InteractiveDialog {
     private final List<Customer> customers;
     private final Console console;
     private final LocalDate today;
-    private final Path workingDirectory;
-    private final Path homeDirectory;
     private final DisplayFormat format;
     /** Digits with the configured decimal separator; no sign, exponent or grouping separator. */
     private final Pattern hoursInput;
     private final int hoursDecimals;
     private final boolean dryRun;
     private final DialogSupport support;
+    private final Path timesheetDir;
+    private final TimesheetQuestion timesheets;
 
     /**
      * @param workingDirectory relative paths of the timesheet refer to this directory
      * @param homeDirectory    "~" in paths refers to this directory
+     * @param timesheetDir     the directory of the timesheets ({@code timesheetDir} of {@code settings.yaml}),
+     *                         {@code null} for none
+     * @param textExtractor    extracts the text of the timesheet, for checking its content
      * @param format           formats of the invoice, also for the input and the summary
      * @param dryRun           whether to create the invoice as a dry run (see {@link InvoiceService#generateDryRun})
      */
     public InteractiveDialog(InvoiceService service, List<Customer> customers, Console console, LocalDate today,
-                             Path workingDirectory, Path homeDirectory, DisplayFormat format, boolean dryRun) {
+                             Path workingDirectory, Path homeDirectory, Path timesheetDir,
+                             PdfTextExtractor textExtractor, DisplayFormat format, boolean dryRun) {
         this.service = Objects.requireNonNull(service, "service must not be null");
         this.customers = List.copyOf(customers);
         this.console = Objects.requireNonNull(console, "console must not be null");
         this.today = Objects.requireNonNull(today, "today must not be null");
-        this.workingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory must not be null");
-        this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory must not be null");
         this.format = Objects.requireNonNull(format, "format must not be null");
         this.dryRun = dryRun;
         this.support = new DialogSupport(console, format);
+        this.timesheetDir = timesheetDir;
+        this.timesheets = new TimesheetQuestion(console, support, format, workingDirectory, homeDirectory,
+                textExtractor, ZoneId.systemDefault());
         this.hoursDecimals = Math.min(MAX_HOURS_DECIMALS, format.hoursDecimals());
         this.hoursInput = Pattern.compile("[0-9]+" + (hoursDecimals == 0 ? ""
                 : "(" + Pattern.quote(String.valueOf(format.decimalSeparator())) + "[0-9]{1," + hoursDecimals + "})?"));
@@ -133,8 +139,8 @@ public final class InteractiveDialog {
         }
         Replacement replacement = askReplaced(existing.cancelled(), askedDate, previous);
 
+        TimesheetQuestion.TimesheetFile timesheet = timesheets.ask(customer, timesheetDir, period);
         BigDecimal hours = askHours();
-        TimesheetFile timesheet = askTimesheet();
         References references = askReferences(customer.references());
         InvoiceRequest request = new InvoiceRequest(customer, period, hours, replacement.invoiceDate(), references,
                 timesheet.fileName(), timesheet.content(), replacement.replaced());
@@ -337,29 +343,6 @@ public final class InteractiveDialog {
     }
 
     /**
-     * Asks for the timesheet until a readable PDF file is given. Whether its pages can be appended (e.g. not
-     * password-protected, PDF/A-compatible) is checked when the invoice is created.
-     */
-    private TimesheetFile askTimesheet() {
-        while (true) {
-            String answer = console.readPath("Timesheet (PDF): ").trim();
-            Optional<Path> file = resolve(answer);
-            Optional<byte[]> content = file.flatMap(this::read);
-            if (content.isEmpty()) {
-                continue;
-            }
-            if (!Pdf.isPdf(content.get())) {
-                console.println("  Not a PDF file: " + file.get());
-                continue;
-            }
-            return new TimesheetFile(file.get().getFileName().toString(), content.get());
-        }
-    }
-
-    /** The timesheet as read in the dialog. */
-    private record TimesheetFile(String fileName, byte[] content) {}
-
-    /**
      * Asks every configured reference: a configured value is the default ("-" leaves it out),
      * {@link ConfiguredReferences#ASK} is asked without a default. References that are not configured are not asked.
      */
@@ -394,55 +377,6 @@ public final class InteractiveDialog {
             }
             console.println("  Please enter the reference, or " + NO_REFERENCE + " to leave it out.");
         }
-    }
-
-    /** Resolves "~" (see {@link HomePaths}) and relative paths; prints a message and returns empty if there is no such file. */
-    private Optional<Path> resolve(String input) {
-        if (input.isEmpty()) {
-            console.println("  Please enter the path to the PDF file.");
-            return Optional.empty();
-        }
-        String unquoted = input.length() > 1 && input.startsWith("\"") && input.endsWith("\"")
-                ? input.substring(1, input.length() - 1) : input;
-        Path path;
-        try {
-            path = HomePaths.resolve(unquoted, homeDirectory, workingDirectory);
-        } catch (InvalidPathException e) {
-            console.println("  Invalid path: " + input);
-            return Optional.empty();
-        }
-        if (!Files.isRegularFile(path)) {
-            console.println("  File not found: " + path);
-            return Optional.empty();
-        }
-        return Optional.of(path.normalize());
-    }
-
-    /** Reads the file; prints a message and returns empty if it cannot be read or is empty. */
-    private Optional<byte[]> read(Path file) {
-        byte[] content;
-        try {
-            content = Files.readAllBytes(file);
-        } catch (IOException e) {
-            console.println("  Cannot read file: " + file + " (" + reason(e) + ")");
-            return Optional.empty();
-        }
-        if (content.length == 0) {
-            console.println("  File is empty: " + file);
-            return Optional.empty();
-        }
-        return Optional.of(content);
-    }
-
-    /** The message of a {@link FileSystemException} also contains the path, so only its reason is used. */
-    private static String reason(IOException e) {
-        if (e instanceof AccessDeniedException) {
-            return "access denied";
-        }
-        if (e instanceof FileSystemException fileSystemException) {
-            return Objects.requireNonNullElse(fileSystemException.getReason(), e.getClass().getSimpleName());
-        }
-        return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
     private void printSummary(Invoice invoice, CancelledInvoice replaced) {

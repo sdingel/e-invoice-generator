@@ -47,7 +47,7 @@ class CancellationDialogTest {
 
     private static Customer muster(Address address) {
         return new Customer("muster", "Muster AG", null, address, "10027", null, null, new BigDecimal("110"), 14,
-                "Softwareentwicklung", null);
+                "Softwareentwicklung", null, null);
     }
 
     private InvoiceService service() {
