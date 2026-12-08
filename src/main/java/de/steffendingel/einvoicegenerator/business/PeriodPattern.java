@@ -87,8 +87,8 @@ final class PeriodPattern {
                 throw new IllegalArgumentException("unknown placeholder in " + what + ": " + matcher.group()
                         + " (known: {from:<pattern>}, {to:<pattern>}, e.g. {from:yyyy-MM})");
             }
-            result.add(new Part(null, date.group(1).equals("to"), formatter(what, matcher.group(), date.group(2), locale,
-                    months)));
+            result.add(new Part(null, date.group(1).equals("to"),
+                    formatter(what, matcher.group(), date.group(2), locale, months)));
             end = matcher.end();
         }
         result.add(literal(what, pattern, pattern.substring(end)));

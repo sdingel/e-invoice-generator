@@ -60,3 +60,7 @@ customers:
         - "{from:MMMM yyyy}"          # "Oktober 2026"; e.g. Jira: "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}"
                                       # → "Zeitraum: 01/Okt./26 - 31/Okt./26"
       locale: de                      # language of month names in the patterns (default de), e.g. en
+      # monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]
+                                      # optional: abbreviated month names for MMM and LLL (January to
+                                      # December), if the timesheet abbreviates differently than Java
+                                      # (Java writes "Sept."); full month and day names still follow locale
