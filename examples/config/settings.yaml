@@ -59,7 +59,7 @@ displayFormat:
 
 # Payment note on the invoice and in the XML (optional). Placeholders: {dueDate}, {invoiceDate} (both in
 # the format "date" above), {paymentTermDays}. Default:
-paymentNote: "Ich bitte um Überweisung des Rechnungsbetrags bis zum {dueDate} auf das angegebene Konto."
+paymentNote: "Ich bitte um Überweisung des Betrags bis zum {dueDate} auf das angegebene Konto."
 
 # Payment reference ("Verwendungszweck") of an invoice, in the XML only (optional): banking software of the
 # customer can fill it in, so that the payment can be matched automatically. Not on the PDF of the built-in

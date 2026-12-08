@@ -75,7 +75,7 @@ class CiiWriterTest {
                         "Vertrag vom 15.01.2026"),
                 Arguments.of("BT-13", AGREEMENT + "/ram:BuyerOrderReferencedDocument/ram:IssuerAssignedID", "4500012345"),
                 Arguments.of("BT-20", PAYMENT_TERMS + "/ram:Description",
-                        "Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026 auf das angegebene Konto."),
+                        "Ich bitte um Überweisung des Betrags bis zum 02.12.2026 auf das angegebene Konto."),
                 Arguments.of("BT-27", SELLER + "/ram:Name", "Max Mustermann"),
                 Arguments.of("BT-29", SELLER + "/ram:ID", "70001234"),
                 Arguments.of("BT-31", SELLER + "/ram:SpecifiedTaxRegistration/ram:ID[@schemeID = 'VA']", "DE123456789"),

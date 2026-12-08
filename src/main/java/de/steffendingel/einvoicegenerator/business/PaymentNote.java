@@ -10,7 +10,7 @@ import java.util.Set;
 /**
  * The payment note of the invoice (BT-20 in the XML, {@code invoice.paymentTerms} in the template),
  * {@code paymentNote} in {@code settings.yaml}, e.g.
- * {@code "Ich bitte um Überweisung des Rechnungsbetrags bis zum {dueDate} auf das angegebene Konto."}. The default
+ * {@code "Ich bitte um Überweisung des Betrags bis zum {dueDate} auf das angegebene Konto."}. The default
  * addresses nobody directly, so that it fits customers addressed with "Sie" as well as with "du".
  *
  * <p>Placeholders: {@code {dueDate}} and {@code {invoiceDate}} in format {@code date} of
@@ -19,7 +19,7 @@ import java.util.Set;
 public final class PaymentNote extends TemplatedText {
 
     public static final String DEFAULT =
-            "Ich bitte um Überweisung des Rechnungsbetrags bis zum {dueDate} auf das angegebene Konto.";
+            "Ich bitte um Überweisung des Betrags bis zum {dueDate} auf das angegebene Konto.";
 
     /**
      * @param template the note, or {@code null} for {@link #DEFAULT}

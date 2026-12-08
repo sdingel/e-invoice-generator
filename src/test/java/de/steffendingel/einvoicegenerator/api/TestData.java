@@ -63,7 +63,7 @@ public final class TestData {
     public static Invoice invoice(LineItem item, List<Attachment> attachments) {
         return new Invoice(InvoiceType.INVOICE, "302", LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 2),
                 BillingPeriod.of(YearMonth.of(2026, 10)), seller(), buyer(), references(), item, "EUR",
-                Totals.calculate(item), "Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026"
+                Totals.calculate(item), "Ich bitte um Überweisung des Betrags bis zum 02.12.2026"
                         + " auf das angegebene Konto.", "Rechnung 302 vom 02.11.2026", null, null,
                 attachments);
     }

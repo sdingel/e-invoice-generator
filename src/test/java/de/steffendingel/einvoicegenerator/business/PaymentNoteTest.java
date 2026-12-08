@@ -19,7 +19,7 @@ class PaymentNoteTest {
     @Test
     void defaultIsZahlbarBisWithTheDueDate() {
         assertThat(new PaymentNote(null).format(INVOICE_DATE, DUE_DATE, 30, DisplayFormat.defaults()))
-                .isEqualTo("Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026"
+                .isEqualTo("Ich bitte um Überweisung des Betrags bis zum 02.12.2026"
                         + " auf das angegebene Konto.");
     }
 

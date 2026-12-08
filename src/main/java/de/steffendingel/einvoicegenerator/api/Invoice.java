@@ -43,7 +43,7 @@ import java.util.Set;
  * @param currency           ISO 4217 code of the currency of all amounts (BT-5), e.g. "EUR"; only currencies with
  *                           two decimals
  * @param totals             net, VAT and gross amount
- * @param paymentTerms       payment terms (BT-20), e.g. "Ich bitte um Überweisung des Rechnungsbetrags bis zum
+ * @param paymentTerms       payment terms (BT-20), e.g. "Ich bitte um Überweisung des Betrags bis zum
  *                           02.12.2026 auf das angegebene Konto."; for a cancellation the cancellation note,
  *                           e.g. "Wird mit der korrigierten Rechnung verrechnet."
  * @param paymentReference   remittance information of the transfer (BT-83), e.g. "Rechnung 302 vom 02.11.2026", at

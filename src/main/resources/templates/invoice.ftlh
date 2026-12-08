@@ -16,7 +16,7 @@
                  item.name/quantity/unitPrice/vatRate (the single line item; quantity in hours,
                    vatRate in percent, e.g. 19),
                  totals.netAmount/vatAmount/grossAmount, currency (ISO code, e.g. "EUR"),
-                 paymentTerms (e.g. "Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026 auf das
+                 paymentTerms (e.g. "Ich bitte um Überweisung des Betrags bis zum 02.12.2026 auf das
                    angegebene Konto."),
                  paymentReference (the remittance information of the transfer, e.g. "Rechnung 302 vom
                    02.11.2026"; not shown by this template; missing for a cancellation and for invoices
@@ -163,9 +163,10 @@
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; }
   /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
-     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em) */
+     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is 4/19 of the height of
+     the logo (56 pt) */
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
-  .footer .mark div { width: 3.3mm; height: 3.3mm; background: #e2231a; margin-left: auto;
+  .footer .mark div { width: 11.79pt; height: 11.79pt; background: #e01010; margin-left: auto;
                       margin-bottom: 3.585pt; }
 </style>
 </head>

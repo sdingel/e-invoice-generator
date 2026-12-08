@@ -77,7 +77,7 @@ class HtmlCreatorTest {
                     .contains("Umsatzsteuer 19 %")
                     .contains("676,88 €")
                     .contains("4.239,38 €")
-                    .contains("Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026"
+                    .contains("Ich bitte um Überweisung des Betrags bis zum 02.12.2026"
                             + " auf das angegebene Konto.")
                     .contains("Vielen Dank für den Auftrag!");
         }
