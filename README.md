@@ -377,6 +377,7 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
+  It is only in the XML: the built-in template does not show it.
   E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
   with a dot, no spaces. Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
@@ -600,7 +601,7 @@ the next invoice (with the prefix of a dry run before its number) without using 
   start-up. Other files, URLs and style sheets cannot be used; the invoice is then rejected, because the
   resource would otherwise be left out silently.
 - A cancellation has no bank details (`invoice.seller.iban` is missing): the built-in template leaves out the
-  bank details (bank, IBAN, BIC) in the footer.
+  bank details (bank and IBAN) in the footer.
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so

@@ -222,7 +222,7 @@ class PdfCreatorTest {
             assertThat(attachments.top()).isGreaterThan(paymentTerms.baseline());
 
             // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
-            TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt www.example.com BIC COBADEFFXXX");
+            TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt max@example.com IBAN: DE89 3704 0044 0532 0130 00");
             assertThat(lastFooterLine.baseline()).isBetween(297 - 10 - 2.5, 297 - 10 - 0.5);
         }
 
@@ -234,7 +234,7 @@ class PdfCreatorTest {
             try (PDDocument document = Loader.loadPDF(pdf)) {
                 assertThat(document.getNumberOfPages()).isGreaterThan(1);
                 for (int page = 1; page <= document.getNumberOfPages(); page++) {
-                    assertThat(pageText(document, page)).contains("USt-IdNr. DE123456789");
+                    assertThat(pageText(document, page)).contains("USt-IdNr.: DE123456789");
                 }
                 assertThat(pageText(document, document.getNumberOfPages())).contains("-4.239,38 €");
             }

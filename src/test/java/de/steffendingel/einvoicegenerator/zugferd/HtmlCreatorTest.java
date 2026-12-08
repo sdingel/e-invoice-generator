@@ -88,12 +88,12 @@ class HtmlCreatorTest {
                     .contains("Musterstraße 1")
                     .contains("12345 Musterstadt")
                     .doesNotContain("D-12345")
-                    .contains("USt-IdNr. DE123456789")
+                    .contains("USt-IdNr.: DE123456789")
                     .contains("Beispielbank Musterstadt")
-                    .contains("IBAN DE89 3704 0044 0532 0130 00")
-                    .contains("BIC COBADEFFXXX")
+                    .contains("IBAN: DE89 3704 0044 0532 0130 00")
+                    .doesNotContain("BIC")
                     .contains("max@example.com")
-                    .contains("Tel. +49 000 0000000");
+                    .contains("Tel.: +49 000 0000000");
         }
 
         @Test
@@ -103,7 +103,7 @@ class HtmlCreatorTest {
 
             String html = create(InvoiceBuilder.copyOf(TestData.invoice()).seller(seller).build());
 
-            assertThat(html).contains("Steuernummer 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC")
+            assertThat(html).contains("Steuernummer: 123/456/78901").doesNotContain("USt-IdNr.").doesNotContain("BIC")
                     .doesNotContain("Tel.");
         }
 

@@ -13,7 +13,7 @@ seller:
   vatId: DE123456789        # VAT ID and/or tax number (at least one is required)
   taxNumber:
   iban: DE89 3704 0044 0532 0130 00  # spaces are allowed; format and check digits are checked
-  bic: COBADEFFXXX
+  bic: COBADEFFXXX          # optional (an IBAN is enough for SEPA), only in the XML, not on the PDF
   email: max@example.com
   phone: "+49 000 0000000"  # optional, written into the XML as contact phone (no format check)
 
