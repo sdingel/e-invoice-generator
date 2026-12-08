@@ -116,7 +116,7 @@ final class PdfTestSupport {
 
     /**
      * A small vector logo as PDF (example, not a real logo): a grey square (#b3b3b3, as the lines of the template) with
-     * a red circle (#e01010, as the square in the footer) inside, with some space around the circle.
+     * a green circle (#1aa02e, as the square in the footer) inside, with some space around the circle.
      */
     static Path writePdfLogo(Path file) throws IOException {
         float size = 60;
@@ -127,7 +127,7 @@ final class PdfTestSupport {
                 content.setNonStrokingColor(0xb3 / 255f, 0xb3 / 255f, 0xb3 / 255f);
                 content.addRect(0, 0, size, size);
                 content.fill();
-                content.setNonStrokingColor(0xe0 / 255f, 0x10 / 255f, 0x10 / 255f);
+                content.setNonStrokingColor(0x1a / 255f, 0xa0 / 255f, 0x2e / 255f);
                 addCircle(content, size / 2, size / 2, size * 0.32f);
                 content.fill();
             }
@@ -153,7 +153,7 @@ final class PdfTestSupport {
         Graphics2D g = image.createGraphics();
         g.setColor(new Color(166, 166, 166));
         g.fillRect(0, 60, 58, 58);
-        g.setColor(new Color(225, 16, 16));
+        g.setColor(new Color(26, 160, 46));
         g.fillRect(62, 0, 58, 58);
         g.dispose();
         ImageIO.write(image, "png", file.toFile());
