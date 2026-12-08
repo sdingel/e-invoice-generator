@@ -15,6 +15,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
+import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
@@ -63,7 +64,7 @@ class CancellationDialogTest {
         };
         DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null),
+                new PaymentReference(null), new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null),
                 InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 
@@ -92,7 +93,7 @@ class CancellationDialogTest {
             assertThat(cancellation.invoiceNumber()).isEqualTo("310");
             assertThat(cancellation.precedingInvoice().invoiceNumber()).isEqualTo("302");
             assertThat(cancellation.invoiceDate()).isEqualTo(TODAY);
-            assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
+            assertThat(cancellation.note()).isEqualTo("Falscher Stundensatz");
             assertThat(cancellation.totals().grossAmount()).isEqualByComparingTo("-4239.38");
             assertThat(cancellation.attachments()).isEmpty();
         });
@@ -141,14 +142,14 @@ class CancellationDialogTest {
                         + "  No invoice with number 999 found in /invoices\n"
                         + "Number of the invoice to cancel: 302\n")
                 .doesNotContain("Reason                   ");
-        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().cancellationReason()).isNull();
+        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().note()).isNull();
         assertThat(console.allAnswersUsed()).isTrue();
     }
 
     @Test
     void anEmptyReasonLeavesItOut() {
         assertThat(run("302", new ScriptedConsole("", "", ""))).isEqualTo(Outcome.CREATED);
-        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().cancellationReason()).isNull();
+        assertThat(archive.stored).singleElement().extracting(prepared -> prepared.invoice().note()).isNull();
     }
 
     @Test

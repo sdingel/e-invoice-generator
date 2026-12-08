@@ -481,14 +481,34 @@ class InvoiceModelTest {
         }
 
         @Test
-        void hasNoPrecedingInvoiceAndNoCancellationReason() {
+        void hasAPrecedingInvoiceAndANoteBothOrNeither() {
+            PrecedingInvoice replaced = new PrecedingInvoice("301", LocalDate.of(2026, 10, 1));
+
+            assertThatIllegalArgumentException().isThrownBy(() -> with().precedingInvoice(replaced).build())
+                    .withMessage("an invoice has a precedingInvoice and a note both or neither");
+            assertThatIllegalArgumentException().isThrownBy(() -> with().note("Diese Rechnung ersetzt ...").build())
+                    .withMessage("an invoice has a precedingInvoice and a note both or neither");
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> with().precedingInvoice(new PrecedingInvoice("301", LocalDate.of(2026, 10, 1)))
-                            .build())
-                    .withMessage("only a cancellation has a precedingInvoice");
-            assertThatIllegalArgumentException().isThrownBy(() -> with().cancellationReason("Grund").build())
-                    .withMessage("only a cancellation has a cancellationReason");
-            assertThat(with().cancellationReason(" ").build().cancellationReason()).isNull();
+                    .isThrownBy(() -> with().precedingInvoice(replaced).note(" ").build())
+                    .withMessage("an invoice has a precedingInvoice and a note both or neither");
+            assertThat(with().note(" ").build().note()).isNull();
+
+            Invoice replacement = with().precedingInvoice(replaced).note("Diese Rechnung ersetzt ...").build();
+            assertThat(replacement.precedingInvoice()).isEqualTo(replaced);
+            assertThat(replacement.note()).isEqualTo("Diese Rechnung ersetzt ...");
+        }
+
+        @Test
+        void isNotDatedBeforeTheReplacedInvoice() {
+            LocalDate invoiceDate = TestData.invoice().invoiceDate();
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> with().precedingInvoice(new PrecedingInvoice("301", invoiceDate.plusDays(1)))
+                            .note("Diese Rechnung ersetzt ...").build())
+                    .withMessage("invoiceDate must not be before the date of the replaced invoice: 2026-11-02 < "
+                            + "2026-11-03");
+            assertThat(with().precedingInvoice(new PrecedingInvoice("301", invoiceDate)).note("Diese Rechnung ersetzt ...")
+                    .build().invoiceDate()).isEqualTo(invoiceDate);
         }
 
         @Test
@@ -579,9 +599,9 @@ class InvoiceModelTest {
 
         @Test
         void mayGiveAReasonThatIsNotTrimmed() {
-            assertThat(with().cancellationReason(" Falscher Stundensatz ").build().cancellationReason())
+            assertThat(with().note(" Falscher Stundensatz ").build().note())
                     .isEqualTo(" Falscher Stundensatz ");
-            assertThat(with().cancellationReason(" ").build().cancellationReason()).isNull();
+            assertThat(with().note(" ").build().note()).isNull();
         }
 
         @Test

@@ -38,9 +38,9 @@
     <ram:IssueDateTime>
       <udt:DateTimeString format="102">${cii.date(invoice.invoiceDate)}</udt:DateTimeString>
     </ram:IssueDateTime>
-    <#if invoice.cancellationReason??>
+    <#if invoice.note??>
     <ram:IncludedNote>
-      <ram:Content>${invoice.cancellationReason}</ram:Content>
+      <ram:Content>${invoice.note}</ram:Content>
     </ram:IncludedNote>
     </#if>
   </rsm:ExchangedDocument>

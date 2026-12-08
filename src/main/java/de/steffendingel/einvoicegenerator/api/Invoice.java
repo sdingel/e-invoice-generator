@@ -15,14 +15,17 @@ import java.util.Set;
  * An invoice or a cancellation with its complete business content: the XML is determined by this model alone.
  * Every value in the XML is a value of the model (including the texts built from the configuration, such as the
  * payment terms and the descriptions of the attachments) or follows from it by a fixed rule of the format.
- * Texts that are in the XML are fields of the model; texts that are only in the PDF (e.g. the sentence about the
- * cancelled invoice) are part of the template.
+ * Texts that are in the XML are fields of the model (e.g. the sentence of a replacement invoice about the invoice it
+ * replaces); texts that are only in the PDF (e.g. the sentence of a cancellation about the cancelled invoice) are part
+ * of the template.
  *
  * <p>The canonical constructor checks the business rules, so that every instance, whether built by the business
  * layer or read from a document, is an invoice this tool can have written:
  * <ul>
  *   <li>An <b>invoice</b> has a due date that is not before the invoice date, a positive quantity, a seller with
- *       bank details and no preceding invoice or cancellation reason.</li>
+ *       bank details. A <b>replacement invoice</b>, created after a cancellation, also
+ *       refers to the cancelled invoice ({@code precedingInvoice}), has the text about it ({@code note}) and is not
+ *       dated before it; an invoice has both or neither.</li>
  *   <li>A <b>cancellation</b> repeats its original with the negated quantity, so quantity and amounts are
  *       negative; it has no due date, no payment reference, no attachments and no bank details of the seller (see
  *       {@link Seller}),
@@ -51,15 +54,19 @@ import java.util.Set;
  *                           remittance information); optional and only for an invoice, as a cancellation has no
  *                           payment instructions (BG-16). Invoices created before #107 have none. A blank reference
  *                           is {@code null}
- * @param precedingInvoice   the cancelled invoice (BT-25, BT-26); set exactly for a cancellation
- * @param cancellationReason why the invoice is cancelled (BT-22), optional and only for a cancellation; a blank
- *                           reason is {@code null}
+ * @param precedingInvoice   the cancelled invoice (BT-25, BT-26): for a cancellation the invoice it cancels
+ *                           (required), for an invoice the cancelled invoice it replaces (optional)
+ * @param note               invoice note (BT-22), its meaning depends on the type: for a cancellation why the invoice
+ *                           is cancelled (optional), for an invoice the text that refers to the replaced invoice and
+ *                           its cancellation, e.g. "Diese Rechnung ersetzt Rechnung 301 vom 03.11.2026, die mit
+ *                           Stornorechnung 303 vom 10.11.2026 storniert wurde." (exactly with
+ *                           {@code precedingInvoice}); a blank note is {@code null}
  * @param attachments        attached documents (BG-24) with unique file names; none for a cancellation
  */
 public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                       BillingPeriod period, Seller seller, Buyer buyer, References references,
                       LineItem item, String currency, Totals totals, String paymentTerms,
-                      String paymentReference, PrecedingInvoice precedingInvoice, String cancellationReason,
+                      String paymentReference, PrecedingInvoice precedingInvoice, String note,
                       List<Attachment> attachments) {
 
     /** The maximum length of the payment reference: the SEPA remittance information has 140 characters. */
@@ -85,7 +92,7 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
                         + " characters (SEPA remittance information), but has " + length + ": " + paymentReference);
             }
         }
-        cancellationReason = optionalText(cancellationReason);
+        note = optionalText(note);
         Objects.requireNonNull(attachments, "attachments must not be null");
         attachments = List.copyOf(attachments); // also rejects null elements
 
@@ -95,11 +102,12 @@ public record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceD
                 throw new IllegalArgumentException("dueDate must not be before invoiceDate: " + dueDate + " < "
                         + invoiceDate);
             }
-            if (precedingInvoice != null) {
-                throw new IllegalArgumentException("only a cancellation has a precedingInvoice");
+            if ((precedingInvoice == null) != (note == null)) {
+                throw new IllegalArgumentException("an invoice has a precedingInvoice and a note both or neither");
             }
-            if (cancellationReason != null) {
-                throw new IllegalArgumentException("only a cancellation has a cancellationReason");
+            if (precedingInvoice != null && invoiceDate.isBefore(precedingInvoice.invoiceDate())) {
+                throw new IllegalArgumentException("invoiceDate must not be before the date of the replaced invoice: "
+                        + invoiceDate + " < " + precedingInvoice.invoiceDate());
             }
             if (item.quantity().signum() <= 0) {
                 throw new IllegalArgumentException("quantity must be positive: " + item.quantity().toPlainString());

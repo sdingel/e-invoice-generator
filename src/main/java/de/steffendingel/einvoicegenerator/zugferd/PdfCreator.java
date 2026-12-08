@@ -158,11 +158,12 @@ final class PdfCreator {
 
     /**
      * Texts that must be in the rendered PDF, formatted like in the template: the number and the gross amount, for a
-     * cancellation also the number of the cancelled invoice (the gross amount is negative).
+     * cancellation (the gross amount is negative) and a replacement invoice also the number of the preceding
+     * invoice.
      */
     List<String> expectedTexts(Invoice invoice) {
         String gross = format.money(invoice.totals().grossAmount());
-        return invoice.isCancellation()
+        return invoice.precedingInvoice() != null
                 ? List.of(invoice.invoiceNumber(), invoice.precedingInvoice().invoiceNumber(), gross)
                 : List.of(invoice.invoiceNumber(), gross);
     }

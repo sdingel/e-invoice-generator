@@ -298,7 +298,7 @@ and depends on no other package; the business layer builds the model, the layers
 record Invoice(InvoiceType type, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
                BillingPeriod period, Seller seller, Buyer buyer, References references,
                LineItem item, String currency, Totals totals, String paymentTerms,
-               String paymentReference, PrecedingInvoice precedingInvoice, String cancellationReason,
+               String paymentReference, PrecedingInvoice precedingInvoice, String note,
                List<Attachment> attachments)
 record LineItem(String name, BigDecimal quantity, Unit unit, BigDecimal unitPrice, BigDecimal vatRate)
 record Totals(BigDecimal netAmount, BigDecimal vatAmount, BigDecimal grossAmount)

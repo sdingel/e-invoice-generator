@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.business;
 
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -7,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -165,6 +167,20 @@ class RecordValidationTest {
         }
 
         @Test
+        void comparesTheReplacedInvoice() {
+            InvoiceRequest r = TestData.request("37.5");
+            ReplacedInvoice replaced = new ReplacedInvoice(new PrecedingInvoice("301", LocalDate.of(2026, 11, 3)),
+                    new PrecedingInvoice("303", LocalDate.of(2026, 11, 10)));
+            InvoiceRequest replacement = new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(),
+                    r.references(), r.timesheetFileName(), r.timesheet(), replaced);
+
+            assertThat(r.replaced()).isNull();
+            assertThat(replacement).isNotEqualTo(r).isEqualTo(new InvoiceRequest(r.customer(), r.period(), r.hours(),
+                    r.invoiceDate(), r.references(), r.timesheetFileName(), r.timesheet(), replaced));
+            assertThat(replacement.toString()).contains("replaced=ReplacedInvoice[");
+        }
+
+        @Test
         void requiresATimesheet() {
             InvoiceRequest r = TestData.request("37.5");
 
@@ -172,6 +188,23 @@ class RecordValidationTest {
                     r.hours(), r.invoiceDate(), r.references(), "t.pdf", new byte[0]));
             assertThatIllegalArgumentException().isThrownBy(() -> new InvoiceRequest(r.customer(), r.period(),
                     r.hours(), r.invoiceDate(), r.references(), " ", r.timesheet()));
+        }
+    }
+
+    @Nested
+    class ReplacedInvoiceTest {
+
+        @Test
+        void theCancellationIsNotDatedBeforeTheInvoice() {
+            PrecedingInvoice invoice = new PrecedingInvoice("301", LocalDate.of(2026, 11, 3));
+
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> new ReplacedInvoice(invoice, new PrecedingInvoice("303", LocalDate.of(2026, 11, 2))))
+                    .withMessage("the cancellation must not be dated before the invoice: 2026-11-02 < 2026-11-03");
+            assertThat(new ReplacedInvoice(invoice, new PrecedingInvoice("303", LocalDate.of(2026, 11, 3)))
+                    .cancellation().invoiceNumber()).isEqualTo("303");
+            assertThatNullPointerException().isThrownBy(() -> new ReplacedInvoice(null, invoice));
+            assertThatNullPointerException().isThrownBy(() -> new ReplacedInvoice(invoice, null));
         }
     }
 

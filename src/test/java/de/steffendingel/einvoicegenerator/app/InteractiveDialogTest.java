@@ -16,6 +16,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
+import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
@@ -69,6 +70,7 @@ class InteractiveDialogTest {
     private DisplayFormat format = DisplayFormat.defaults();
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
     private PaymentReference paymentReference = new PaymentReference(null);
+    private ReplacementNote replacementNote = new ReplacementNote(null);
 
     @BeforeEach
     void createTimesheet() throws IOException {
@@ -92,8 +94,8 @@ class InteractiveDialogTest {
             }
         };
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                paymentReference, new CancellationNote(null), timesheetLabel, InvoiceFactory.DEFAULT_VAT_RATE,
-                InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
+                paymentReference, new CancellationNote(null), replacementNote, timesheetLabel,
+                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
     }
 
     /** The first customer has no references, so that no references are asked. */

@@ -6,10 +6,11 @@ import java.util.Set;
 
 /**
  * A text of {@code settings.yaml} with placeholders, built on a {@link TextTemplate}: the payment note, the payment
- * reference, the cancellation note and the timesheet label. Two texts are equal if they are of the same kind and have
- * the same template.
+ * reference, the cancellation note, the replacement note and the timesheet label. Two texts are equal if they are of
+ * the same kind and have the same template.
  */
-abstract sealed class TemplatedText permits PaymentNote, PaymentReference, CancellationNote, TimesheetLabel {
+abstract sealed class TemplatedText permits PaymentNote, PaymentReference, CancellationNote, ReplacementNote,
+        TimesheetLabel {
 
     private final TextTemplate template;
 

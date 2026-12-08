@@ -16,6 +16,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
+import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
@@ -92,7 +93,7 @@ class KositValidationTest {
     @Test
     void kositAcceptsAnInvoiceInAnotherCurrency() throws Exception {
         Invoice inDkk = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null),
-                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, "DKK")
+                new PaymentReference(null), new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, "DKK")
                 .create(TestData.request("37.5"), "302");
         byte[] dkkXml = cii(inDkk);
         assertThat(new String(dkkXml, StandardCharsets.UTF_8)).contains("<ram:InvoiceCurrencyCode>DKK</ram:InvoiceCurrencyCode>");

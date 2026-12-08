@@ -289,7 +289,7 @@ public final class CancellationDialog {
         console.println(row("Cancellation date", format.date(cancellation.invoiceDate())));
         support.printAmounts(cancellation);
         console.println(row("Payment note", cancellation.paymentTerms()));
-        support.printIfPresent("Reason", cancellation.cancellationReason());
+        support.printIfPresent("Reason", cancellation.note());
         support.printReferences(cancellation.references());
         console.println(DialogSupport.LINE);
     }
