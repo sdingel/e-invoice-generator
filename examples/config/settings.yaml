@@ -24,6 +24,9 @@ logo:                       # optional: PDF, PNG or JPEG, e.g. logo.pdf
 template:                   # optional, e.g. invoice.ftlh (otherwise the built-in template is used:
                             # copy examples/templates/invoice.ftlh from the download as a starting point;
                             # in the repository: src/main/resources/templates/invoice.ftlh)
+timesheetDir:               # optional: directory of the timesheets, e.g. ~/Downloads. The dialog lists the
+                            # newest PDF files there (Enter takes the newest one); a customer can have its
+                            # own directory and a file name pattern (timesheet in customers.yaml)
 
 # File name of the invoices (optional). Placeholders: {invoiceDate} (2026-11-09), {period} (2026-10,
 # start of the billing period), {number}, {sellerName}, {customerShortName}, {customerName}, {customerId}.

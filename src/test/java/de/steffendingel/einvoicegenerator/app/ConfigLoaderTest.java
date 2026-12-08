@@ -105,6 +105,7 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
             assertThat(settings.invoiceNumbers().file()).isEqualTo(EXAMPLES.resolve("invoice-counter").toAbsolutePath());
             assertThat(settings.dryRunPrefix()).isEqualTo(InvoiceService.DEFAULT_DRY_RUN_PREFIX).isEqualTo("ENTWURF-");
+            assertThat(settings.timesheetDir()).isNull();
         }
 
         @Test
@@ -130,6 +131,10 @@ class ConfigLoaderTest {
             assertThat(second.email()).isNull();
             assertThat(second.shortName()).isEqualTo("Muster AG"); // defaults to the name
             assertThat(second.references()).isEqualTo(ConfiguredReferences.NONE);
+            assertThat(first.timesheet()).isEqualTo(TimesheetSelection.NONE);
+            assertThat(second.timesheet()).isEqualTo(new TimesheetSelection(
+                    home.resolve("Timesheets/muster").toAbsolutePath().toString(), "Stundennachweis*{from:yyyy-MM}*.pdf",
+                    List.of("Muster AG", "{from:MMMM yyyy}"), "de"));
         }
     }
 

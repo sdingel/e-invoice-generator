@@ -33,7 +33,8 @@ hour, once a month.
 - **Seller:** needs a VAT ID or a tax number (at least one).
 - **Language:** the console dialog is English. The invoice is German by default; its language comes
   only from the template, the texts in `settings.yaml` (payment note, timesheet label) and the configured
-  [number and date formats](#display-formats), not from a locale. The default file name is German.
+  [number and date formats](#display-formats), not from a locale (only the check of the timesheet uses
+  one, for month names, see [Timesheet](#choosing-and-checking-the-timesheet)). The default file name is German.
 
 ## How an invoice is generated
 
@@ -48,7 +49,7 @@ rectangles are processing steps, hexagons are checks that abort on failure.
 ```mermaid
 flowchart TD
     %% Inputs
-    request[/"Dialog: customer, date, period,<br/>hours, timesheet PDF, references"/]
+    request[/"Dialog: customer, date, period,<br/>timesheet PDF, hours, references"/]
     config[/"settings.yaml, customers.yaml"/]
     number[/"Next invoice number<br/>counter file"/]
     layout[/"Template invoice.ftlh, logo,<br/>fonts (Carlito), sRGB profile"/]
@@ -155,9 +156,10 @@ e-invoice-generator cancel 304            # cancel invoice 304, see Cancelling a
 e-invoice-generator --version             # show the version
 ```
 
-The dialog asks for customer, invoice date, billing period (month), hours, the timesheet (Tab completes
-file names) and the references configured for the customer, shows a summary and creates the e-invoice after
-confirmation:
+The dialog asks for customer, invoice date, billing period (month), the timesheet (chosen from a list of the
+newest files of a [configured directory](#choosing-and-checking-the-timesheet), or by its path; Tab completes
+file names), hours and the references configured for the customer, shows a summary and creates the e-invoice
+after confirmation:
 
 ```
 Customer:
@@ -166,8 +168,11 @@ Customer:
 Choice [1]:
 Invoice date [14.11.2026]:
 Billing period [10/2026]:
+Timesheet (~/Downloads, newest first):
+  1  Tätigkeitsbericht 2026-10.pdf       07.11.2026 14:32
+  2  Tätigkeitsbericht 2026-10 (1).pdf   06.11.2026 09:10
+Number or path [1]:
 Hours: 37,5
-Timesheet (PDF): ~/Downloads/Tätigkeitsbericht 2026-10.pdf
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
 Order number: 4500012345
@@ -202,8 +207,12 @@ Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rech
   no grouping separators, signs or exponents.
 - The customer can be chosen by its number in the list or by its ID (in any case).
 - Exactly one timesheet per invoice. It is labelled "Tätigkeitsbericht MM/YYYY" on the invoice (can be
-  changed). Paths may start with `~/` or `~\` (home directory); a missing, empty or unreadable file, or one
-  that is not a PDF, is reported and asked for again. Everything else is checked when the invoice is created
+  changed). It is asked before the hours, so that it can be looked at while entering them. With a
+  [timesheet directory](#choosing-and-checking-the-timesheet), the newest matching PDF files are listed: Enter
+  takes the newest, a number another one, and a path can still be entered. Without a directory the path is
+  asked. Paths may start with `~/` or `~\` (home directory); a missing, empty or unreadable file, or one
+  that is not a PDF, is reported and asked for again. A file name or content that does not fit the
+  configuration of the customer is a warning. Everything else is checked when the invoice is created
   (see [Timesheet](#timesheet)).
 - If the invoice cannot be created, e.g. because the timesheet is not suitable, the dialog lists all
   findings and stores nothing; the invoice number is still free:
@@ -422,7 +431,8 @@ repository and in the download). Earlier versions used
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
-  (and the notes of a cancellation and a replacement invoice), payment reference, timesheet label and the
+  (and the notes of a cancellation and a replacement invoice), payment reference, timesheet label, the
+  optional [directory of the timesheets](#choosing-and-checking-the-timesheet) (`timesheetDir`) and the
   prefix of the invoice number in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
@@ -434,7 +444,8 @@ repository and in the download). Earlier versions used
 - **`customers.yaml`:** the customers with ID, name, optional short name (for file names), address,
   customer number, optional contact person and invoice e-mail address, hourly rate (net, in the configured
   [currency](#currency), at most two decimals), payment term in days (a whole number, at least 1), the name of
-  the line item (`itemName`) and optional [references](#references) (`references`).
+  the line item (`itemName`), optional [references](#references) (`references`) and the optional
+  [selection and check of the timesheet](#choosing-and-checking-the-timesheet) (`timesheet`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
   The **customer number** (`customerNumber`, text in quotes) is your number for the customer. It is always in
@@ -710,7 +721,8 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
 - It does **not** have to be PDF/A. An Excel export, for example, works: appended to the invoice, the
   result is valid PDF/A-3b. A timesheet in PDF/A (e.g. via a PDF/A printer driver) is still recommended,
   because the copy in the XML is then archivable on its own.
-- The dialog only checks that it is a PDF. Everything else is checked when the invoice is created, with
+- The dialog checks that it is a PDF and, if configured, its file name and content (see below). Everything
+  else is checked when the invoice is created, with
   the appended pages. Typical problems: fonts not embedded, CMYK colors (export in RGB instead), password
   protection. Then the dialog shows the problems, nothing is stored and the invoice number stays free;
   create the invoice again with a corrected timesheet.
@@ -729,6 +741,53 @@ invoice and as the description of the attachment in the XML (BT-123). The label 
   of the [display formats](#display-formats). It takes no format of its own.
 - Default: `Tätigkeitsbericht {period}`. Unknown placeholders and a blank label are an error at
   start-up.
+
+### Choosing and checking the timesheet
+
+Timesheets usually end up in one directory, e.g. as downloads. If it is configured, the dialog lists the PDF
+files there, newest first (last modified), so that the newest one is chosen with Enter:
+
+```yaml
+# settings.yaml
+timesheetDir: ~/Downloads     # optional: directory of the timesheets
+```
+
+```yaml
+# customers.yaml, per customer, all optional
+    timesheet:
+      directory: ~/Timesheets/beispiel          # overrides timesheetDir of settings.yaml
+      fileName: "Tätigkeitsbericht*{from:yyyy-MM}*.pdf"
+      mustContain:
+        - "Beispiel GmbH"
+        - "{from:MMMM yyyy}"                    # "Oktober 2026"
+        # e.g. Jira: "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}" → "Zeitraum: 01/Okt./26 - 31/Okt./26"
+      locale: de                                # language of month names in the patterns, default de
+```
+
+- **Directory:** paths as in `settings.yaml` (`~/`, or relative to the configuration file). Only the files
+  directly in the directory are listed, not those in subdirectories, and at most the 10 newest; hidden files
+  (starting with `.`) are left out. A directory that does not exist is a note, and the path is asked.
+- **`fileName`:** only files that match it are listed, so that the timesheet of another customer or month is
+  not taken by mistake. `*` stands for any text and `?` for exactly one character, as in the shell; case is
+  ignored, and only the file name is matched (no directories). Umlauts match however the file system stores
+  them (macOS stores them decomposed). Without `fileName`, all PDF files of the directory are listed. If no
+  file matches, the dialog says so and asks for the path. A path entered by hand that does not match is a
+  warning that has to be confirmed (otherwise the timesheet is asked again).
+- **`mustContain`:** every text must occur in the text of the chosen PDF, from the list or entered by hand.
+  Whitespace (including line breaks) counts as a single space, and case is ignored. A missing text is a
+  warning that names it and has to be confirmed (otherwise the timesheet is asked again); so is a PDF without
+  text that can be read (e.g. a scan).
+- **Placeholders** in `fileName` and `mustContain`: `{from:<pattern>}` and `{to:<pattern>}` are the first and
+  the last day of the billing period, formatted with a date pattern of Java (`java.time.format.DateTimeFormatter`,
+  e.g. `yyyy-MM` → "2026-10", `MMMM` → "Oktober", `MMM` → "Okt.", `dd` → "01"). Text in single quotes is
+  taken literally. Unknown placeholders and patterns that cannot format a date (e.g. with hours) are an
+  error at start-up.
+- **`locale`:** the language of month and day names in the patterns, a language tag such as `de` or `en`
+  (default `de`); an unknown tag is an error at start-up. It is used only here: the
+  [display formats](#display-formats) of the invoice do not depend on a language. Java abbreviates German
+  months as Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sept., Okt., Nov., Dez.; another program may
+  abbreviate them differently (Jira writes "Okt.", but for other months check a real timesheet).
+- The same applies to a [dry run](#dry-run).
 
 ## Storage and file names
 

@@ -86,7 +86,8 @@ Rules for the order and for failures:
   is no longer offered.
 - **No progress of single steps:** the service does not see the steps of the ZUGFeRD layer, so the dialogs
   show only "Creating the invoice …" and the result.
-- **Timesheet:** the dialog checks only that the file can be read and is a PDF (`%PDF-`). Everything else
+- **Timesheet:** the dialog checks that the file can be read and is a PDF (`%PDF-`), and warns about a file name
+  or content that does not fit the configuration of the customer (see Choosing the timesheet). Everything else
   (damaged, encrypted, fonts not embedded, CMYK colors, see Timesheets) is found when the invoice is written,
   as findings of the ZUGFeRD layer; the dialog then aborts without storing anything and the invoice can be
   created again with a corrected timesheet.
@@ -145,6 +146,11 @@ version of Mustang itself. The XML is determined by the invoice alone.
   CII-SR-476 (see Tests of the XML layer), and warnings are findings. They are not ignored at runtime; a test
   expects exactly these two warnings, so it notices when the rules are fixed. The dialog asks for exactly one
   timesheet.
+
+**Text of a timesheet** (#116): `PdfTextExtractor` (interface) and `PdfBoxTextExtractor` extract the text of a PDF
+for the content check of the dialog (see Choosing the timesheet). PDFBox may only be used in this layer, so `App`
+wires the implementation into the dialog, and the dialog tests use a stand-in. A PDF that cannot be read (damaged,
+password-protected) is an `InvoiceValidationException`; the text is returned as it is, normalized by the caller.
 
 **Reading** a PDF extracts the embedded XML (`XmlExtractor`, own PDFBox code) and reads it with the delegate;
 the facade returns the delegate's model with `InvoiceFormat.ZUGFERD`. The data come only from the XML, never from
@@ -622,9 +628,9 @@ de.steffendingel.einvoicegenerator
 ├── business/     # business layer: InvoiceService, InvoiceFactory, Customer, ConfiguredReferences (with <ask>),
 │                 # InvoiceRequest, PreparedInvoice, archive (InvoiceArchive, FileInvoiceArchive,
 │                 # FileNameTemplate), invoice number counter, PaymentNote, PaymentReference, CancellationNote,
-│                 # TimesheetLabel, TextTemplate
-└── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, Console/JLineConsole,
-                  # ConfigLoader with Settings, HomePaths, ConfigException
+│                 # TimesheetLabel, TextTemplate, TimesheetSelection (with PeriodPattern)
+└── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, TimesheetQuestion,
+                  # Console/JLineConsole, ConfigLoader with Settings, HomePaths, ConfigException
 ```
 
 `business` and `app` are flat (#88): about 15 classes each, and package-private classes such as
@@ -700,13 +706,14 @@ Further design decisions:
   taken exactly as written: an invoice reads back to the same values, and a cancellation finds its customer by
   the customer number exactly as it is on the invoice.
 - **Paths with "~":** `HomePaths` in `app` resolves `~`, `~/` and `~\` on every system, for the
-  paths in `settings.yaml`, the timesheet in the dialog and `--config`. An invalid path for `--config` is a
+  paths in `settings.yaml` and `customers.yaml` (`timesheet.directory`), the timesheet in the dialog and `--config`. An invalid path for `--config` is a
   usage error that names the option (#105).
 - **Display formats, no locale:** `DisplayFormat` in `format` holds the number and date formats from
   `displayFormat` in `settings.yaml` (the defaults give German formats). One instance is created at
   start-up and passed to the factory (payment terms, description of the timesheet), the ZUGFeRD layer
   (`format` in the template, expected texts of the text check) and the dialog, so all of them format the same
-  way. The locale plays no role anywhere:
+  way. The locale plays no role anywhere, with one exception (the patterns of the timesheet selection, see
+  below):
   the separators come from the configuration (`DecimalFormatSymbols` of `Locale.ROOT` with the configured
   separators), date patterns may contain only the numeric fields `d`, `M` and `y` (parsed by
   `DisplayFormat` itself and built with `DateTimeFormatterBuilder`), `¤` is rejected, FreeMarker has a
@@ -760,6 +767,30 @@ Further design decisions:
   warning like the others. If there is no such file or it cannot be read, the check is skipped (an unreadable
   file is mentioned once, before the question). The same in a dry run. All warnings about one date are shown
   together and confirmed with one question.
+- **Choosing the timesheet** (#116): the dialog asks for the timesheet before the hours, after the check for
+  double billing and the question about a replacement, so that the billing period is known (and a later issue,
+  #127, can take the hours from the timesheet). `TimesheetQuestion` (`app`) does the file system work: the
+  directory is `timesheet.directory` of the customer or `timesheetDir` of `settings.yaml` (both resolved by
+  `ConfigLoader`, not checked for existence: a missing directory, e.g. an unmounted drive, is only a note in the
+  dialog). It lists the PDF files directly in it (by the extension `.pdf` in any case; no subdirectories, no
+  hidden files such as macOS's `._` files) that match `timesheet.fileName`, newest first by last modification
+  (in the time zone of the system), at most 10; Enter takes the newest, a number another one, and any other
+  input is a path as before (with Tab completion). Without a directory or a matching file it asks for the path.
+  A path entered by hand that does not match the pattern, a missing text of `timesheet.mustContain` and a PDF
+  whose text cannot be checked (no text, e.g. a scan, or not readable) are warnings, shown together and
+  confirmed with one question; declining asks for the timesheet again, with the list. The text is extracted only
+  if there is something to check. The same in a dry run.
+- **Patterns of the timesheet selection:** `TimesheetSelection` (`business`, part of `Customer`) holds and checks
+  the configuration; `PeriodPattern` parses `{from:<pattern>}` and `{to:<pattern>}`, which, unlike the
+  placeholders of `TextTemplate`, take a pattern: the texts must match what other programs write (e.g.
+  "Oktober 2026", Jira's "01/Okt./26"), which a numeric `DisplayFormat` cannot express. The patterns are
+  `DateTimeFormatter` patterns in the language of `timesheet.locale` (default `de`); this is **the only place
+  where a locale is used**, and it affects only the comparison with the timesheet, never the invoice. Unknown
+  language tags (not in `Locale.getAvailableLocales()`) and patterns that cannot format a date are errors when
+  `customers.yaml` is loaded. The file name pattern knows only `*` and `?` (no character classes), ignores case
+  and compares NFC-normalized names, because macOS stores umlauts decomposed; the dates filled in are literal.
+  The content check normalizes whitespace (including non-breaking spaces) to one space, ignores case
+  (`Locale.ROOT`) and normalizes to NFC, like the text check of the ZUGFeRD layer does for whitespace.
 - **Unexpected exceptions** (bugs) are caught in `App` and reported with type, message and stack trace
   (exit code 1); input errors are reported without a stack trace.
 
