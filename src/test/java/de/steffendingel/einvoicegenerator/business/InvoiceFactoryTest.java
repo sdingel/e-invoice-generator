@@ -90,7 +90,8 @@ class InvoiceFactoryTest {
     @Test
     void formatsThePaymentNoteAsPaymentTerms() {
         assertThat(factory.create(TestData.request("37.5"), "302").paymentTerms())
-                .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
+                .isEqualTo("Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026"
+                        + " auf das angegebene Konto.");
 
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format,

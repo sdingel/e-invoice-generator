@@ -16,7 +16,8 @@
                  item.name/quantity/unitPrice/vatRate (the single line item; quantity in hours,
                    vatRate in percent, e.g. 19),
                  totals.netAmount/vatAmount/grossAmount, currency (ISO code, e.g. "EUR"),
-                 paymentTerms (e.g. "Zahlbar bis 02.12.2026 ohne Abzug."),
+                 paymentTerms (e.g. "Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026 auf das
+                   angegebene Konto."),
                  paymentReference (the remittance information of the transfer, e.g. "Rechnung 302 vom
                    02.11.2026"; not shown by this template; missing for a cancellation and for invoices
                    created before it existed),
@@ -226,10 +227,10 @@
 
 <table class="info">
   <#if references.orderNumber??>
-  <tr><td class="label">Ihre Bestellnummer:</td><td>${references.orderNumber}</td></tr>
+  <tr><td class="label">Bestellnummer:</td><td>${references.orderNumber}</td></tr>
   </#if>
   <#if references.buyerReference??>
-  <tr><td class="label">Ihre Referenz:</td><td>${references.buyerReference}</td></tr>
+  <tr><td class="label">Referenz:</td><td>${references.buyerReference}</td></tr>
   </#if>
   <#if references.supplierNumber??>
   <tr><td class="label">Lieferantennummer:</td><td>${references.supplierNumber}</td></tr>
@@ -292,7 +293,7 @@
   <p class="payment">${invoice.paymentTerms}</p>
   <#else>
   <p class="payment">${invoice.paymentTerms}<br/>
-  Vielen Dank für Ihren Auftrag!</p>
+  Vielen Dank für den Auftrag!</p>
   </#if>
 
   <#if invoice.attachments?has_content>

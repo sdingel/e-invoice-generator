@@ -195,8 +195,8 @@ class PdfCreatorTest {
             assertThat(recipient.get(0).top()).isLessThan(62.7 + 3);
             assertThat(recipient).isSortedAccordingTo(Comparator.comparingDouble(TextLine::baseline));
 
-            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Ihre Bestellnummer: 4500012345",
-                    "Ihre Referenz: ABC-123", "Lieferantennummer: 70001234", "Rechnungsdatum: 02.11.2026");
+            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Bestellnummer: 4500012345",
+                    "Referenz: ABC-123", "Lieferantennummer: 70001234", "Rechnungsdatum: 02.11.2026");
             assertThat(information).hasSize(4).allSatisfy(line -> {
                 assertThat(line.left()).isGreaterThanOrEqualTo(125);
                 assertThat(line.right()).isLessThanOrEqualTo(190 + 0.5);
@@ -215,11 +215,12 @@ class PdfCreatorTest {
             assertThat(title.top()).isGreaterThan(100).isLessThan(108);
             assertThat(title.left()).isCloseTo(25, within(0.5));
 
-            // the attachments below the payment terms
+            // the attachments below the thanks (the line before), after one empty line (12 pt x 1.4 = 5.9 mm) more
+            // than the space before the payment terms
             TextLine attachments = TextLine.find(lines, "Anlagen");
             assertThat(attachments.left()).isCloseTo(25, within(0.5));
-            TextLine paymentTerms = TextLine.find(lines, "Zahlbar bis 02.12.2026 ohne Abzug.");
-            assertThat(attachments.top()).isGreaterThan(paymentTerms.baseline());
+            TextLine thanks = lines.get(lines.indexOf(attachments) - 1);
+            assertThat(attachments.top() - thanks.baseline()).isGreaterThan(13);
 
             // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
             TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt max@example.com IBAN: DE89 3704 0044 0532 0130 00");

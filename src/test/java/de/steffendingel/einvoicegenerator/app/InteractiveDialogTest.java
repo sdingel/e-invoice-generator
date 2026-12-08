@@ -156,7 +156,8 @@ class InteractiveDialogTest {
                 .contains("4.239,38 €")
                 .contains("plus 19 % VAT")
                 .contains("Due date                 13.12.2026")
-                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.\n"
+                .contains("Payment note             Ich bitte um Überweisung des Rechnungsbetrags bis zum 13.12.2026"
+                        + " auf das angegebene Konto.\n"
                         + "Payment reference        Rechnung 304 vom 13.11.2026\n")
                 .contains("Creating the invoice …\n\nInvoice created: /invoices/Rechnung 304.pdf")
                 .doesNotContainIgnoringCase("dry run");

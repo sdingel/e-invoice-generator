@@ -178,7 +178,7 @@ Billing period           01.10.2026 – 31.10.2026
 plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
-Payment note             Zahlbar bis 14.12.2026 ohne Abzug.
+Payment note             Ich bitte um Überweisung des Rechnungsbetrags bis zum 14.12.2026 auf das angegebene Konto.
 Payment reference        Rechnung 302 vom 14.11.2026
 Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
@@ -507,8 +507,9 @@ All patterns are checked at start-up. The file name template is not affected: `{
 ### Payment note
 
 The payment note appears on the invoice (built-in template: below the line items) and in the XML (BT-20,
-payment terms). Default: `paymentNote: "Zahlbar bis {dueDate} ohne Abzug."` → "Zahlbar bis 02.12.2026 ohne
-Abzug.".
+payment terms). Default: `paymentNote: "Ich bitte um Überweisung des Rechnungsbetrags bis zum {dueDate} auf das
+angegebene Konto."` → "Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026 auf das angegebene Konto."
+The default addresses nobody directly, so that it fits customers addressed with "Sie" as well as with "du".
 
 - Placeholders: `{dueDate}` and `{invoiceDate}` (in the format `date`), `{paymentTermDays}` (the payment
   term of the customer in days). Placeholders take no format of their own; unknown placeholders and a blank
@@ -552,8 +553,8 @@ number. For such customers, `customers.yaml` takes an optional block `references
 | Key | Dialog | Built-in template | XML (EN 16931) |
 |---|---|---|---|
 | `contract` | Contract | Gemäß unserem … werden folgende Leistungen in Rechnung gestellt: | BT-12, `ContractReferencedDocument` |
-| `orderNumber` | Order number | Ihre Bestellnummer: … (information block) | BT-13, `BuyerOrderReferencedDocument` |
-| `buyerReference` | Buyer reference | Ihre Referenz: … (information block) | BT-10, `BuyerReference` |
+| `orderNumber` | Order number | Bestellnummer: … (information block) | BT-13, `BuyerOrderReferencedDocument` |
+| `buyerReference` | Buyer reference | Referenz: … (information block) | BT-10, `BuyerReference` |
 | `supplierNumber` | Supplier number | Lieferantennummer: … (information block) | BT-29, `SellerTradeParty/ID` |
 
 - The values are free text without format checks; leading and trailing spaces are removed. Write them in

@@ -77,8 +77,9 @@ class HtmlCreatorTest {
                     .contains("Umsatzsteuer 19 %")
                     .contains("676,88 €")
                     .contains("4.239,38 €")
-                    .contains("Zahlbar bis 02.12.2026 ohne Abzug.")
-                    .contains("Vielen Dank für Ihren Auftrag!");
+                    .contains("Ich bitte um Überweisung des Rechnungsbetrags bis zum 02.12.2026"
+                            + " auf das angegebene Konto.")
+                    .contains("Vielen Dank für den Auftrag!");
         }
 
         @Test
@@ -164,15 +165,15 @@ class HtmlCreatorTest {
             String html = create(TestData.invoice());
 
             assertThat(html)
-                    .contains(infoRow("Ihre Bestellnummer", "4500012345"))
-                    .contains(infoRow("Ihre Referenz", "ABC-123"))
+                    .contains(infoRow("Bestellnummer", "4500012345"))
+                    .contains(infoRow("Referenz", "ABC-123"))
                     .contains(infoRow("Lieferantennummer", "70001234"))
                     .doesNotContain("Unsere")
                     .doesNotContain("Vertrag:")
                     .contains("Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:");
             // the date is the last line of the information block (DIN 5008)
-            assertThat(html.indexOf("Ihre Bestellnummer")).isLessThan(html.indexOf("Ihre Referenz"));
-            assertThat(html.indexOf("Ihre Referenz")).isLessThan(html.indexOf("Lieferantennummer"));
+            assertThat(html.indexOf("Bestellnummer")).isLessThan(html.indexOf("Referenz"));
+            assertThat(html.indexOf("Referenz")).isLessThan(html.indexOf("Lieferantennummer"));
             assertThat(html.indexOf("Lieferantennummer")).isLessThan(html.indexOf("Rechnungsdatum"));
             assertThat(html.indexOf("Rechnung Nr. 302")).isLessThan(html.indexOf("Gemäß unserem"));
         }
@@ -182,7 +183,7 @@ class HtmlCreatorTest {
             assertThat(create(TestData.invoice()))
                     .doesNotContain("Sehr geehrte")
                     .doesNotContain("Mit freundlichen Grüßen")
-                    .contains("Vielen Dank für Ihren Auftrag!");
+                    .contains("Vielen Dank für den Auftrag!");
         }
 
         @Test
@@ -198,9 +199,9 @@ class HtmlCreatorTest {
                     .references(new References(null, "4500012345", null, null)).build();
 
             assertThat(create(invoice))
-                    .contains(infoRow("Ihre Bestellnummer", "4500012345"))
+                    .contains(infoRow("Bestellnummer", "4500012345"))
                     .doesNotContain("Vertrag")
-                    .doesNotContain("Ihre Referenz")
+                    .doesNotContain("Referenz")
                     .doesNotContain("Lieferantennummer");
         }
 
@@ -265,7 +266,7 @@ class HtmlCreatorTest {
                     .doesNotContain("in Rechnung gestellt")
                     .doesNotContain("Grund der Stornierung")
                     .contains("Wird mit der korrigierten Rechnung verrechnet.")
-                    .doesNotContain("Vielen Dank für Ihren Auftrag!")
+                    .doesNotContain("Vielen Dank für den Auftrag!")
                     .doesNotContain("Anlagen")
                     .doesNotContain("Gutschrift");
         }
