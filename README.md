@@ -320,7 +320,7 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
   embedded in it: billing period, hours, hourly rate, VAT rate, line item name, currency and references come
   from the invoice, even if the configuration has changed since. Seller and customer data (name, address,
   customer number, contact, e-mail) come from the current configuration. The cancellation has no bank details
-  and no timesheet. Invoices created with a version before the customer number was introduced cannot be read
+  in the XML (the PDF shows them in the footer, like an invoice) and no timesheet. Invoices created with a version before the customer number was introduced cannot be read
   and therefore not cancelled.
 - A number given on the command line that is not found is an error; a number entered in the dialog is asked
   for again.
@@ -583,13 +583,15 @@ the next invoice (with the prefix of a dry run before its number) without using 
 
 - It is a [FreeMarker](https://freemarker.apache.org/) template that produces XHTML (file extension
   `.ftlh`, so `&`, `<` and `>` in data are escaped).
-- Available data: only three variables. `invoice` is the invoice with exactly the data of the XML: number,
+- Available data: only four variables. `invoice` is the invoice with exactly the data of the XML: number,
   dates, billing period, `invoice.seller`, `invoice.buyer` (with customer number and the optional contact
   and e-mail), the line item `invoice.item` (name, quantity in hours, unit price, VAT rate in percent), the
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
   formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
   for a cancellation), the references and the attachments (file name and description, e.g.
-  "Tätigkeitsbericht 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
+  "Tätigkeitsbericht 10/2026"). `bankAccount` holds the bank details of the seller from `settings.yaml`
+  (`bankAccount.iban`, `bankAccount.bic`, the BIC only if set), for display, e.g. in the footer.
+  `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
   `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),
   `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
@@ -606,8 +608,10 @@ the next invoice (with the prefix of a dry run before its number) without using 
   (not in subdirectories), by its file name, e.g. `<img src="signature.png"/>`. The images are read at
   start-up. Other files, URLs and style sheets cannot be used; the invoice is then rejected, because the
   resource would otherwise be left out silently.
-- A cancellation has no bank details (`invoice.seller.iban` is missing): the built-in template leaves out the
-  bank details (bank and IBAN) in the footer.
+- A cancellation has no bank details in the XML (`invoice.seller.iban` is missing), but its footer shows them
+  like that of an invoice: there they belong to the letterhead and ask for no transfer. Therefore the built-in
+  template shows `bankAccount`, not `invoice.seller.iban`. For an invoice, both are the same; an invoice whose
+  bank details differ from `bankAccount` is rejected.
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
 The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so

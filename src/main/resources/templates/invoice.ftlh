@@ -7,8 +7,9 @@
 
   IMPORTANT: PDF and XML must not contradict each other. Everything that is also in the e-invoice XML
   must come from the variables below, never typed in: seller name, address, e-mail, phone, VAT ID / tax
-  number, IBAN, BIC; all buyer and invoice data. Only details that are NOT in the XML may be written
-  directly into the template: job title, mobile, website, bank name (marked "display only" below).
+  number, IBAN, BIC (from bankAccount); all buyer and invoice data. Only details that are NOT in the XML
+  may be written directly into the template: job title, mobile, website, bank name (marked "display only"
+  below).
 
   Variables:
     invoice      the invoice (the same data as in the XML):
@@ -26,13 +27,18 @@
                    intro sentence "Gemäß unserem ${references.contract} werden ...", so it must fit after
                    "unserem", e.g. "Vertrag vom 15.01.2026"),
                  seller.name/address.street/zip/city/country/vatId/taxNumber/iban/bic/email/phone
-                   (vatId or taxNumber, bic and phone may be missing; iban and bic are missing for a
-                   cancellation),
+                   (vatId or taxNumber, bic and phone may be missing; iban and bic are the payment
+                   instructions in the XML and missing for a cancellation: to show the bank details, use
+                   bankAccount),
                  buyer.name/address.street/zip/city/country/customerNumber/email/contact
                    (email and contact may be missing; this template shows neither the customer number nor
                    the e-mail address, see "Customer number" below),
                  attachments (list, each with fileName and description, e.g. "Tätigkeitsbericht 10/2026"),
                  cancellation (true for a cancellation, see below)
+    bankAccount  iban/bic of the seller configured in settings.yaml (bic may be missing), for display, e.g. in
+                 the footer: present for invoices and cancellations alike, so that the letterhead of a
+                 cancellation is the same as that of an invoice. For an invoice, these are the bank details in
+                 the XML (invoice.seller.iban/bic); the invoice is rejected if they differ.
     logo         URI of the logo (missing if no logo is configured)
     format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
                  money(amount)    e.g. "3.562,50 €" (with the currency symbol)
@@ -48,7 +54,9 @@
   Cancellations ("Stornorechnung"): the same template is used, with <#if invoice.cancellation> for the
   differences, so that the layout exists only once. A cancellation repeats the cancelled invoice with
   negative quantity and amounts (the unit price stays positive); its paymentTerms are the cancellation
-  note from settings.yaml. It has no bank details and no attachments. Additional variables:
+  note from settings.yaml. It has no bank details in the XML (invoice.seller.iban is missing), but the footer
+  shows them from bankAccount like that of an invoice: there, they belong to the letterhead and ask for no
+  transfer. It has no attachments. Additional variables:
     invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
                  cancellationReason (may be missing)
   The text check after rendering expects the number of the cancelled invoice and the negative total.
@@ -205,13 +213,11 @@
       <td class="gap"></td>
       <td>
         <div><#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if></div>
-        <#-- a cancellation has no bank details: it asks for no transfer -->
-        <#if seller.iban??>
+        <#-- bankAccount, not seller.iban: a cancellation shows them too (letterhead, no payment request) -->
         <#-- display only (not in the XML): -->
         <div>Beispielbank Musterstadt</div>
-        <#-- the BIC (seller.bic) is not shown: an IBAN is enough for SEPA transfers -->
-        <div>IBAN: ${format.iban(seller.iban)}</div>
-        </#if>
+        <#-- the BIC (bankAccount.bic) is not shown: an IBAN is enough for SEPA transfers -->
+        <div>IBAN: ${format.iban(bankAccount.iban)}</div>
       </td>
       <td class="gap-mark"></td>
       <td class="mark"><div></div></td>

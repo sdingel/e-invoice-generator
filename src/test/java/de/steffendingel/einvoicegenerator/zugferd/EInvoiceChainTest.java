@@ -1,5 +1,6 @@
 package de.steffendingel.einvoicegenerator.zugferd;
 
+import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.BANK_ACCOUNT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.steffendingel.einvoicegenerator.api.Attachment;
@@ -41,7 +42,7 @@ class EInvoiceChainTest {
                 "stundennachweis-2026-10.pdf", "Tätigkeitsbericht 10/2026",
                 resource("/timesheet/stundennachweis-2026-10.pdf")))).build();
         codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(),
-                ZugferdConfiguration.defaults("E-invoice chain test"));
+                ZugferdConfiguration.defaults(BANK_ACCOUNT, "E-invoice chain test"));
         eInvoice = codec.writeInvoice(new InvoiceWithFormat(invoice, InvoiceFormat.ZUGFERD));
     }
 

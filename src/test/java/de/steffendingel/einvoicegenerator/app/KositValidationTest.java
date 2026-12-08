@@ -21,6 +21,7 @@ import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.xml.KositValidator;
 import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
@@ -53,7 +54,8 @@ class KositValidationTest {
         Path counter = Files.writeString(tempDir.resolve("invoice-counter"), "302\n");
         InvoiceService service = new InvoiceService(new FileInvoiceNumberSource(counter),
                 new InvoiceFactory(TestData.seller()),
-                new ZugferdInvoiceCodec(new XmlInvoiceCodec(), ZugferdConfiguration.defaults("KoSIT test")),
+                new ZugferdInvoiceCodec(new XmlInvoiceCodec(),
+                        ZugferdConfiguration.defaults(BankAccount.of(TestData.seller()), "KoSIT test")),
                 new FileInvoiceArchive(tempDir.resolve("invoices"), null));
         PreparedInvoice prepared = service.prepare(TestData.request("37.5"), false);
         invoice = prepared.invoice();

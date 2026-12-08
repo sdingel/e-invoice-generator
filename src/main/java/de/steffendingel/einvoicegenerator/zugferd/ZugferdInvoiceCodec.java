@@ -30,9 +30,10 @@ import java.util.Objects;
  * delegate: the data come only from the XML, never from the visible PDF. Anything that is not a PDF goes to the
  * delegate directly. There is no validation when reading.
  *
- * <p><b>Configuration</b> ({@link ZugferdConfiguration}): template, logo, number and date formats and the producer, all
- * layout. Template, logo, the images in the directory of the template and the fonts are read in the constructor, so
- * that writing and reading do no file I/O and a missing file is noticed at start-up.
+ * <p><b>Configuration</b> ({@link ZugferdConfiguration}): template, logo, number and date formats, the bank details
+ * of the configured seller and the producer, all layout. Template, logo, the images in the directory of the template
+ * and the fonts are read in the constructor, so that writing and reading do no file I/O and a missing file is
+ * noticed at start-up.
  */
 public final class ZugferdInvoiceCodec implements InvoiceCodec {
 
@@ -45,7 +46,7 @@ public final class ZugferdInvoiceCodec implements InvoiceCodec {
 
     /**
      * @param delegate      writes and reads the CII XML, e.g. the XML layer
-     * @param configuration template, logo, formats and producer
+     * @param configuration template, logo, formats, bank details and producer
      * @throws IOException if the template, the logo, an image or a font cannot be read, or the template has a syntax
      *                     error
      */
@@ -53,7 +54,8 @@ public final class ZugferdInvoiceCodec implements InvoiceCodec {
         this.delegate = Objects.requireNonNull(delegate, "delegate must not be null");
         Objects.requireNonNull(configuration, "configuration must not be null");
         Images images = Images.load(configuration.template(), configuration.logo());
-        this.htmlCreator = new HtmlCreator(configuration.template(), images.logoUri(), configuration.displayFormat());
+        this.htmlCreator = new HtmlCreator(configuration.template(), images.logoUri(), configuration.displayFormat(),
+                configuration.bankAccount());
         this.pdfCreator = new PdfCreator(images, configuration.displayFormat());
         this.xmlEmbedder = new XmlEmbedder(delegate, configuration.producer(), configuration.creator());
     }

@@ -27,8 +27,9 @@ import java.util.Objects;
  *
  * <p>The template is the built-in {@code templates/invoice.ftlh} or an own template file. It is read and parsed
  * when the layer is created, so that a missing template or a syntax error is noticed at start-up; it cannot
- * include other templates. It gets the invoice ({@code invoice}), the {@link DisplayFormat} ({@code format}) and
- * the URI of the logo ({@code logo}, only if one is configured). HTML escaping is active because templates use the
+ * include other templates. It gets the invoice ({@code invoice}), the {@link DisplayFormat} ({@code format}), the
+ * bank details of the configured seller ({@code bankAccount}, see {@link BankAccount}) and the URI of the logo
+ * ({@code logo}, only if one is configured). HTML escaping is active because templates use the
  * {@code .ftlh} extension. The built-in {@code ?new} is disabled, so a template cannot create Java objects.
  *
  * <p>The locale plays no role: FreeMarker gets a fixed locale and the number format {@code c}, so that a number
@@ -44,15 +45,18 @@ final class HtmlCreator {
     private final Template template;
     private final String logoUri;
     private final DisplayFormat format;
+    private final BankAccount bankAccount;
 
     /**
      * @param templateFile template file ({@code .ftlh}) or {@code null} for the built-in template
      * @param logoUri      URI of the logo for the template, or {@code null} for no logo
      * @param format       the formats for {@code format} in the template
+     * @param bankAccount  the bank details of the configured seller for {@code bankAccount} in the template
      * @throws IOException if the template is missing or has a syntax error
      */
-    HtmlCreator(Path templateFile, String logoUri, DisplayFormat format) throws IOException {
+    HtmlCreator(Path templateFile, String logoUri, DisplayFormat format, BankAccount bankAccount) throws IOException {
         this.format = Objects.requireNonNull(format, "format must not be null");
+        this.bankAccount = Objects.requireNonNull(bankAccount, "bankAccount must not be null");
         this.logoUri = logoUri;
         String name;
         String source;
@@ -98,13 +102,22 @@ final class HtmlCreator {
      *
      * @param invoice the invoice
      * @return the XHTML
-     * @throws InvoiceValidationException if the template contains an error, e.g. a variable that does not exist
+     * @throws InvoiceValidationException if the template contains an error, e.g. a variable that does not exist, or
+     *                                    the invoice (not a cancellation) has other bank details than the configured
+     *                                    ones, which the template shows
      */
     String create(Invoice invoice) throws InvoiceValidationException {
         Objects.requireNonNull(invoice, "invoice must not be null");
+        if (!invoice.isCancellation() && !bankAccount.isOf(invoice.seller())) {
+            // the PDF would show other bank details than the XML
+            throw new InvoiceValidationException("the bank details of the invoice (" + describe(
+                    invoice.seller().iban(), invoice.seller().bic()) + ") differ from the configured ones ("
+                    + describe(bankAccount.iban(), bankAccount.bic()) + ")");
+        }
         Map<String, Object> model = new HashMap<>();
         model.put("invoice", invoice);
         model.put("format", format);
+        model.put("bankAccount", bankAccount);
         if (logoUri != null) {
             model.put("logo", logoUri);
         }
@@ -121,5 +134,9 @@ final class HtmlCreator {
                     e);
         }
         return html.toString();
+    }
+
+    private static String describe(String iban, String bic) {
+        return "IBAN " + iban + ", " + (bic == null ? "no BIC" : "BIC " + bic);
     }
 }

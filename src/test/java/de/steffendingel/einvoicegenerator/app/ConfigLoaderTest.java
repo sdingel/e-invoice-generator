@@ -14,6 +14,7 @@ import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -85,6 +86,7 @@ class ConfigLoaderTest {
             assertThat(settings.archive().directory()).isEqualTo(home.resolve("invoices").toAbsolutePath());
             assertThat(settings.zugferd().logo()).isNull();
             assertThat(settings.zugferd().template()).isNull();
+            assertThat(settings.zugferd().bankAccount()).isEqualTo(BankAccount.of(seller));
             assertThat(settings.archive().fileNameTemplate())
                     .isEqualTo("{invoiceDate} {sellerName} {customerShortName} Rechnung {number} für {period}.pdf");
             assertThat(settings.archive().cancellationFileNameTemplate())
