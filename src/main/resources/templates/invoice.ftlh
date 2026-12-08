@@ -64,12 +64,15 @@
   left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
   recipient starts at 62.7 mm (address zone of 27.3 mm: 4 lines at 12 pt with line height 1.4, the 6
   lines of DIN 5008 only with a smaller font and line height). Text starts at 25 mm from the left (left
-  margin), the right margin is 20 mm. Information block 50 mm from the top, right-aligned (its longest line
+  margin), the right margin is 20 mm. The information block starts at 62.7 mm like the recipient (DIN 5008:
+  50 mm; aligned with the recipient, because the zone above it stays empty), right-aligned (its longest line
   ends at the right margin) and within the zone from 125 mm from the left. The letterhead (logo and sender)
-  is right-aligned too, independently of the information block. The title starts at about 98.5 mm, below
-  the address field. The attachments are at the bottom of the page, 12 mm above the footer.
-  Because of the top page margin of 10 mm, "top" of absolutely positioned elements is 10 mm less than the
-  position on the page (e.g. top: 52.7mm for 62.7 mm).
+  starts at 15 mm (the top page margin) and is right-aligned too, independently of the information block.
+  The title starts at about 98.5 mm, below the address field; the attachments follow the text. The footer
+  ends 10 mm above the bottom edge of the page and is repeated on every page; a longer invoice continues on
+  the next page, whose text starts at 15 mm.
+  Because of the top page margin of 15 mm, "top" of absolutely positioned elements is 15 mm less than the
+  position on the page (e.g. top: 47.7mm for 62.7 mm).
 
   Customer number: the customer number (buyer.customerNumber, BT-46) is always in the XML, but this template
   does not show it: it is a technical key for reading invoices. To show it, add a row to the information
@@ -95,8 +98,9 @@
     size: A4;
     /* Left/right page margins are implemented as body padding: openhtmltopdf clips everything
        outside the page content area, but the letterhead sits in the top margin. */
-    margin: 10mm 0 38mm 0;
-    @bottom-center { content: element(footer); vertical-align: top; }
+    margin: 15mm 0 38mm 0;
+    /* the footer ends 10 mm above the bottom edge of the page and grows upwards */
+    @bottom-center { content: element(footer); vertical-align: bottom; padding-bottom: 10mm; }
   }
   body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.4; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
@@ -115,15 +119,16 @@
   table.letterhead td.logo img { height: 56pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
-  .recipient { position: absolute; top: 52.7mm; left: 25mm; width: 80mm; }
+  .recipient { position: absolute; top: 47.7mm; left: 25mm; width: 80mm; }
 
-  /* Information block (page: 50 mm from the top), only as wide as needed and right-aligned */
-  table.info { position: absolute; top: 40mm; right: 20mm; border-collapse: collapse; }
+  /* Information block, only as wide as needed and right-aligned; its top is aligned with the recipient (page:
+     62.7 mm from the top) */
+  table.info { position: absolute; top: 47.7mm; right: 20mm; border-collapse: collapse; }
   table.info td { padding: 0; vertical-align: top; }
   table.info td.label { padding-right: 4mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 98.5 mm from the top) */
-  .content { padding-top: 85.5mm; }
+  .content { padding-top: 80.5mm; }
   .title { font-weight: bold; margin-bottom: 8pt; }
 
   /* Line items */
@@ -144,11 +149,8 @@
 
   .payment { margin-top: 18pt; }
 
-  /* Attachments at the bottom of the page, 12 mm above the footer (page: ending at 247 mm from the top; the
-     footer starts at 259 mm); more attachments grow upwards. "fixed", because openhtmltopdf measures "bottom"
-     of an absolutely positioned element from the end of the content, not of the page; a fixed element would
-     be repeated on every page, but the invoice always has one page. */
-  .attachments { position: fixed; left: 25mm; right: 20mm; bottom: 12mm; }
+  /* Attachments below the text, in the flow, so that a longer invoice continues on the next page */
+  .attachments { margin-top: 18pt; }
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */

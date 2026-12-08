@@ -175,14 +175,16 @@ class PdfCreatorTest {
         /**
          * DIN 5008 form B, so that the recipient fits the window of a window envelope: the recipient in the address
          * zone (from 62.7 mm to 90 mm from the top, text from 25 mm to 105 mm from the left), the information block
-         * 50 mm from the top, right-aligned within the zone from 125 mm from the left, the letterhead right-aligned,
-         * the title below the address field.
+         * aligned with the top of the recipient, right-aligned within the zone from 125 mm from the left, the
+         * letterhead right-aligned at the top page margin of 15 mm, the title below the address field, the
+         * attachments below the text and the footer 10 mm above the bottom edge of the page.
          */
         @Test
         void placesRecipientAndInformationBlockAsInDin5008FormB() throws IOException {
             List<TextLine> lines = TextLine.of(examplePdf);
 
-            List<TextLine> recipient = TextLine.find(lines, "Beispiel GmbH", "Erika Musterfrau",
+            // recipient and information block share their baselines, so they are read separately
+            List<TextLine> recipient = TextLine.find(TextLine.of(examplePdf, 0, 105), "Beispiel GmbH", "Erika Musterfrau",
                     "Beispielweg 2", "54321 Beispielstadt");
             assertThat(recipient).hasSize(4).allSatisfy(line -> {
                 assertThat(line.left()).isCloseTo(25, within(0.5));
@@ -193,7 +195,7 @@ class PdfCreatorTest {
             assertThat(recipient.get(0).top()).isLessThan(62.7 + 3);
             assertThat(recipient).isSortedAccordingTo(Comparator.comparingDouble(TextLine::baseline));
 
-            List<TextLine> information = TextLine.find(lines, "Ihre Bestellnummer 4500012345",
+            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Ihre Bestellnummer 4500012345",
                     "Ihre Referenz ABC-123", "Lieferantennummer 70001234", "Rechnungsdatum 02.11.2026");
             assertThat(information).hasSize(4).allSatisfy(line -> {
                 assertThat(line.left()).isGreaterThanOrEqualTo(125);
@@ -202,21 +204,40 @@ class PdfCreatorTest {
             assertThat(information).extracting(TextLine::left).containsOnly(information.get(0).left());
             assertThat(information.stream().mapToDouble(TextLine::right).max().orElseThrow()).isCloseTo(190,
                     within(0.5));
-            assertThat(information.get(0).top()).isBetween(50.0, 50.0 + 3);
+            // first lines on the same baseline as the recipient
+            assertThat(information.get(0).baseline()).isCloseTo(recipient.get(0).baseline(), within(0.1));
 
-            // the letterhead is right-aligned, independently of the information block
+            // the letterhead at the top page margin, right-aligned independently of the information block
+            assertThat(TextLine.find(lines, "Max Mustermann").top()).isBetween(15.0, 15.0 + 3);
             assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
-
-            // the attachments at the bottom, about 12 mm above the footer (which starts at 259 mm); the line after
-            // "Anlagen" is the attachment (found by position: text extraction splits the ligature "ti")
-            TextLine attachments = TextLine.find(lines, "Anlagen");
-            TextLine attachment = lines.get(lines.indexOf(attachments) + 1);
-            assertThat(attachments.left()).isCloseTo(25, within(0.5));
-            assertThat(attachment.baseline()).isBetween(243.0, 247.0);
 
             TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
             assertThat(title.top()).isGreaterThan(90).isLessThan(102);
             assertThat(title.left()).isCloseTo(25, within(0.5));
+
+            // the attachments below the payment terms
+            TextLine attachments = TextLine.find(lines, "Anlagen");
+            assertThat(attachments.left()).isCloseTo(25, within(0.5));
+            TextLine paymentTerms = TextLine.find(lines, "Zahlbar bis 02.12.2026 ohne Abzug.");
+            assertThat(attachments.top()).isGreaterThan(paymentTerms.baseline());
+
+            // the last line of the footer ends about 10 mm above the bottom edge (line box of 10 pt x 1.4)
+            TextLine lastFooterLine = TextLine.find(lines, "USt-IdNr. DE123456789 www.example.com");
+            assertThat(lastFooterLine.baseline()).isBetween(297 - 10 - 2.5, 297 - 10 - 0.5);
+        }
+
+        @Test
+        void continuesALongInvoiceOnTheNextPageWithTheFooterOnEveryPage() throws Exception {
+            Invoice cancellation = TestData.cancellation("Begründung. ".repeat(800));
+            byte[] pdf = creator.render(html(cancellation));
+
+            try (PDDocument document = Loader.loadPDF(pdf)) {
+                assertThat(document.getNumberOfPages()).isGreaterThan(1);
+                for (int page = 1; page <= document.getNumberOfPages(); page++) {
+                    assertThat(pageText(document, page)).contains("USt-IdNr. DE123456789");
+                }
+                assertThat(pageText(document, document.getNumberOfPages())).contains("-4.239,38 €");
+            }
         }
 
         @Test

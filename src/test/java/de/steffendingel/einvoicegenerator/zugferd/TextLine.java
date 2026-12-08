@@ -31,6 +31,14 @@ record TextLine(String text, double left, double right, double top, double basel
 
     /** The lines of the first page, from top to bottom. */
     static List<TextLine> of(byte[] pdf) throws IOException {
+        return of(pdf, 0, Double.MAX_VALUE);
+    }
+
+    /**
+     * The lines of the first page, from top to bottom, made only of the parts that start within this horizontal range,
+     * e.g. to separate blocks side by side on the same baseline.
+     */
+    static List<TextLine> of(byte[] pdf, double fromLeft, double toLeft) throws IOException {
         List<TextLine> parts = new ArrayList<>();
         PDFTextStripper stripper = new PDFTextStripper() {
             @Override
@@ -51,6 +59,9 @@ record TextLine(String text, double left, double right, double top, double basel
         // parts with the same baseline (to a tenth of a millimetre) form one line
         Map<Long, List<TextLine>> byBaseline = new LinkedHashMap<>();
         for (TextLine part : parts) {
+            if (part.left() < fromLeft || part.left() >= toLeft) {
+                continue;
+            }
             byBaseline.computeIfAbsent(Math.round(part.baseline() * 10), key -> new ArrayList<>()).add(part);
         }
         return byBaseline.values().stream()
