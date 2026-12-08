@@ -22,11 +22,11 @@ class TimesheetSelectionTest {
     private static final BillingPeriod OCTOBER = BillingPeriod.of(YearMonth.of(2026, 10));
 
     private static TimesheetSelection fileName(String pattern) {
-        return new TimesheetSelection(null, pattern, null, null);
+        return new TimesheetSelection(null, pattern, null, null, null);
     }
 
     private static TimesheetSelection mustContain(String locale, String... texts) {
-        return new TimesheetSelection(null, null, Arrays.asList(texts), locale);
+        return new TimesheetSelection(null, null, Arrays.asList(texts), locale, null);
     }
 
     @Test
@@ -38,7 +38,7 @@ class TimesheetSelectionTest {
         assertThat(TimesheetSelection.NONE.mustContain()).isEmpty();
         assertThat(TimesheetSelection.NONE.missingTexts("", OCTOBER)).isEmpty();
         assertThat(TimesheetSelection.NONE.locale()).isEqualTo(TimesheetSelection.DEFAULT_LOCALE).isEqualTo("de");
-        assertThat(new TimesheetSelection(" ", " ", null, " ")).isEqualTo(TimesheetSelection.NONE);
+        assertThat(new TimesheetSelection(" ", " ", null, " ", null)).isEqualTo(TimesheetSelection.NONE);
     }
 
     @Nested
@@ -89,7 +89,7 @@ class TimesheetSelectionTest {
 
         @Test
         void wildcardsInTheFormattedDateAreLiteral() {
-            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM}.pdf", null, "de");
+            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM}.pdf", null, "de", null);
 
             assertThat(selection.fileNamePattern(OCTOBER)).isEqualTo("Bericht Okt..pdf");
             assertThat(selection.matchesFileName("Bericht Okt..pdf", OCTOBER)).isTrue();
@@ -193,6 +193,120 @@ class TimesheetSelectionTest {
         }
     }
 
+    /** {@code monthAbbreviations}: other programs abbreviate months differently than Java (#129). */
+    @Nested
+    class MonthAbbreviations {
+
+        private static final List<String> OLD_CLDR = List.of("Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli",
+                "Aug.", "Sep.", "Okt.", "Nov.", "Dez.");
+        private static final BillingPeriod SEPTEMBER = BillingPeriod.of(YearMonth.of(2026, 9));
+
+        private TimesheetSelection months(List<String> months, String... texts) {
+            return new TimesheetSelection(null, null, Arrays.asList(texts), "de", months);
+        }
+
+        @Test
+        void replaceTheAbbreviationsOfTheLocale() {
+            TimesheetSelection selection = months(OLD_CLDR, "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}");
+
+            assertThat(selection.expectedTexts(SEPTEMBER)).containsExactly("Zeitraum: 01/Sep./26 - 30/Sep./26");
+            assertThat(selection.missingTexts("Zeitraum: 01/Sep./26 - 30/Sep./26", SEPTEMBER)).isEmpty();
+        }
+
+        @Test
+        void areUsedForEveryMonth() {
+            TimesheetSelection selection = months(OLD_CLDR, "{from:MMM}");
+
+            assertThat(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+                    .map(month -> selection.expectedTexts(BillingPeriod.of(YearMonth.of(2026, month))).get(0))
+                    .isEqualTo(OLD_CLDR);
+        }
+
+        @Test
+        void replaceTheStandaloneFormToo() {
+            assertThat(months(OLD_CLDR, "{from:LLL yyyy}").expectedTexts(SEPTEMBER)).containsExactly("Sep. 2026");
+        }
+
+        @Test
+        void fullMonthNamesAndDayNamesStillFollowTheLocale() {
+            TimesheetSelection selection = months(OLD_CLDR, "{from:MMMM}", "{from:LLLL}", "{from:EEE}",
+                    "{from:EEEE}", "{from:MM}", "{from:M}");
+
+            assertThat(selection.expectedTexts(SEPTEMBER))
+                    .containsExactly("September", "September", "Di.", "Dienstag", "09", "9");
+        }
+
+        @Test
+        void quotedTextIsNotReplaced() {
+            assertThat(months(OLD_CLDR, "{from:'MMM' MMM 'it''s MMM'}").expectedTexts(SEPTEMBER))
+                    .containsExactly("MMM Sep. it's MMM");
+            assertThat(months(OLD_CLDR, "{from:''MMM''}").expectedTexts(SEPTEMBER)).containsExactly("'Sep.'");
+        }
+
+        @Test
+        void optionalSectionsAroundTheMonthStillWork() {
+            assertThat(months(OLD_CLDR, "{from:[MMM ]yyyy}").expectedTexts(SEPTEMBER)).containsExactly("Sep. 2026");
+        }
+
+        @Test
+        void areUsedInTheFileNameToo() {
+            TimesheetSelection selection = new TimesheetSelection(null, "Bericht {from:MMM yyyy}.pdf", null, "de",
+                    OLD_CLDR);
+
+            assertThat(selection.fileNamePattern(SEPTEMBER)).isEqualTo("Bericht Sep. 2026.pdf");
+            assertThat(selection.matchesFileName("Bericht Sep. 2026.pdf", SEPTEMBER)).isTrue();
+            assertThat(selection.matchesFileName("Bericht Sept. 2026.pdf", SEPTEMBER)).isFalse();
+        }
+
+        @Test
+        void workWithAnotherLocale() {
+            List<String> months = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+
+            assertThat(new TimesheetSelection(null, null, List.of("{from:MMM, EEEE}"), "en", months)
+                    .expectedTexts(SEPTEMBER)).containsExactly("9, Tuesday");
+        }
+
+        @Test
+        void invalidPatternsAreStillRejected() {
+            assertThatIllegalArgumentException().isThrownBy(() -> months(OLD_CLDR, "{from:MMM yyyy-MM-dd'}"))
+                    .withMessageStartingWith("invalid date pattern in mustContain: {from:MMM yyyy-MM-dd'}");
+            assertThatIllegalArgumentException().isThrownBy(() -> months(OLD_CLDR, "{from:MMM HH}"))
+                    .withMessageStartingWith("the date pattern in mustContain cannot format a date");
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 11, 13})
+        void needExactlyTwelveEntries(int count) {
+            List<String> months = java.util.Collections.nCopies(count, "Mon");
+
+            assertThatIllegalArgumentException().isThrownBy(() -> months(months))
+                    .withMessage("monthAbbreviations must have 12 entries, January to December, but has " + count);
+        }
+
+        @Test
+        void rejectEmptyEntries() {
+            List<String> blank = new java.util.ArrayList<>(OLD_CLDR);
+            blank.set(8, " ");
+            List<String> missing = new java.util.ArrayList<>(OLD_CLDR);
+            missing.set(0, null);
+
+            assertThatIllegalArgumentException().isThrownBy(() -> months(blank))
+                    .withMessage("monthAbbreviations: the entry for September must not be empty");
+            assertThatIllegalArgumentException().isThrownBy(() -> months(missing))
+                    .withMessage("monthAbbreviations: the entry for January must not be empty");
+        }
+
+        @Test
+        void areOptionalAndTheListIsCopied() {
+            assertThat(mustContain("de", "{from:MMM}").monthAbbreviations()).isNull();
+            List<String> months = new java.util.ArrayList<>(OLD_CLDR);
+            TimesheetSelection selection = months(months);
+            months.set(8, "Sept.");
+
+            assertThat(selection.monthAbbreviations()).isEqualTo(OLD_CLDR);
+        }
+    }
+
     @Nested
     class Content {
 
@@ -235,7 +349,7 @@ class TimesheetSelectionTest {
         @Test
         void theListIsCopied() {
             List<String> texts = new java.util.ArrayList<>(List.of("Beispiel"));
-            TimesheetSelection selection = new TimesheetSelection(null, null, texts, null);
+            TimesheetSelection selection = new TimesheetSelection(null, null, texts, null, null);
             texts.add("Projekt X");
 
             assertThat(selection.mustContain()).containsExactly("Beispiel");
@@ -244,9 +358,10 @@ class TimesheetSelectionTest {
 
     @Test
     void withDirectoryKeepsTheOtherValues() {
-        TimesheetSelection selection = new TimesheetSelection("~/x", "*.pdf", List.of("Beispiel"), "en");
+        List<String> months = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
+        TimesheetSelection selection = new TimesheetSelection("~/x", "*.pdf", List.of("Beispiel"), "en", months);
 
         assertThat(selection.withDirectory("/home/x"))
-                .isEqualTo(new TimesheetSelection("/home/x", "*.pdf", List.of("Beispiel"), "en"));
+                .isEqualTo(new TimesheetSelection("/home/x", "*.pdf", List.of("Beispiel"), "en", months));
     }
 }
