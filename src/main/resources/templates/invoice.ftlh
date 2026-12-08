@@ -62,8 +62,8 @@
   Layout: DIN 5008 form B, so that the recipient fits the window of a window envelope (DL or C6/5, the page
   folded at 105 mm and 210 mm). Measures from the top left corner of the page: address field 20 mm from the
   left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
-  recipient starts at 62.7 mm (address zone of 27.3 mm: 5 lines at 12 pt with line height 1.3, the 6
-  lines of DIN 5008 only with a smaller font). Text starts at 25 mm from the left (left margin), the right
+  recipient starts at 62.7 mm (address zone of 27.3 mm: 4 lines at 12 pt with line height 1.4, the 6
+  lines of DIN 5008 only with a smaller font and line height). Text starts at 25 mm from the left (left margin), the right
   margin is 20 mm. Information block 50 mm from the top, right-aligned (its longest line ends at the right
   margin) and within the zone from 125 mm from the left. The letterhead (logo and sender) is right-aligned
   too, independently of the information block. The title starts at about 98.5 mm, below the address field.
@@ -97,21 +97,21 @@
     margin: 10mm 0 38mm 0;
     @bottom-center { content: element(footer); vertical-align: top; }
   }
-  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.3; color: #000000; margin: 0;
+  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.4; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
   /* Typography: two sizes, 12 pt for the text and 10 pt for the sender in the letterhead, the table headings and
-     the footer; line height 1.3 everywhere (the font's own line spacing is 1.22). Bold only for the title, the
-     table headings, the total and the heading of the attachments. All text black except the table headings;
-     all lines 0.75 pt in grey (#b3b3b3). */
+     the footer; line height 1.4 everywhere (the font's own line spacing is 1.22; 1.4 corresponds to "multiple
+     1.15" in Word). Bold only for the title, the table headings, the total and the heading of the attachments.
+     All text black, all lines 0.75 pt in grey (#b3b3b3). */
 
   /* Letterhead: logo and sender, right-aligned (the longest line of the sender ends at the right margin) */
   table.letterhead { position: absolute; top: 0; right: 20mm; border-collapse: collapse; font-size: 10pt; }
   table.letterhead td { vertical-align: top; padding: 0; }
   table.letterhead td.logo { padding-right: 4mm; }
-  /* Only the height is fixed: that of the four lines of the sender (4 x 10 pt x 1.3); the width follows the
+  /* Only the height is fixed: that of the four lines of the sender (4 x 10 pt x 1.4); the width follows the
      aspect ratio of the logo */
-  table.letterhead td.logo img { height: 52pt; }
+  table.letterhead td.logo img { height: 56pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
   .recipient { position: absolute; top: 52.7mm; left: 25mm; width: 80mm; }
@@ -127,7 +127,7 @@
 
   /* Line items */
   table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
-  table.items th { font-size: 10pt; font-weight: bold; color: #b3b3b3; text-align: left;
+  table.items th { font-size: 10pt; font-weight: bold; text-align: left;
                    padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items th.first, table.items td.first { padding-left: 0; }
