@@ -687,13 +687,14 @@ class InteractiveDialogTest {
                             + "  2) No, a new independent invoice\n"
                             + "Choice: 1\n"
                             + "Hours: 1")
-                    .contains("Replaces                 302 of 02.11.2026, cancelled by 310 of 10.11.2026\n"
+                    .contains("Replaces                 302 of 02.11.2026 (cancelled by 310 of 10.11.2026)\n"
                             + "Note                     Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
                             + " Stornorechnung 310 vom 10.11.2026 storniert wurde.\n")
                     .doesNotContain("⚠")
                     .doesNotContain("ℹ");
             assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
-                assertThat(invoice.precedingInvoice()).isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
+                assertThat(invoice.precedingInvoice())
+                        .isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
                 assertThat(invoice.note()).isEqualTo("Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
                         + " Stornorechnung 310 vom 10.11.2026 storniert wurde.");
             });

@@ -64,8 +64,9 @@ class CancellationDialogTest {
         };
         DisplayFormat format = DisplayFormat.defaults();
         return new InvoiceService(numbers, new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
-                new PaymentReference(null), new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null),
-                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY), archive.codec(), archive);
+                new PaymentReference(null), new CancellationNote(null), new ReplacementNote(null),
+                new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY),
+                archive.codec(), archive);
     }
 
     private Outcome run(String number, ScriptedConsole console) {

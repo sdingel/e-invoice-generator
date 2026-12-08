@@ -182,7 +182,8 @@ class InvoiceServiceIntegrationTest {
         }
         assertThat(service.loadInvoice("304")).isEqualTo(replacement.invoice());
 
-        InvoiceService.ExistingInvoices existing = service.findExisting(TestData.customer(), TestData.invoice().period());
+        InvoiceService.ExistingInvoices existing = service.findExisting(TestData.customer(),
+                TestData.invoice().period());
         assertThat(existing.cancelled()).isEmpty();
         assertThat(existing.replaced()).containsExactly(new InvoiceService.ReplacedInvoice(CANCELLED_302, "304"));
         assertThat(existing.notCancelled()).containsExactly(stored);

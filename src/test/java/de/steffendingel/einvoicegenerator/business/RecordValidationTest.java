@@ -199,7 +199,8 @@ class RecordValidationTest {
             PrecedingInvoice invoice = new PrecedingInvoice("301", LocalDate.of(2026, 11, 3));
 
             assertThatIllegalArgumentException()
-                    .isThrownBy(() -> new CancelledInvoice(invoice, new PrecedingInvoice("303", LocalDate.of(2026, 11, 2))))
+                    .isThrownBy(() -> new CancelledInvoice(invoice,
+                            new PrecedingInvoice("303", LocalDate.of(2026, 11, 2))))
                     .withMessage("the cancellation must not be dated before the invoice: 2026-11-02 < 2026-11-03");
             assertThat(new CancelledInvoice(invoice, new PrecedingInvoice("303", LocalDate.of(2026, 11, 3)))
                     .cancellation().invoiceNumber()).isEqualTo("303");

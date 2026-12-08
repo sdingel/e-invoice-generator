@@ -454,7 +454,10 @@ public final class InteractiveDialog {
         console.println(row("Payment note", invoice.paymentTerms()));
         support.printIfPresent("Payment reference", invoice.paymentReference());
         if (replaced != null) {
-            console.println(row("Replaces", describe(replaced)));
+            console.println(row("Replaces", replaced.invoice().invoiceNumber() + " of "
+                    + format.date(replaced.invoice().invoiceDate()) + " (cancelled by "
+                    + replaced.cancellation().invoiceNumber() + " of "
+                    + format.date(replaced.cancellation().invoiceDate()) + ")"));
             console.println(row("Note", invoice.note()));
         }
         support.printReferences(invoice.references());

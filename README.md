@@ -224,13 +224,15 @@ Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rech
   read, the date is not checked; a file that cannot be read is mentioned. Several warnings about one date are
   confirmed with one question.
 - If there is already an invoice for the same customer and month that was not cancelled, the dialog warns,
-  names all such files and asks whether to continue (default: no). An invoice that was
-  [cancelled](#cancelling-an-invoice) is only a note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303.".
-  For this check the tool reads every stored invoice and cancellation of the month (see
-  [Storage and file names](#storage-and-file-names)) and keeps those with the customer number of the customer,
-  so an invoice is also found after the customer's name has changed; a file that cannot be read (e.g. one that
-  was not created by the tool) is named in a warning, followed by the same question, as it could be such an
-  invoice.
+  names all such files and asks whether to continue (default: no). For this check the tool reads every stored
+  invoice and cancellation of the month (see [Storage and file names](#storage-and-file-names)) and keeps those
+  with the customer number of the customer, so an invoice is also found after the customer's name has changed;
+  a file that cannot be read (e.g. one that was not created by the tool) is named in a warning, followed by the
+  same question, as it could be such an invoice.
+- An invoice of the customer and month that was [cancelled](#cancelling-an-invoice) is not warned about.
+  If it was not replaced yet, the dialog asks whether the new invoice replaces it (see
+  [Replacing a cancelled invoice](#replacing-a-cancelled-invoice)); if it was already replaced, it is only a
+  note, e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303 and replaced by 304.".
 - Only the references configured for the customer are asked (see [References](#references)): Enter keeps
   the configured value in brackets, another text replaces it for this invoice, `-` leaves it off the
   invoice. A reference configured as `<ask>` is asked without a default; empty leaves it off.
@@ -258,11 +260,18 @@ into the document information and the XMP metadata; a value the template does no
   `2026-11-09 Max Mustermann Beispielkunde Rechnung ENTWURF-304 für 2026-10-dry-run.pdf`. A dry run file of the
   same name from an earlier dry run is replaced.
 - The invoice counter is not changed, so the next real invoice gets the same number (without the prefix).
-- There is no warning about an existing invoice for the customer and month, and no check whether the
-  invoice number is already used. In a real run, dry run files are ignored by both checks.
+- A dry run shows what a real run would do now, so it makes the same checks: the warning about an existing
+  invoice for the customer and month (with "Continue anyway?"), the question whether the invoice
+  [replaces a cancelled invoice](#replacing-a-cancelled-invoice), and whether the invoice number (without the
+  prefix) is already used by a stored invoice or cancellation. Dry run files are ignored by all checks, in
+  dry runs and in real runs.
+- So a dry run after the real invoice (e.g. to test a template change) gets the warning about the existing
+  invoice and has to be confirmed, and a replacement that was already created cannot be repeated as a dry run,
+  as its cancelled invoice is no longer offered.
 - Dry run files are not invoices: do not send them. Delete them when they are no longer needed.
 - `--dry-run` also works with [`cancel`](#cancelling-an-invoice): the cancellation is stored as a dry run,
-  and an earlier cancellation of the same invoice is only a note.
+  with the same checks as a real cancellation. An invoice that was already cancelled stops a dry run too, so
+  to test a template change on a cancellation, use an invoice that was not cancelled.
 
 ### Cancelling an invoice
 
@@ -272,7 +281,8 @@ and the correct invoice is created anew. The procedure:
 1. Cancel the wrong invoice: `e-invoice-generator cancel 302` (or `e-invoice-generator cancel`, which asks for
    the number).
 2. Create the correct invoice with the normal dialog (`e-invoice-generator` without `cancel`), for the same
-   month. It gets a new number; the cancelled invoice is not warned about as double billing.
+   month. It gets a new number; the cancelled invoice is not warned about as double billing, and the dialog asks
+   whether the new invoice replaces it (see [Replacing a cancelled invoice](#replacing-a-cancelled-invoice)).
 3. Send both to the customer, the cancellation and the correct invoice.
 
 There are no partial corrections: the cancellation always repeats the whole invoice with negative amounts, so
@@ -312,7 +322,7 @@ Create the cancellation? [Y/n]:
 Creating the cancellation …
 
 Cancellation created: /home/max/invoices/2026-12-01 Max Mustermann Beispielkunde Stornorechnung 303 für 2026-10.pdf
-Create the corrected invoice, if needed, with e-invoice-generator (without cancel), and send both to the customer.
+Create the corrected invoice, if needed, with e-invoice-generator (without cancel): it asks whether the new invoice replaces invoice 302. Send both to the customer.
 ```
 
 - The invoice is found by its number in the output directory (only files whose names match the current
@@ -341,6 +351,41 @@ Create the corrected invoice, if needed, with e-invoice-generator (without cance
   in place of the payment note, and `cancellationFileName` (see [Storage and file names](#storage-and-file-names))
   its file name. An own [template](#invoice-template) needs a part for cancellations, like the built-in one
   (`<#if invoice.cancellation>`); otherwise the text check fails with a hint.
+
+### Replacing a cancelled invoice
+
+The correct invoice that is created after a cancellation refers to the cancelled invoice and to its
+cancellation, e.g. "Diese Rechnung ersetzt Rechnung 302 vom 14.11.2026, die mit Stornorechnung 303 vom
+01.12.2026 storniert wurde." It stays a normal invoice (type code 380) with due date, bank details, timesheet
+and everything else. When the dialog has found cancelled invoices of the customer and month that were not
+replaced yet, it asks after the warning about double billing:
+
+```
+Does this invoice replace a cancelled invoice?
+  1) 302 of 14.11.2026, cancelled by 303 of 01.12.2026
+  2) No, a new independent invoice
+Choice: 1
+```
+
+- The question comes whenever there is at least one such invoice, also with only one. There is no default: the
+  choice ends up permanently in the invoice, which can then only be cancelled.
+- The invoice date must not be before the date of the chosen cancellation. Otherwise the dialog says so, e.g.
+  "✘ The invoice date 28.11.2026 is before cancellation 303 of 01.12.2026.", asks for the invoice date again and
+  then asks the question again.
+- A cancelled invoice that was already replaced (a stored invoice refers to it) is not offered, only noted,
+  e.g. "ℹ Invoice 302 for 10/2026 was cancelled by 303 and replaced by 304."; the replacement itself is a normal
+  invoice and is warned about as double billing. If the replacement is cancelled later, it is offered in turn.
+- The summary shows the reference and the text, e.g. "Replaces 302 of 14.11.2026 (cancelled by 303 of
+  01.12.2026)" and "Note Diese Rechnung ersetzt …".
+- In the XML the invoice refers to the cancelled invoice (BG-3, preceding invoice: BT-25 number, BT-26 date),
+  like the cancellation does, so all documents of a case are found by the number of the cancelled invoice. The
+  text is the invoice note (BT-22). The built-in template shows the text above the line items, before the
+  sentence about the contract.
+- The text is `replacementNote` in `settings.yaml` (see [Payment note](#payment-note)). An own
+  [template](#invoice-template) has to show it (`invoice.note` for an invoice with `invoice.precedingInvoice`);
+  otherwise the text check fails with a hint.
+- Only invoices of the same customer and month are offered. An invoice for another month or customer cannot be
+  referred to; the new invoice is then simply an independent invoice.
 
 ## Build
 
@@ -377,8 +422,8 @@ repository and in the download). Earlier versions used
 
 - **`settings.yaml`:** seller data, output directory, optional logo, template, file name template,
   [VAT rate](#vat-rate), [currency](#currency), [number and date formats](#display-formats), [payment note](#payment-note)
-  (and the note of a cancellation), payment reference, timesheet label and the prefix of the invoice number
-  in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
+  (and the notes of a cancellation and a replacement invoice), payment reference, timesheet label and the
+  prefix of the invoice number in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
   It is only in the XML: the built-in template does not show it.
@@ -541,6 +586,14 @@ A [cancellation](#cancelling-an-invoice) has no due date; in place of the paymen
 of the cancellation), `{precedingInvoiceNumber}` and `{precedingInvoiceDate}` (number and date of the cancelled
 invoice); dates in the format `date`. The same rules as for the payment note apply.
 
+An invoice that [replaces a cancelled invoice](#replacing-a-cancelled-invoice) has a text about it,
+`replacementNote`, on the invoice and in the XML (BT-22, invoice note). Default:
+`replacementNote: "Diese Rechnung ersetzt Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}, die mit
+Stornorechnung {cancellationNumber} vom {cancellationDate} storniert wurde."`. Placeholders:
+`{precedingInvoiceNumber}` and `{precedingInvoiceDate}` (number and date of the replaced invoice),
+`{cancellationNumber}` and `{cancellationDate}` (number and date of its cancellation); dates in the format
+`date`. The same rules as for the payment note apply.
+
 ### References
 
 Some receiving systems, mostly of larger companies, assign incoming invoices by a reference, e.g. the order
@@ -589,7 +642,9 @@ the next invoice (with the prefix of a dry run before its number) without using 
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
   formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
   for a cancellation), the references and the attachments (file name and description, e.g.
-  "Tätigkeitsbericht 10/2026"). `bankAccount` holds the bank details of the seller from `settings.yaml`
+  "Tätigkeitsbericht 10/2026"). An invoice that [replaces a cancelled invoice](#replacing-a-cancelled-invoice)
+  and a cancellation also have `invoice.precedingInvoice` (number and date) and `invoice.note` (for the
+  replacement its text, for a cancellation the optional reason). `bankAccount` holds the bank details of the seller from `settings.yaml`
   (`bankAccount.iban`, `bankAccount.bic`, the BIC only if set), for display, e.g. in the footer.
   `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
@@ -629,7 +684,7 @@ intro sentence:
 `Vertrag vom 15.01.2026`). So write the contract in `customers.yaml` in a form that fits after "unserem"
 ("Vertrag", "Rahmenvertrag", "Angebot", but not "Vereinbarung"). Without a contract there is no intro
 sentence. A cancellation starts with "Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig
-storniert."
+storniert.", an invoice that replaces a cancelled invoice with the text about it (before the intro sentence).
 
 ## Fonts and logo
 

@@ -89,7 +89,8 @@ class CiiReaderTest {
                         "seller: iban has wrong check digits: DE89370400440532013001"),
                 Arguments.of("an invoice without bank details", removeElement("ram:SpecifiedTradeSettlementPaymentMeans"),
                         "invoice: the seller of an invoice must have an iban"),
-                Arguments.of("an invoice with a preceding invoice but no note", replace("</ram:ApplicableHeaderTradeSettlement>",
+                Arguments.of("an invoice with a preceding invoice but no note",
+                        replace("</ram:ApplicableHeaderTradeSettlement>",
                         "<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>301</ram:IssuerAssignedID>"
                                 + "<ram:FormattedIssueDateTime><qdt:DateTimeString format=\"102\">20261001"
                                 + "</qdt:DateTimeString></ram:FormattedIssueDateTime></ram:InvoiceReferencedDocument>"

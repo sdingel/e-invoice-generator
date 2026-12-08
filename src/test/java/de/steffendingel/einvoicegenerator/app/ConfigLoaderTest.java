@@ -97,7 +97,8 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFactory().paymentReference())
                     .isEqualTo(new PaymentReference(PaymentReference.DEFAULT));
             assertThat(settings.invoiceFactory().cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
-            assertThat(settings.invoiceFactory().replacementNote()).isEqualTo(new ReplacementNote(ReplacementNote.DEFAULT));
+            assertThat(settings.invoiceFactory().replacementNote())
+                    .isEqualTo(new ReplacementNote(ReplacementNote.DEFAULT));
             assertThat(settings.invoiceFactory().timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
             assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");

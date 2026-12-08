@@ -304,7 +304,8 @@ class CiiWriterTest {
                     + "/qdt:DateTimeString")).isEqualTo("20261102"); // BT-26
             assertThat(replacement.value(DOCUMENT + "/ram:IncludedNote/ram:Content")).isEqualTo(NOTE); // BT-22
             // a normal invoice with due date and payment instructions
-            assertThat(replacement.value(PAYMENT_TERMS + "/ram:DueDateDateTime/udt:DateTimeString")).isEqualTo("20261202");
+            assertThat(replacement.value(PAYMENT_TERMS + "/ram:DueDateDateTime/udt:DateTimeString"))
+                    .isEqualTo("20261202");
             assertThat(replacement.count(SETTLEMENT + "/ram:SpecifiedTradeSettlementPaymentMeans")).isOne();
         }
 

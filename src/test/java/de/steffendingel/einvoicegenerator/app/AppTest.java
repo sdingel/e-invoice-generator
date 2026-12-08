@@ -145,7 +145,7 @@ class AppTest {
                 .contains("Does this invoice replace a cancelled invoice?\n"
                         + "  1) 302 of 02.11.2026, cancelled by 303 of 13.11.2026\n"
                         + "  2) No, a new independent invoice\n")
-                .contains("Replaces                 302 of 02.11.2026, cancelled by 303 of 13.11.2026")
+                .contains("Replaces                 302 of 02.11.2026 (cancelled by 303 of 13.11.2026)")
                 .doesNotContain("⚠");
         assertThat(corrected.allAnswersUsed()).isTrue();
         Path replacement = home.resolve(

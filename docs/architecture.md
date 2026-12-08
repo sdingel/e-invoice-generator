@@ -32,7 +32,8 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
 `InvoiceArchive` (file system).
 
 - `findExisting`: warning about double billing (same customer number and month): reads the stored files and
-  sorts out cancelled invoices (see Double billing).
+  sorts out cancelled invoices, and among them the ones that were already replaced (see Double billing); the
+  others can be replaced by the new invoice (see Replacement invoices).
 - `findCancellation`: looks for a stored cancellation of an invoice (see Double billing).
 - `prepare`: takes the next number (`peekNext`, without using it up) and builds the invoice with the
   factory; the dialog shows it as summary. For a dry run the number gets the prefix `dryRunPrefix` (see below),
@@ -43,7 +44,9 @@ The tool is built in layers (#82) that exchange the invoice model of `api` throu
   codec as ZUGFeRD, stores it and uses up the number (`markUsed`).
 - `generateDryRun` (`--dry-run`): the same up to storing, then `InvoiceArchive.storeDryRun`; the number stays
   unused. The invoice is the one the next real run would create (same content and metadata), except for the
-  prefix of its number, so a template can be tested on the finished PDF.
+  prefix of its number, so a template can be tested on the finished PDF. Like `generate` when storing, it
+  fails if the number without the prefix is already used by a stored invoice or cancellation
+  (`InvoiceArchive.findNumber`, dry runs ignored), so that it fails where the real run would (#124).
 - **Prefix of a dry run** (#107): `dryRunPrefix` in `settings.yaml` (default "ENTWURF-", the separator is part of
   it) comes before the number of a dry run, e.g. "ENTWURF-302": in the model and therefore in the PDF, in the XML
   (BT-1), in the payment reference and through `{number}` in the file name. A dry run is otherwise a valid
@@ -73,6 +76,14 @@ Rules for the order and for failures:
   by hand; the duplicate number check of the archive catches a forgotten counter later.
 - A dry run is chosen on the command line, not in the dialog. It is a separate method of the service and of
   the archive rather than a flag, so that a real run cannot skip using up the number by mistake.
+- **A dry run makes the same checks as a real run** (#124): it should show what a real run would do now. So
+  the dialogs warn about double billing, ask whether the invoice replaces a cancelled invoice, stop at an
+  invoice that was already cancelled and ask about unreadable files in a dry run too, and the number is checked
+  (see `generateDryRun`). Dry run files are still ignored by all checks. Accepted consequences: a dry run after
+  the real invoice (e.g. to test a template change) gets the double billing warning and has to be confirmed; a
+  dry run of cancelling an invoice that is already cancelled is no longer possible (another invoice serves to
+  test the template); a replacement that was already created cannot be repeated as a dry run, as its original
+  is no longer offered.
 - **No progress of single steps:** the service does not see the steps of the ZUGFeRD layer, so the dialogs
   show only "Creating the invoice …" and the result.
 - **Timesheet:** the dialog checks only that the file can be read and is a PDF (`%PDF-`). Everything else
@@ -119,8 +130,9 @@ version of Mustang itself. The XML is determined by the invoice alone.
   in one go.
 - **Text check:** in PDF/A mode, openhtmltopdf silently drops text in a font family that is not registered,
   and veraPDF still reports the empty page as compliant. So step 2 looks for the invoice number and the gross
-  amount (for a cancellation also the number of the cancelled invoice), formatted with the `DisplayFormat`.
-  An own template without a part for cancellations fails here, and the message hints at it.
+  amount (for a cancellation and a replacement invoice also the number of the preceding invoice), formatted with
+  the `DisplayFormat`. An own template without a part for cancellations, or one that does not show the note of a
+  replacement invoice, fails here, and the message hints at it.
 - **Profile:** the layer writes the profile EN 16931, a fixed value, so the delegate must write exactly the
   specification identifier `urn:cen.eu:en16931:2017` (BT-24). Mustang neither checks this when embedding nor
   does its validator notice a mismatch between the XMP metadata and the XML, so step 3 checks it itself. The
@@ -153,7 +165,8 @@ no validation when reading: the invoice was validated when it was written.
 - `EInvoiceChainTest` checks the whole chain from the outside: Mustang's validator, Mustang's importer as a
   receiving system would use it, the pages and the read-back.
 - **Golden files** (`ZugferdGoldenFileTest`, `src/test/resources/golden/zugferd/`), as for CII (see Golden
-  files): `invoice-01.pdf` (with the checked-in one-page timesheet as attachment), `cancellation-01.pdf`, from
+  files): `invoice-01.pdf` (with the checked-in one-page timesheet as attachment), `cancellation-01.pdf`,
+  `replacement-01.pdf`, from
   fixed models in the test. The guard compares only the XML embedded in a newly written invoice with the XML
   embedded in the newest golden PDF of its kind; the PDFs themselves are never compared, because every PDF has
   its own timestamps and document ID, and its bytes depend on the versions of openhtmltopdf, PDFBox and
@@ -213,7 +226,8 @@ advice.)
   `settings.yaml`, because the model requires them for every invoice (see Texts in the model). No attachments
   (BG-24).
 - **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice
-  and the optional reason (both only for cancellations); its due date is `null` exactly for cancellations, and
+  (required for a cancellation, see Replacement invoices for an invoice) and the note, for a cancellation the
+  optional reason; its due date is `null` exactly for cancellations, and
   its quantity and amounts are negative exactly for cancellations. `InvoiceFactory.createCancellation`
   takes billing period, line item (quantity negated), currency and references from the read original, even if
   `settings.yaml` has changed since, and buyer and seller from the current configuration (#82), e.g. a new
@@ -258,9 +272,62 @@ advice.)
 - **Date:** today by default; another date, or a date before the invoice or cancellation with the previous
   number, has to be confirmed as for invoices; a date before the original is asked again (the factory would refuse
   it).
-- **Dry run:** the cancellation is created with `generateDryRun`; an earlier cancellation of the invoice is only
-  a note (like the invoice dry run, which skips the warning about double billing), and unreadable files are only
-  a warning. "Is itself a cancellation" stops in a dry run too.
+- **Dry run:** the cancellation is created with `generateDryRun`, with the same checks as a real cancellation
+  (#124, see Business flow): an earlier cancellation of the invoice stops it, unreadable files have to be
+  confirmed. Before #124 both were only a note or a warning in a dry run.
+- **After the cancellation** the dialog points to the corrected invoice and says that its dialog asks whether it
+  replaces the cancelled invoice.
+
+### Replacement invoices
+
+After a cancellation, the correct invoice is created with the normal dialog (#124). It refers to the cancelled
+invoice and to its cancellation, e.g. "Diese Rechnung ersetzt Rechnung 301 vom 03.11.2026, die mit
+Stornorechnung 303 vom 10.11.2026 storniert wurde." (recommended by a tax advisor). It stays a normal invoice
+(380) with due date, bank details, payment reference and timesheet.
+
+- **XML:** BG-3 (`InvoiceReferencedDocument`, BT-25 number, BT-26 date) refers to the **cancelled original
+  invoice**, not to the cancellation, and the text is the invoice note (BT-22). BG-3 may occur only once in CII
+  (EN 16931), so only one of the two can be referenced in a structured way. Reasons for the original: EN 16931
+  names "a preceding invoice is corrected" as a use of BG-3, and it is the original that is corrected; the tax
+  rules on corrected invoices require a specific and unambiguous reference to the original invoice (own
+  assessment from secondary sources, no tax advice); a receiving system that matches documents by BG-3 would
+  otherwise link a positive invoice to a negative cancellation; and cancellation and replacement both point to
+  the original (a star instead of a chain), so all documents of the case are found by the original's number in
+  BG-3, as `findCancellation` already does for cancellations. KoSIT accepts an invoice 380 with BG-3 and BT-22
+  without errors and warnings (golden file `replacement-01`).
+- **Text:** `replacementNote` in `settings.yaml` (`ReplacementNote`), like `cancellationNote`, with the
+  placeholders `{precedingInvoiceNumber}`, `{precedingInvoiceDate}`, `{cancellationNumber}` and
+  `{cancellationDate}`. The same text is in the PDF and in BT-22; the built-in template shows it at the place of
+  the sentence of a cancellation about the cancelled invoice, before the sentence about the contract.
+- **The model holds the finished text, not the cancellation.** Number and date of the cancellation are only input
+  for the text, like the due date in the payment terms: the request (`InvoiceRequest.replaced`, a
+  `CancelledInvoice` with the original and its cancellation) carries them, and `InvoiceFactory.create` builds the
+  text and puts it into the model. The model has the original (`precedingInvoice`, BG-3) and the text (`note`,
+  BT-22), so reading the XML restores the model completely and the round trip keeps working. A template can show
+  number and date of the cancellation only within the text; another wording is a matter of `replacementNote`.
+- **`note` instead of `cancellationReason`:** BT-22 is one field of the model, with a meaning that depends on the
+  type like `paymentTerms`: for a cancellation the optional reason, for an invoice the text about the replaced
+  invoice. `CiiReader` reads BT-22 into `note` without looking at the type.
+- **Rules:** an invoice has `precedingInvoice` and `note` both or neither, and is not dated before the preceding
+  invoice (see Model). The date of the replacement must not be before the date of the cancellation either: the
+  model cannot check this (it does not know the cancellation), so the factory refuses it, and the dialog checks
+  it before.
+- **Dialog** (`InteractiveDialog`, after the billing period): first a note about originals that were already
+  replaced, then the double billing warning with "Continue anyway?" as before (whoever stops there does not
+  need the next question), then, if there is at least one cancelled invoice of the customer and month that was
+  not replaced yet, the question which one the invoice replaces, with "No, a new independent invoice" as the
+  last entry. There is no default, because a wrong choice ends up permanently in an invoice that can only be
+  cancelled. An invoice date before the chosen cancellation is an error (not a warning, as the factory refuses
+  it); the dialog then asks for the invoice date again and the question again (the billing period stays). The
+  summary shows the reference and the text.
+- **Already replaced:** an original that a stored invoice (380) of the customer and month refers to in BG-3 is
+  not offered, only noted; the replacement itself is a normal invoice that is not cancelled and gets the usual
+  double billing warning. If it is cancelled later, it is offered in turn.
+- **Not supported:** an original in another month or for another customer is not found and cannot be referenced;
+  the new invoice is then simply an independent invoice. A wrong customer does not need a reference (each
+  customer gets a cancellation and a new invoice of their own), and a wrong month is very unlikely (the tool
+  warns about an existing invoice and about an old billing period). If needed, a new issue (e.g. an option
+  `--replaces <number>`).
 
 ### Double billing
 
@@ -276,10 +343,13 @@ because it could be the invoice or cancellation that is looked for. For the same
 - **New invoice** (`findExisting`): all files of the month (`find(period)`), of which those whose buyer has the
   customer number of the customer are kept, so an invoice is found even if the customer's name or short name has
   changed since (#88). The cancellation of an invoice has the same customer number and period as the invoice
-  (both come from the original), so the same lookup finds it. Only invoices without a cancellation among these
-  files are warned about, with all their file names; a cancelled invoice is a note ("Invoice 302 for 10/2026
-  was cancelled by 303."). Files that cannot be read are reported for the whole month, as each of them could
-  belong to the customer.
+  (both come from the original), so the same lookup finds it, and so does it find a replacement invoice (#124),
+  which has the customer and month of the original too. Only invoices without a cancellation among these
+  files are warned about, with all their file names. A cancelled invoice is either offered for replacement (see
+  Replacement invoices) or, if an invoice of the customer refers to it in BG-3, noted as replaced ("Invoice 302
+  for 10/2026 was cancelled by 303 and replaced by 304."); `findExisting` returns the dates of the cancelled
+  invoices and of their cancellations for the question and the text. Files that cannot be read are reported for
+  the whole month, as each of them could belong to the customer.
 - **Already cancelled** (`findCancellation`): the files of the invoice's month, of **all customers** (pattern
   with only `{period}` fixed, `FileNameTemplate.patternFor(BillingPeriod)`), and a cancellation whose BT-25 is
   the invoice number. Looking by month only also finds the cancellation if the customer's short name has
@@ -319,8 +389,10 @@ record Attachment(String fileName, String description, byte[] content)
   The cost: the due date is in the model twice (BT-9 and inside the text), which cannot be checked. The
   payment terms are required for cancellations too (e.g. "Wird mit der korrigierten Rechnung verrechnet."):
   useful for the recipient, and the rule is simpler. Texts that are only in the PDF are part of the template,
-  e.g. the sentence about the cancelled invoice: it is built from the preceding invoice (BT-25, BT-26), which
-  the XML holds as structured values, not as a sentence.
+  e.g. the sentence of a cancellation about the cancelled invoice: it is built from the preceding invoice
+  (BT-25, BT-26), which the XML holds as structured values, not as a sentence. The text of a replacement
+  invoice (#124) is in the XML (BT-22) and therefore in the model (`note`), built by the business layer from
+  `replacementNote`, because it also names the cancellation, which the XML holds nowhere else.
 - **Payment reference** (BT-83, #107): the remittance information of the transfer, e.g. "Rechnung 302 vom
   02.11.2026", so that banking software of the buyer can fill it in and incoming payments can be matched
   automatically. The business layer formats it from `paymentReference` in `settings.yaml` like the payment
@@ -383,8 +455,9 @@ read from a document, is an invoice the tool can have written:
 
 - Required values must not be `null` or blank (`references` is `References.NONE` and `attachments` an empty
   list when there are none); blank optional texts become `null`.
-- **Invoice:** due date not before the invoice date, quantity greater than 0, a seller with IBAN, no preceding
-  invoice, no cancellation reason. **Cancellation:** no due date, preceding invoice required and not after the
+- **Invoice:** due date not before the invoice date, quantity greater than 0, a seller with IBAN, preceding
+  invoice and note both or neither (a replacement invoice, #124), not dated before the preceding invoice.
+  **Cancellation:** no due date, preceding invoice required and not after the
   cancellation, quantity less than 0, no attachments, no bank details of the seller.
 - Quantity and unit price with at most two decimals (quarter hours, whole cents), unit price greater than 0,
   VAT rate greater than 0 and less than 100 with at most two decimals, currency a known ISO 4217 code with
@@ -518,7 +591,8 @@ configuration, knows only `api` and is the delegate of the ZUGFeRD layer in the 
 From the first real invoice on (e.g. release 1.0), every invoice the tool has created must stay readable
 (#82). Golden files keep the output of earlier versions in the tests:
 
-- One series per kind of invoice: `invoice-01.xml`, `invoice-02.xml`, ..., `cancellation-01.xml`, ...; the
+- One series per kind of invoice: `invoice-01.xml`, `invoice-02.xml`, ..., `cancellation-01.xml`, ...,
+  `replacement-01.xml`, ... (#124); the
   highest number is the newest. The models are fixed code in the test, not the shared test data, so that a
   change of the test data cannot change what a golden file is expected to contain; they set (almost) every
   optional value (only one attachment, see the false warnings above).

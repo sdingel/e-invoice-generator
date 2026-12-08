@@ -507,7 +507,8 @@ class InvoiceModelTest {
                             .note("Diese Rechnung ersetzt ...").build())
                     .withMessage("invoiceDate must not be before the date of the replaced invoice: 2026-11-02 < "
                             + "2026-11-03");
-            assertThat(with().precedingInvoice(new PrecedingInvoice("301", invoiceDate)).note("Diese Rechnung ersetzt ...")
+            assertThat(with().precedingInvoice(new PrecedingInvoice("301", invoiceDate))
+                    .note("Diese Rechnung ersetzt ...")
                     .build().invoiceDate()).isEqualTo(invoiceDate);
         }
 
