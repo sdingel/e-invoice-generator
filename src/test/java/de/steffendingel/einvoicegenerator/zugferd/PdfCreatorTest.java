@@ -207,6 +207,13 @@ class PdfCreatorTest {
             // the letterhead is right-aligned, independently of the information block
             assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
 
+            // the attachments at the bottom, about 12 mm above the footer (which starts at 259 mm); the line after
+            // "Anlagen" is the attachment (found by position: text extraction splits the ligature "ti")
+            TextLine attachments = TextLine.find(lines, "Anlagen");
+            TextLine attachment = lines.get(lines.indexOf(attachments) + 1);
+            assertThat(attachments.left()).isCloseTo(25, within(0.5));
+            assertThat(attachment.baseline()).isBetween(243.0, 247.0);
+
             TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
             assertThat(title.top()).isGreaterThan(90).isLessThan(102);
             assertThat(title.left()).isCloseTo(25, within(0.5));

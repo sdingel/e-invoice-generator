@@ -63,10 +63,11 @@
   folded at 105 mm and 210 mm). Measures from the top left corner of the page: address field 20 mm from the
   left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
   recipient starts at 62.7 mm (address zone of 27.3 mm: 4 lines at 12 pt with line height 1.4, the 6
-  lines of DIN 5008 only with a smaller font and line height). Text starts at 25 mm from the left (left margin), the right
-  margin is 20 mm. Information block 50 mm from the top, right-aligned (its longest line ends at the right
-  margin) and within the zone from 125 mm from the left. The letterhead (logo and sender) is right-aligned
-  too, independently of the information block. The title starts at about 98.5 mm, below the address field.
+  lines of DIN 5008 only with a smaller font and line height). Text starts at 25 mm from the left (left
+  margin), the right margin is 20 mm. Information block 50 mm from the top, right-aligned (its longest line
+  ends at the right margin) and within the zone from 125 mm from the left. The letterhead (logo and sender)
+  is right-aligned too, independently of the information block. The title starts at about 98.5 mm, below
+  the address field. The attachments are at the bottom of the page, 12 mm above the footer.
   Because of the top page margin of 10 mm, "top" of absolutely positioned elements is 10 mm less than the
   position on the page (e.g. top: 52.7mm for 62.7 mm).
 
@@ -143,7 +144,11 @@
 
   .payment { margin-top: 18pt; }
 
-  .attachments { margin-top: 14mm; }
+  /* Attachments at the bottom of the page, 12 mm above the footer (page: ending at 247 mm from the top; the
+     footer starts at 259 mm); more attachments grow upwards. "fixed", because openhtmltopdf measures "bottom"
+     of an absolutely positioned element from the end of the content, not of the page; a fixed element would
+     be repeated on every page, but the invoice always has one page. */
+  .attachments { position: fixed; left: 25mm; right: 20mm; bottom: 12mm; }
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
