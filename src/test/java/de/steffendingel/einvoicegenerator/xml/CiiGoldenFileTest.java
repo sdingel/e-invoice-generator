@@ -97,6 +97,7 @@ class CiiGoldenFileTest {
         abstract Invoice model();
 
         /** The model that the golden file with this number reads back to. */
+        @SuppressWarnings("unused") // goldenFile is used by the constants that override this method
         Invoice model(int goldenFile) {
             return model();
         }

@@ -3,6 +3,7 @@ package de.steffendingel.einvoicegenerator.app;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.xml.XmlInvoiceCodec;
+import de.steffendingel.einvoicegenerator.zugferd.PdfBoxTextExtractor;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdInvoiceCodec;
 
 import com.openhtmltopdf.util.XRLog;
@@ -144,7 +145,7 @@ public final class App {
                     options.invoiceNumber(), options.dryRun()).run());
         }
         return exitCode(new InteractiveDialog(service, customers, console, today, workingDirectory, home,
-                settings.displayFormat(), options.dryRun()).run());
+                settings.timesheetDir(), new PdfBoxTextExtractor(), settings.displayFormat(), options.dryRun()).run());
     }
 
     /** The exit code for how the dialog ended. */

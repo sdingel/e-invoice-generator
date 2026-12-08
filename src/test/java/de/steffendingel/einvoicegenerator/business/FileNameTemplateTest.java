@@ -131,6 +131,6 @@ class FileNameTemplateTest {
 
     private static Customer withName(Customer c, String name, String shortName) {
         return new Customer(c.id(), name, shortName, c.address(), c.customerNumber(), c.contact(), c.email(),
-                c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references());
+                c.hourlyRate(), c.paymentTermDays(), c.itemName(), c.references(), c.timesheet());
     }
 }

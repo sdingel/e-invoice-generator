@@ -11,6 +11,7 @@ import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
 import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.business.TimesheetSelection;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
 import de.steffendingel.einvoicegenerator.zugferd.ZugferdConfiguration;
@@ -21,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -57,7 +59,7 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
  * numbers must be quoted, e.g. {@code zip: "01067"}: unquoted, YAML would drop the leading zero.
  * Floating-point numbers for integers (e.g. {@code paymentTermDays: 14.7}) are rejected instead of being
  * truncated. Paths may start with "~/" or "~\\" (home directory, see {@link HomePaths}) or be relative to
- * the directory of {@code settings.yaml}.
+ * the directory of the file.
  *
  * <p>All text values are trimmed here ({@link TrimmingStringDeserializer}), so that the records need no trimming
  * of their own; the model never trims. The only exceptions are {@code displayFormat.decimalSeparator} and
@@ -82,7 +84,7 @@ public final class ConfigLoader {
                                 String cancellationFileName, DisplayFormatFile displayFormat, String paymentNote,
                                 String paymentReference, String cancellationNote, String replacementNote,
                                 String timesheetLabel, BigDecimal vatRate,
-                                String currency, String dryRunPrefix) {}
+                                String currency, String dryRunPrefix, String timesheetDir) {}
 
     private record DisplayFormatFile(String date, String shortDate, String month, String money, String hours,
                                      String vatRate,
@@ -138,8 +140,11 @@ public final class ConfigLoader {
         ZugferdConfiguration zugferd = new ZugferdConfiguration(template, logo, displayFormat,
                 BankAccount.of(invoiceFactory.seller()), AppInfo.nameAndVersion(),
                 AppInfo.nameAndVersion() + " (" + AppInfo.URL + ")");
+        // optional and not checked here: the dialog says if it does not exist (e.g. an unmounted drive)
+        Path timesheetDir = raw.timesheetDir() == null ? null : resolve(raw.timesheetDir(), "timesheetDir", baseDir, file);
         return new Settings(displayFormat, invoiceFactory, archive,
-                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd, dryRunPrefix(raw, file));
+                new FileInvoiceNumberSource(baseDir.resolve(COUNTER_FILE_NAME)), zugferd, dryRunPrefix(raw, file),
+                timesheetDir);
     }
 
     /** The prefix of the invoice number in a dry run; not blank, so that a dry run is always recognizable. */
@@ -199,10 +204,32 @@ public final class ConfigLoader {
         if (customers.isEmpty()) {
             throw new ConfigException(file + ": no customers defined");
         }
+        customers = resolveTimesheetDirectories(customers, file);
         requireUnique(customers, Customer::id, "customer id(s)", file);
         // The customer number identifies the buyer on the invoice (BT-46), so two customers must not share it
         requireUnique(customers, Customer::customerNumber, "customer number(s)", file);
         return customers;
+    }
+
+    /**
+     * Resolves {@code timesheet.directory} of every customer like the paths of {@code settings.yaml}: "~" and
+     * relative to the directory of {@code customers.yaml}. Whether it exists is not checked, see
+     * {@code timesheetDir}.
+     */
+    private List<Customer> resolveTimesheetDirectories(List<Customer> customers, Path file) throws ConfigException {
+        Path baseDir = file.toAbsolutePath().getParent();
+        List<Customer> result = new ArrayList<>();
+        for (int i = 0; i < customers.size(); i++) {
+            Customer customer = customers.get(i);
+            TimesheetSelection timesheet = customer.timesheet();
+            if (timesheet.directory() != null) {
+                Path directory = resolve(timesheet.directory(), "customers[" + i + "].timesheet.directory", baseDir,
+                        file);
+                customer = customer.withTimesheet(timesheet.withDirectory(directory.toString()));
+            }
+            result.add(customer);
+        }
+        return List.copyOf(result);
     }
 
     /** E.g. "duplicate customer id(s): a, b", sorted. */

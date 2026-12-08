@@ -6,6 +6,7 @@ import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.Buyer;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
+import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
 import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.business.CancellationNote;
@@ -20,8 +21,11 @@ import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TestData;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
+import de.steffendingel.einvoicegenerator.business.TimesheetSelection;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
+import de.steffendingel.einvoicegenerator.zugferd.PdfTextExtractor;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -33,7 +37,13 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -72,6 +82,11 @@ class InteractiveDialogTest {
     private TimesheetLabel timesheetLabel = new TimesheetLabel(null);
     private PaymentReference paymentReference = new PaymentReference(null);
     private ReplacementNote replacementNote = new ReplacementNote(null);
+    /** {@code timesheetDir} of {@code settings.yaml}. */
+    private Path timesheetDir;
+    /** The timesheet selection of the first customer. */
+    private TimesheetSelection timesheet = TimesheetSelection.NONE;
+    private PdfTextExtractor textExtractor = pdf -> "";
 
     @BeforeEach
     void createTimesheet() throws IOException {
@@ -107,9 +122,10 @@ class InteractiveDialogTest {
     /** With the given configured references of the first customer. */
     private Outcome run(ScriptedConsole console, ConfiguredReferences references) {
         Customer second = new Customer("muster", "Muster AG", null, TestData.customer().address(), "10027", null, null,
-                new BigDecimal("110"), 14, "Softwareentwicklung", null);
-        return new InteractiveDialog(service(), List.of(TestData.customerWithReferences(references), second), console,
-                TODAY, workDir, homeDir, format, dryRun).run();
+                new BigDecimal("110"), 14, "Softwareentwicklung", null, null);
+        Customer first = TestData.customerWithReferences(references).withTimesheet(timesheet);
+        return new InteractiveDialog(service(), List.of(first, second), console, TODAY, workDir, homeDir, timesheetDir,
+                textExtractor, format, dryRun).run();
     }
 
     /** The cancellation of the example invoice with number {@code cancelledNumber}, with this number and date. */
@@ -127,7 +143,7 @@ class InteractiveDialogTest {
     @Test
     void labelsTheTimesheetAsConfigured() {
         timesheetLabel = new TimesheetLabel("Stundenzettel {period}");
-        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "37,5", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "nachweis.pdf", "37,5", "");
 
         Outcome outcome = run(console);
 
@@ -138,7 +154,7 @@ class InteractiveDialogTest {
 
     @Test
     void createsAnInvoiceWithTheDefaults() {
-        ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
 
         Outcome outcome = run(console);
 
@@ -175,7 +191,7 @@ class InteractiveDialogTest {
     @Test
     void reportsAPaymentReferenceThatIsTooLongWithoutStackTrace() {
         paymentReference = new PaymentReference("Rechnung {invoiceNumber} " + "x".repeat(140));
-        ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5");
 
         assertThat(run(console)).isEqualTo(Outcome.FAILED);
         assertThat(console.transcript()).endsWith("✘ The invoice cannot be created:\n"
@@ -196,7 +212,7 @@ class InteractiveDialogTest {
 
         @Test
         void createsADryRunWithoutUsingUpTheNumber() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(generated).isEmpty();
@@ -221,7 +237,7 @@ class InteractiveDialogTest {
         void warnsAboutAnExistingInvoiceLikeARealRun() {
             archive.put("/invoices/old.pdf", TestData.invoice("302"));
             archive.putUnreadable("/invoices/kaputt.pdf");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "37,5", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "nachweis.pdf", "37,5", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -235,7 +251,7 @@ class InteractiveDialogTest {
         void asksWhetherTheInvoiceReplacesACancelledInvoiceLikeARealRun() {
             archive.put("/invoices/Rechnung 302.pdf", TestData.invoice("302"));
             archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", LocalDate.of(2026, 11, 10)));
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "37,5", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "37,5", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(dryRuns).singleElement().extracting(prepared -> prepared.invoice().precedingInvoice())
@@ -247,7 +263,7 @@ class InteractiveDialogTest {
         void storesNothingIfACheckFails() {
             archive.findings = "BR-CO-15";
 
-            assertThat(run(new ScriptedConsole("", "", "", "37,5", "nachweis.pdf", ""))).isEqualTo(Outcome.FAILED);
+            assertThat(run(new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", ""))).isEqualTo(Outcome.FAILED);
             assertThat(dryRuns).isEmpty();
             assertThat(nextNumber).isEqualTo(304);
         }
@@ -256,7 +272,7 @@ class InteractiveDialogTest {
     @Test
     void readsAndShowsEverythingInTheConfiguredFormats() {
         format = new DisplayFormat("MM/dd/yyyy", null, "yyyy-MM", "€#,##0.00", "#,##0.0#", "0 %", ".", ",");
-        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "y", "2026-11", "y", "37,5", "37.25", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "1/2/2027", "y", "2026-11", "y", "nachweis.pdf", "37,5", "37.25", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
@@ -279,7 +295,7 @@ class InteractiveDialogTest {
     @Test
     void limitsTheHoursToTheDecimalsOfTheHoursFormat() {
         format = new DisplayFormat(null, null, null, null, "#,##0.0", null, null, null);
-        ScriptedConsole console = new ScriptedConsole("", "", "", "37,25", "37,5", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,25", "37,5", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(console.transcript())
@@ -289,7 +305,7 @@ class InteractiveDialogTest {
 
     @Test
     void acceptsOwnValues() {
-        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "y", "11/2026", "y", "12,25", "nachweis.pdf", "y");
+        ScriptedConsole console = new ScriptedConsole("muster", "02.01.2027", "y", "11/2026", "y", "nachweis.pdf", "12,25", "y");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(generated).singleElement().satisfies(prepared -> {
@@ -310,8 +326,8 @@ class InteractiveDialogTest {
                 "7", "2",                      // no customer 7
                 "31.02.2026", "1.12.2026", "y", // no 31 February; not today
                 "13/2026", "",                 // no month 13
-                "abc", "0", "8",               // hours must be a positive number
                 "fehlt.pdf", "nachweis.pdf",   // file does not exist
+                "abc", "0", "8",               // hours must be a positive number
                 "maybe", "yes");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
@@ -331,21 +347,21 @@ class InteractiveDialogTest {
 
     @Test
     void acceptsTheCustomerIdInAnyCase() {
-        assertThat(run(new ScriptedConsole("MUSTER", "", "", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        assertThat(run(new ScriptedConsole("MUSTER", "", "", "nachweis.pdf", "1", ""))).isEqualTo(Outcome.CREATED);
         assertThat(generated).singleElement().extracting(prepared -> prepared.customer().id()).isEqualTo("muster");
     }
 
     @ParameterizedTest(name = "\"{0}\" → {1} h")
     @CsvSource({"8, 8", "'37,5', 37.5", "'37,25', 37.25", "'0,25', 0.25", "'160,00', 160"})
     void acceptsHoursWithAtMostTwoDecimals(String input, String expected) {
-        assertThat(run(new ScriptedConsole("", "", "", input, "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+        assertThat(run(new ScriptedConsole("", "", "", "nachweis.pdf", input, ""))).isEqualTo(Outcome.CREATED);
         assertThat(generated).singleElement().satisfies(prepared -> assertThat(prepared.invoice().item().quantity())
                 .isEqualByComparingTo(expected));
     }
 
     @Test
     void moreThanTwoHundredHoursHaveToBeConfirmed() {
-        ScriptedConsole console = new ScriptedConsole("", "", "", "375", "", "200,25", "y", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "375", "", "200,25", "y", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(console.transcript())
@@ -361,7 +377,7 @@ class InteractiveDialogTest {
 
     @Test
     void twoHundredHoursAreNotAskedAbout() {
-        ScriptedConsole console = new ScriptedConsole("", "", "", "200", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "200", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(console.transcript()).doesNotContain("Continue anyway?");
@@ -371,7 +387,7 @@ class InteractiveDialogTest {
     @ValueSource(strings = {"37,555", "37.5", "37.25", "1e3", "-1", "+1", "1.000,5", "1,000.5", "1 000", ",5", "5,",
             "0,00"})
     void rejectsOtherHours(String input) {
-        ScriptedConsole console = new ScriptedConsole("", "", "", input, "1", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", input, "1", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(console.transcript())
@@ -386,14 +402,14 @@ class InteractiveDialogTest {
         Files.createDirectories(homeDir.resolve("Downloads"));
         Files.writeString(homeDir.resolve("Downloads/okt.pdf"), "%PDF-1.7");
 
-        assertThat(run(new ScriptedConsole("", "", "", "1", path, ""))).isEqualTo(Outcome.CREATED);
+        assertThat(run(new ScriptedConsole("", "", "", path, "1", ""))).isEqualTo(Outcome.CREATED);
         assertThat(attachment()).extracting(Attachment::fileName).isEqualTo("okt.pdf");
     }
 
     @Test
     void emptyTimesheetIsReportedAndAskedAgain() throws IOException {
         Files.createFile(workDir.resolve("leer.pdf"));
-        ScriptedConsole console = new ScriptedConsole("", "", "", "1", "leer.pdf", "nachweis.pdf", "");
+        ScriptedConsole console = new ScriptedConsole("", "", "", "leer.pdf", "nachweis.pdf", "1", "");
 
         assertThat(run(console)).isEqualTo(Outcome.CREATED);
         assertThat(console.transcript()).contains("File is empty: " + workDir.resolve("leer.pdf"));
@@ -406,7 +422,7 @@ class InteractiveDialogTest {
         Runnable restore = makeUnreadable(file);
         try {
             Assumptions.assumeFalse(Files.isReadable(file), "the file is still readable (e.g. running as root)");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "gesperrt.pdf", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "gesperrt.pdf", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Cannot read file: " + file + " (access denied)");
@@ -457,7 +473,7 @@ class InteractiveDialogTest {
 
         @Test
         void invoiceDateOtherThanTodayIsAskedAgainWhenDeclined() {
-            ScriptedConsole console = new ScriptedConsole("", "14.11.2026", "", "", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "14.11.2026", "", "", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -477,7 +493,7 @@ class InteractiveDialogTest {
             archive.put("/invoices/Rechnung 303.pdf", InvoiceBuilder.copyOf(previous)
                     .buyer(new Buyer("Andere GmbH", buyer.address(), "K-0815", null, null))
                     .invoiceDate(LocalDate.of(2026, 11, 14)).dueDate(LocalDate.of(2026, 12, 14)).build());
-            ScriptedConsole console = new ScriptedConsole("", "", "n", "14.11.2026", "y", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "n", "14.11.2026", "y", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -498,7 +514,7 @@ class InteractiveDialogTest {
         void bothWarningsAboutTheInvoiceDateAreConfirmedOnce() {
             archive.put("/invoices/Rechnung 303.pdf", InvoiceBuilder.copyOf(TestData.invoice("303"))
                     .buyer(new Buyer("Andere GmbH", TestData.customer().address(), "K-0815", null, null)).build());
-            ScriptedConsole console = new ScriptedConsole("", "1.11.2026", "y", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "1.11.2026", "y", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -514,7 +530,7 @@ class InteractiveDialogTest {
         @Test
         void aPreviousInvoiceThatCannotBeReadIsMentioned() {
             archive.unreadableByNumber.put("303", "/invoices/fremd.pdf");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Choice [1]: \n"
@@ -527,7 +543,7 @@ class InteractiveDialogTest {
 
         @Test
         void invoiceDateOtherThanTodayCanBeConfirmed() {
-            ScriptedConsole console = new ScriptedConsole("", "12.11.2026", "y", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "12.11.2026", "y", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().invoiceDate()).isEqualTo(LocalDate.of(2026, 11, 12));
@@ -536,7 +552,7 @@ class InteractiveDialogTest {
 
         @Test
         void periodEndingAfterTheInvoiceDateIsAskedAgainWhenDeclined() {
-            ScriptedConsole console = new ScriptedConsole("", "", "11/2026", "n", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "11/2026", "n", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -545,7 +561,7 @@ class InteractiveDialogTest {
                             + "so the service is not complete yet.\n"
                             + "Continue anyway? [y/N]: n\n"
                             + "Billing period [10/2026]: \n"
-                            + "Hours: ");
+                            + "Timesheet (PDF): ");
             assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().period())
                     .isEqualTo(InvoiceFactory.defaultPeriod(TODAY));
             assertThat(console.allAnswersUsed()).isTrue();
@@ -553,7 +569,7 @@ class InteractiveDialogTest {
 
         @Test
         void periodStartingLongBeforeTheInvoiceDateCanBeConfirmed() {
-            ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "9/2026", "y", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains(
@@ -568,8 +584,8 @@ class InteractiveDialogTest {
         @CsvSource({"31.10.2026, false", "20.11.2026, false", "30.10.2026, true", "21.11.2026, true"})
         void periodWarningLimits(String invoiceDate, boolean warning) {
             ScriptedConsole console = warning
-                    ? new ScriptedConsole("", invoiceDate, "y", "10/2026", "y", "1", "nachweis.pdf", "")
-                    : new ScriptedConsole("", invoiceDate, "y", "10/2026", "1", "nachweis.pdf", "");
+                    ? new ScriptedConsole("", invoiceDate, "y", "10/2026", "y", "nachweis.pdf", "1", "")
+                    : new ScriptedConsole("", invoiceDate, "y", "10/2026", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript().contains("⚠ The billing period")).isEqualTo(warning);
@@ -597,7 +613,7 @@ class InteractiveDialogTest {
         void existingInvoiceCanBeIgnored() {
             archive.put("/invoices/old.pdf", TestData.invoice("302"));
 
-            assertThat(run(new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+            assertThat(run(new ScriptedConsole("", "", "", "y", "nachweis.pdf", "1", ""))).isEqualTo(Outcome.CREATED);
         }
 
         @Test
@@ -635,7 +651,7 @@ class InteractiveDialogTest {
         @Test
         void aFileThatCannotBeReadHasToBeConfirmed() {
             archive.putUnreadable("/invoices/fremd.pdf");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -655,7 +671,7 @@ class InteractiveDialogTest {
         @Test
         void aFileThatIsNotAPdfIsRejectedAndAskedAgain() throws IOException {
             Path text = Files.writeString(workDir.resolve("nachweis.txt"), "Stunden: 37,5");
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.txt", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.txt", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.txt\n  Not a PDF file: " + text + "\n");
@@ -677,7 +693,7 @@ class InteractiveDialogTest {
 
         @Test
         void refersToTheChosenCancelledInvoiceAndItsCancellation() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -686,6 +702,7 @@ class InteractiveDialogTest {
                             + "  1) 302 of 02.11.2026, cancelled by 310 of 10.11.2026\n"
                             + "  2) No, a new independent invoice\n"
                             + "Choice: 1\n"
+                            + "Timesheet (PDF): nachweis.pdf\n"
                             + "Hours: 1")
                     .contains("Replaces                 302 of 02.11.2026 (cancelled by 310 of 10.11.2026)\n"
                             + "Note                     Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
@@ -703,7 +720,7 @@ class InteractiveDialogTest {
 
         @Test
         void aNewIndependentInvoiceRefersToNothing() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "2", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "2", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(generated).singleElement().extracting(PreparedInvoice::invoice).satisfies(invoice -> {
@@ -716,7 +733,7 @@ class InteractiveDialogTest {
 
         @Test
         void hasNoDefault() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "", "0", "3", "2", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "0", "3", "2", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -734,7 +751,7 @@ class InteractiveDialogTest {
             archive.put("/invoices/Rechnung 301.pdf", TestData.invoice("301"));
             archive.put("/invoices/Stornorechnung 305.pdf", cancellation("305", "301", LocalDate.of(2026, 11, 3)));
             archive.put("/invoices/Rechnung 306.pdf", TestData.replacement("306", "301"));
-            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "2", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "2", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -755,7 +772,7 @@ class InteractiveDialogTest {
         @Test
         void noQuestionIfAllCancelledInvoicesWereReplaced() {
             archive.put("/invoices/Rechnung 311.pdf", TestData.replacement("311", "302"));
-            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "y", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -769,8 +786,8 @@ class InteractiveDialogTest {
         @Test
         void aDateBeforeTheCancellationIsAnErrorAndTheDateIsAskedAgain() {
             archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", LocalDate.of(2026, 11, 20)));
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "20.11.2026", "y", "1", "1",
-                    "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "20.11.2026", "y", "1",
+                    "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -791,9 +808,358 @@ class InteractiveDialogTest {
         void theDateOfTheCancellationIsAllowed() {
             archive.put("/invoices/Stornorechnung 310.pdf", cancellation("310", "302", TODAY));
 
-            assertThat(run(new ScriptedConsole("", "", "", "1", "1", "nachweis.pdf", ""))).isEqualTo(Outcome.CREATED);
+            assertThat(run(new ScriptedConsole("", "", "", "1", "nachweis.pdf", "1", ""))).isEqualTo(Outcome.CREATED);
             assertThat(generated).singleElement().extracting(prepared -> prepared.invoice().note()).asString()
                     .endsWith("Stornorechnung 310 vom 13.11.2026 storniert wurde.");
+        }
+    }
+
+    /** Choosing the timesheet from a directory and checking its name and content (#116). */
+    @Nested
+    class TimesheetChoice {
+
+        private static final Instant NEWEST = Instant.parse("2026-11-07T13:32:00Z");
+        private static final String PATTERN = "Tätigkeitsbericht*{from:yyyy-MM}*.pdf";
+
+        private Path downloads;
+
+        @BeforeEach
+        void configureTheDirectory() throws IOException {
+            downloads = Files.createDirectories(homeDir.resolve("Downloads"));
+            timesheetDir = downloads;
+        }
+
+        /** A PDF file whose content is "%PDF-1.7 " and the text, modified this many hours before {@link #NEWEST}. */
+        private Path pdf(Path directory, String name, int hoursBefore, String text) throws IOException {
+            Path file = Files.writeString(directory.resolve(name), "%PDF-1.7 " + text);
+            Files.setLastModifiedTime(file, FileTime.from(NEWEST.minusSeconds(3600L * hoursBefore)));
+            return file;
+        }
+
+        private Path pdf(String name, int hoursBefore) throws IOException {
+            return pdf(downloads, name, hoursBefore, name);
+        }
+
+        /** The time of a file as the list shows it, in the time zone of the system. */
+        private String modified(int hoursBefore) {
+            ZonedDateTime time = NEWEST.minusSeconds(3600L * hoursBefore).atZone(ZoneId.systemDefault());
+            return format.date(time.toLocalDate()) + " " + DateTimeFormatter.ofPattern("HH:mm").format(time);
+        }
+
+        /** The stand-in extracts the text after "%PDF-1.7 ". */
+        private void extractTheText() {
+            textExtractor = pdf -> new String(pdf, StandardCharsets.UTF_8).substring("%PDF-1.7 ".length());
+        }
+
+        @Test
+        void listsTheNewestPdfFilesOfTheDirectoryAndEnterTakesTheNewest() throws IOException {
+            pdf("Tätigkeitsbericht 2026-10 (1).pdf", 28);
+            pdf("Tätigkeitsbericht 2026-10.pdf", 0);
+            pdf("Scan.PDF", 50);
+            pdf("notiz.txt", 1);
+            pdf(".versteckt.pdf", 1);
+            pdf(Files.createDirectories(downloads.resolve("alt")), "alt.pdf", 1, "alt");
+            Files.createDirectories(downloads.resolve("ordner.pdf"));
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Billing period [10/2026]: \n"
+                    + "Timesheet (~" + File.separator + "Downloads, newest first):\n"
+                    + "  1  Tätigkeitsbericht 2026-10.pdf       " + modified(0) + "\n"
+                    + "  2  Tätigkeitsbericht 2026-10 (1).pdf   " + modified(28) + "\n"
+                    + "  3  Scan.PDF                            " + modified(50) + "\n"
+                    + "Number or path [1]: \n"
+                    + "Hours: 1\n");
+            assertThat(attachment()).satisfies(attachment -> {
+                assertThat(attachment.fileName()).isEqualTo("Tätigkeitsbericht 2026-10.pdf");
+                assertThat(attachment.content()).asString().isEqualTo("%PDF-1.7 Tätigkeitsbericht 2026-10.pdf");
+            });
+            assertThat(console.allAnswersUsed()).isTrue();
+        }
+
+        @Test
+        void aNumberChoosesAnotherFile() throws IOException {
+            pdf("neu.pdf", 0);
+            pdf("alt.pdf", 1);
+
+            assertThat(run(new ScriptedConsole("", "", "", "2", "1", ""))).isEqualTo(Outcome.CREATED);
+            assertThat(attachment().fileName()).isEqualTo("alt.pdf");
+        }
+
+        @Test
+        void aPathCanStillBeEntered() throws IOException {
+            pdf("neu.pdf", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(attachment().fileName()).isEqualTo("nachweis.pdf");
+            assertThat(console.transcript()).doesNotContain("⚠");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0", "3", "12345678901234567890"})
+        void aNumberThatIsNotInTheListIsAskedAgain(String number) throws IOException {
+            pdf("neu.pdf", 0);
+            pdf("alt.pdf", 1);
+            ScriptedConsole console = new ScriptedConsole("", "", "", number, "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Number or path [1]: " + number + "\n"
+                    + "  Please enter a number from 1 to 2, or the path to the PDF file.\n"
+                    + "Number or path [1]: \n");
+            assertThat(attachment().fileName()).isEqualTo("neu.pdf");
+        }
+
+        @Test
+        void listsAtMostTenFiles() throws IOException {
+            for (int i = 1; i <= 12; i++) {
+                pdf("bericht-" + i + ".pdf", i);
+            }
+            ScriptedConsole console = new ScriptedConsole("", "", "", "10", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("\n   1  bericht-1.pdf    " + modified(1) + "\n")
+                    .contains("\n  10  bericht-10.pdf   " + modified(10) + "\n")
+                    .doesNotContain("bericht-11.pdf")
+                    .doesNotContain("bericht-12.pdf");
+            assertThat(attachment().fileName()).isEqualTo("bericht-10.pdf");
+        }
+
+        @Test
+        void aListedFileThatIsNotAPdfIsRejected() throws IOException {
+            Path fake = Files.writeString(downloads.resolve("falsch.pdf"), "kein PDF");
+            pdf("richtig.pdf", 1);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "2", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Number or path [1]: \n  Not a PDF file: " + fake + "\n"
+                    + "Number or path [1]: 2\n");
+            assertThat(attachment().fileName()).isEqualTo("richtig.pdf");
+        }
+
+        @Test
+        void listsOnlyTheFilesThatMatchTheFileNamePatternOfTheCustomer() throws IOException {
+            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            pdf("Tätigkeitsbericht 2026-09.pdf", 0);
+            pdf("Rechnung 2026-10.pdf", 1);
+            pdf("tätigkeitsbericht_2026-10.pdf", 2);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("newest first):\n"
+                    + "  1  tätigkeitsbericht_2026-10.pdf   " + modified(2) + "\n"
+                    + "Number or path [1]: \n");
+            assertThat(attachment().fileName()).isEqualTo("tätigkeitsbericht_2026-10.pdf");
+        }
+
+        @Test
+        void theDirectoryOfTheCustomerOverridesTheDirectoryOfTheSettings() throws IOException {
+            Path own = Files.createDirectories(homeDir.resolve("Timesheets/beispiel"));
+            timesheet = new TimesheetSelection(own.toString(), null, null, null);
+            pdf("neuer.pdf", 0);
+            pdf(own, "eigener.pdf", 5, "eigener");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("Timesheet (~" + File.separator + "Timesheets" + File.separator + "beispiel, newest first):")
+                    .doesNotContain("neuer.pdf");
+            assertThat(attachment().fileName()).isEqualTo("eigener.pdf");
+        }
+
+        @Test
+        void aDirectoryOutsideTheHomeDirectoryIsShownAsItIs() throws IOException {
+            timesheetDir = Files.createDirectories(workDir.resolve("nachweise"));
+            pdf(timesheetDir, "bericht.pdf", 0, "bericht");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (" + timesheetDir + ", newest first):");
+        }
+
+        @Test
+        void withoutAMatchingFileThePathIsAsked() throws IOException {
+            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            pdf("Tätigkeitsbericht 2026-09.pdf", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Billing period [10/2026]: \n"
+                    + "ℹ No timesheet in ~" + File.separator + "Downloads matches \"Tätigkeitsbericht*2026-10*.pdf\".\n"
+                    + "Timesheet (PDF): nachweis.pdf\n"
+                    + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
+                    + " (timesheet.fileName of beispiel).\n"
+                    + "Continue anyway? [y/N]: y\n"
+                    + "Hours: 1\n");
+            assertThat(attachment().fileName()).isEqualTo("nachweis.pdf");
+        }
+
+        @Test
+        void withoutAnyPdfFileThePathIsAsked() throws IOException {
+            pdf("notiz.txt", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ No timesheet in ~" + File.separator + "Downloads (no PDF file).\n"
+                    + "Timesheet (PDF): nachweis.pdf\n"
+                    + "Hours: 1\n");
+        }
+
+        @Test
+        void aMissingDirectoryIsANote() {
+            timesheetDir = homeDir.resolve("fehlt");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ The timesheet directory ~" + File.separator + "fehlt does not exist.\n"
+                    + "Timesheet (PDF): nachweis.pdf\n");
+        }
+
+        @Test
+        void withoutADirectoryThePathIsAskedAsBefore() {
+            timesheetDir = null;
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Billing period [10/2026]: \nTimesheet (PDF): nachweis.pdf\n")
+                    .doesNotContain("ℹ");
+        }
+
+        @Test
+        void aPathThatDoesNotMatchThePatternIsAskedAgainWhenDeclined() throws IOException {
+            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            pdf("Tätigkeitsbericht 2026-10.pdf", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "n", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Number or path [1]: nachweis.pdf\n"
+                    + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
+                    + " (timesheet.fileName of beispiel).\n"
+                    + "Continue anyway? [y/N]: n\n"
+                    + "Timesheet (~" + File.separator + "Downloads, newest first):\n"
+                    + "  1  Tätigkeitsbericht 2026-10.pdf   " + modified(0) + "\n"
+                    + "Number or path [1]: \n"
+                    + "Hours: 1\n");
+            assertThat(attachment().fileName()).isEqualTo("Tätigkeitsbericht 2026-10.pdf");
+        }
+
+        @Test
+        void aPathThatMatchesThePatternIsNoWarning() throws IOException {
+            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            timesheetDir = null;
+            pdf(workDir, "Tätigkeitsbericht 2026-10.pdf", 0, "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "Tätigkeitsbericht 2026-10.pdf", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("⚠");
+        }
+
+        @Test
+        void checksTheContentOfTheChosenTimesheet() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null);
+            extractTheText();
+            pdf(downloads, "oktober.pdf", 0, "Beispiel\nGMBH Zeitraum: Oktober 2026");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("⚠");
+            assertThat(attachment().fileName()).isEqualTo("oktober.pdf");
+        }
+
+        @Test
+        void aMissingTextIsAWarningAndTheTimesheetIsAskedAgainWhenDeclined() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null);
+            extractTheText();
+            pdf(downloads, "september.pdf", 0, "Beispiel GmbH, September 2026");
+            pdf(downloads, "oktober.pdf", 1, "Beispiel GmbH, Oktober 2026");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "n", "2", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Number or path [1]: \n"
+                    + "⚠ The timesheet does not contain \"Oktober 2026\".\n"
+                    + "Continue anyway? [y/N]: n\n"
+                    + "Timesheet (~" + File.separator + "Downloads, newest first):\n");
+            assertThat(attachment().fileName()).isEqualTo("oktober.pdf");
+        }
+
+        @Test
+        void aMissingTextCanBeConfirmed() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "Projekt X"), null);
+            extractTheText();
+            pdf(downloads, "bericht.pdf", 0, "Muster AG");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript())
+                    .contains("⚠ The timesheet does not contain \"Beispiel GmbH\", \"Projekt X\".\n"
+                            + "Continue anyway? [y/N]: y\n");
+            assertThat(attachment().fileName()).isEqualTo("bericht.pdf");
+        }
+
+        @Test
+        void allWarningsAreConfirmedTogether() {
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null);
+            extractTheText();
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
+                    + " (timesheet.fileName of beispiel).\n"
+                    + "⚠ The timesheet does not contain \"Beispiel GmbH\".\n"
+                    + "Continue anyway? [y/N]: y\n");
+        }
+
+        @Test
+        void aTimesheetWithoutTextIsAWarning() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null);
+            textExtractor = pdf -> " \n";
+            pdf("scan.pdf", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("⚠ The timesheet contains no text that can be read (e.g. a scan),"
+                    + " so its content cannot be checked.\nContinue anyway? [y/N]: y\n");
+        }
+
+        @Test
+        void aTimesheetWhoseTextCannotBeReadIsAWarning() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null);
+            textExtractor = pdf -> {
+                throw new InvoiceValidationException("the PDF is password-protected");
+            };
+            pdf("gesperrt.pdf", 0);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("⚠ The content of the timesheet cannot be checked: the PDF is"
+                    + " password-protected.\nContinue anyway? [y/N]: y\n");
+        }
+
+        @Test
+        void withoutTextsToCheckTheTextIsNotExtracted() throws IOException {
+            timesheet = new TimesheetSelection(null, PATTERN, null, null);
+            textExtractor = pdf -> {
+                throw new AssertionError("the text must not be extracted");
+            };
+            pdf("Tätigkeitsbericht 2026-10.pdf", 0);
+
+            assertThat(run(new ScriptedConsole("", "", "", "", "1", ""))).isEqualTo(Outcome.CREATED);
+        }
+
+        @Test
+        void theTimesheetIsChosenTheSameWayInADryRun() throws IOException {
+            dryRun = true;
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null);
+            extractTheText();
+            pdf(downloads, "Tätigkeitsbericht 2026-10.pdf", 0, "Muster AG");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("⚠ The timesheet does not contain \"Beispiel GmbH\".");
+            assertThat(dryRuns).singleElement().satisfies(prepared -> assertThat(
+                    prepared.invoice().attachments().get(0).fileName()).isEqualTo("Tätigkeitsbericht 2026-10.pdf"));
         }
     }
 
@@ -802,7 +1168,7 @@ class InteractiveDialogTest {
 
         @Test
         void declinedConfirmationGeneratesNothing() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "n");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "n");
 
             assertThat(run(console)).isEqualTo(Outcome.ABORTED);
             assertThat(generated).isEmpty();
@@ -820,7 +1186,7 @@ class InteractiveDialogTest {
         @Test
         void failedGenerationShowsTheFindings() {
             archive.findings = "error: BR-CO-15 …\nthe PDF is not PDF/A-3b compliant";
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.FAILED);
             assertThat(console.transcript())
@@ -837,7 +1203,7 @@ class InteractiveDialogTest {
         void anotherInvoiceInBetweenIsAnError() {
             // the first call looks for the invoice with the previous number, the second prepares the invoice
             anotherInvoiceAfterPeek = 2;
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.FAILED);
             assertThat(console.transcript()).contains(
@@ -851,7 +1217,7 @@ class InteractiveDialogTest {
 
         @Test
         void areNotAskedIfNoneIsConfigured() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).doesNotContain("References").doesNotContain("Order number");
@@ -861,7 +1227,7 @@ class InteractiveDialogTest {
 
         @Test
         void configuredValuesAreTheDefaults() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "", "", "", "", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "", "", "", "", "");
 
             assertThat(run(console, TestData.references())).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript())
@@ -881,7 +1247,7 @@ class InteractiveDialogTest {
 
         @Test
         void canBeChangedOrLeftOut() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf",
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1",
                     "  Vertrag Nr. 7  ", "-", "", " - ", "");
 
             assertThat(run(console, TestData.references())).isEqualTo(Outcome.CREATED);
@@ -896,7 +1262,7 @@ class InteractiveDialogTest {
 
         @Test
         void askIsAskedWithoutDefaultAndOnlyConfiguredOnesAreAsked() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "4500099999", "", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "4500099999", "", "");
 
             ConfiguredReferences configured = new ConfiguredReferences(null, ConfiguredReferences.ASK, null, ConfiguredReferences.ASK);
             assertThat(run(console, configured)).isEqualTo(Outcome.CREATED);
@@ -913,7 +1279,7 @@ class InteractiveDialogTest {
 
         @Test
         void askItselfIsNotAValidAnswer() {
-            ScriptedConsole console = new ScriptedConsole("", "", "", "1", "nachweis.pdf", "<ask>", "-", "");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "<ask>", "-", "");
 
             assertThat(run(console, new ConfiguredReferences(null, ConfiguredReferences.ASK, null, null))).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Please enter the reference, or - to leave it out.");

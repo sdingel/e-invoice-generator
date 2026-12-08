@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  */
 public record Customer(String id, String name, String shortName, Address address, String customerNumber,
                        String contact, String email, BigDecimal hourlyRate, int paymentTermDays, String itemName,
-                       ConfiguredReferences references) {
+                       ConfiguredReferences references, TimesheetSelection timesheet) {
 
     private static final Pattern ID = Pattern.compile("[\\p{Ll}0-9-]*\\p{Ll}[\\p{Ll}0-9-]*");
 
@@ -60,6 +60,13 @@ public record Customer(String id, String name, String shortName, Address address
         }
         requireText(itemName, "itemName");
         references = references == null ? ConfiguredReferences.NONE : references;
+        timesheet = timesheet == null ? TimesheetSelection.NONE : timesheet;
+    }
+
+    /** The same customer with another timesheet selection, e.g. with the resolved directory. */
+    public Customer withTimesheet(TimesheetSelection timesheet) {
+        return new Customer(id, name, shortName, address, customerNumber, contact, email, hourlyRate, paymentTermDays,
+                itemName, references, timesheet);
     }
 
     /**

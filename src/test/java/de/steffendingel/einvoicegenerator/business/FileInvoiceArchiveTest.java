@@ -185,7 +185,7 @@ class FileInvoiceArchiveTest {
 
         private final Customer otherCustomer = new Customer("muster", "Muster AG", null,
                 TestData.customer().address(), "K-0815", null, null, TestData.customer().hourlyRate(), 14,
-                TestData.customer().itemName(), null);
+                TestData.customer().itemName(), null, null);
 
         private PreparedInvoice invoiceFor(Customer customer, String number, YearMonth period) {
             return TestData.prepared(TestData.request(customer, BillingPeriod.of(period), LocalDate.of(2026, 11, 2)),
