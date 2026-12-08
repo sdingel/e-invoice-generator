@@ -30,27 +30,37 @@ final class TimesheetPdfs {
 
     /** Plain PDF, A4 portrait, embedded font, RGB: like the Excel export, acceptable after appending. */
     static byte[] plain(int pages) throws IOException {
-        return create(pages, PDRectangle.A4, Font.EMBEDDED, Color.RGB, false);
+        return create(pages, PDRectangle.A4, Font.EMBEDDED, Color.RGB, false, null);
+    }
+
+    /**
+     * The checked-in example timesheet {@code stundennachweis-2026-10.pdf} (see {@code timesheet/README.md} in the
+     * test resources): {@link #plain(int) plain} with one page and the total line "Summe 37:30", so that the hours
+     * can be read from it (#127).
+     */
+    static byte[] checkedIn() throws IOException {
+        return create(1, PDRectangle.A4, Font.EMBEDDED, Color.RGB, false, "Summe 37:30");
     }
 
     static byte[] landscape() throws IOException {
         return create(1, new PDRectangle(PDRectangle.A4.getHeight(), PDRectangle.A4.getWidth()),
-                Font.EMBEDDED, Color.RGB, false);
+                Font.EMBEDDED, Color.RGB, false, null);
     }
 
     static byte[] withFont(Font font) throws IOException {
-        return create(1, PDRectangle.A4, font, Color.RGB, false);
+        return create(1, PDRectangle.A4, font, Color.RGB, false, null);
     }
 
     static byte[] withColor(Color color) throws IOException {
-        return create(1, PDRectangle.A4, Font.EMBEDDED, color, false);
+        return create(1, PDRectangle.A4, Font.EMBEDDED, color, false, null);
     }
 
     static byte[] passwordProtected() throws IOException {
-        return create(1, PDRectangle.A4, Font.EMBEDDED, Color.RGB, true);
+        return create(1, PDRectangle.A4, Font.EMBEDDED, Color.RGB, true, null);
     }
 
-    private static byte[] create(int pages, PDRectangle size, Font font, Color color, boolean protect)
+    /** @param total a line below the box on the last page, e.g. "Summe 37:30"; {@code null} for none */
+    private static byte[] create(int pages, PDRectangle size, Font font, Color color, boolean protect, String total)
             throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDFont pdfFont = font == Font.EMBEDDED ? carlito(document) : new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -70,6 +80,13 @@ final class TimesheetPdfs {
                     content.endText();
                     content.addRect(72, size.getHeight() - 140, 200, 40);
                     content.fill();
+                    if (total != null && i == pages) {
+                        content.beginText();
+                        content.setFont(pdfFont, 12);
+                        content.newLineAtOffset(72, size.getHeight() - 170);
+                        content.showText(total);
+                        content.endText();
+                    }
                 }
             }
             if (protect) {
