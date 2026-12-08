@@ -137,10 +137,13 @@ Requirements: Java 17 or newer.
    WSL, macOS) and `e-invoice-generator.cmd` (Windows) and the directory `lib/` with the JAR of the tool
    (`e-invoice-generator-<version>.jar`) and the libraries. The scripts and `lib/` must stay in the same
    directory, and the JARs must stay together in `lib/`: the tool finds its libraries only next to its own JAR.
-   The license files are next to them (see [Licenses](#licenses)).
+   Next to them are a short `README.txt`, the examples in `examples/` (the example configuration in
+   `examples/config/`, the built-in invoice template in `examples/templates/`) and the license files (see
+   [Licenses](#licenses)).
 3. On Linux/WSL/macOS make the script executable: `chmod +x e-invoice-generator` (ZIP files do not keep this
    permission). Optionally put the directory on your `PATH`.
-4. Create the configuration in `~/invoices/config` (see [Configuration](#configuration)).
+4. Create the configuration in `~/invoices/config`: copy the files from `examples/config/` of the download,
+   adjust them and create the file `invoice-counter` (see [Configuration](#configuration)).
 
 ```sh
 e-invoice-generator                       # Linux, WSL, macOS
@@ -367,7 +370,8 @@ changed or deleted.
 ## Configuration
 
 The configuration directory (default `~/invoices/config`, another one with `--config`) contains three
-files. Commented examples with fictitious data are in [`examples/config/`](examples/config/). Earlier versions used
+files. Commented examples with fictitious data are in [`examples/config/`](examples/config/) (in the
+repository and in the download). Earlier versions used
 `~/rechnungen/config` as the default; there is no fallback to the old directory: move it (and adjust `outputDir` in
 `settings.yaml` if you like) or start the tool with `--config ~/rechnungen/config`.
 
@@ -571,7 +575,8 @@ number. For such customers, `customers.yaml` takes an optional block `references
 
 ## Invoice template
 
-The built-in template (`src/main/resources/templates/invoice.ftlh`) contains only example data. For your
+The built-in template contains only example data. It is in the download as
+`examples/templates/invoice.ftlh` (in the repository: `src/main/resources/templates/invoice.ftlh`). For your
 own invoices, copy it into the configuration directory, adjust it and set `template:` in
 `settings.yaml`; no new build is needed. Test it with a [dry run](#dry-run) (`--dry-run`), which creates
 the next invoice (with the prefix of a dry run before its number) without using up the number.
