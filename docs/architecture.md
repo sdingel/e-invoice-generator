@@ -97,9 +97,11 @@ version of Mustang itself. The XML is determined by the invoice alone.
 **Writing** has four steps, one package-private class each, which the facade runs in this order:
 
 1. **Create HTML** (`HtmlCreator`): fills the template with FreeMarker. The template gets only `invoice` (the
-   model), `format` (`DisplayFormat`) and `logo` (only if configured). It is read and parsed in the
-   constructor, so a syntax error is noticed at start-up; `?new` is disabled, so a template cannot create Java
-   objects.
+   model), `format` (`DisplayFormat`), `bankAccount` (`BankAccount`, the bank details of the configured seller,
+   see Cancellation) and `logo` (only if configured). For an invoice, `bankAccount` must be the bank details of
+   its seller, otherwise the invoice is rejected, so that PDF and XML cannot disagree (#120). The template is
+   read and parsed in the constructor, so a syntax error is noticed at start-up; `?new` is disabled, so a
+   template cannot create Java objects.
 2. **Create PDF** (`PdfCreator`): renders the XHTML as PDF/A-3b (openhtmltopdf), reads the text back, appends
    the pages of the attachments (PDFBox) and checks PDF/A-3b (veraPDF). Each part is a method of its own and is
    tested directly.
@@ -204,8 +206,10 @@ advice.)
   with negative amounts is accepted, so the validators do not catch a wrong sign: tests check it.
 - **XML:** BT-25 and BT-26 refer to the original, the optional reason is an invoice note (BT-22). There is no
   due date (BT-9), no payment reference (BT-83, #107) and there are no bank details (BG-16), which would ask for a transfer to the seller's
-  account, and the seller has none in the model either (`Seller.withoutBankDetails()`), so the template leaves
-  out the bank details (bank, IBAN, BIC) in the footer. The payment terms (BT-20) are `cancellationNote` from
+  account, and the seller has none in the model either (`Seller.withoutBankDetails()`). The PDF still shows
+  the bank details in the footer, like an invoice: there they belong to the letterhead and are no payment
+  request (#120). The template gets them as `bankAccount` from the configured seller, for invoices and
+  cancellations alike, not from the model. The payment terms (BT-20) are `cancellationNote` from
   `settings.yaml`, because the model requires them for every invoice (see Texts in the model). No attachments
   (BG-24).
 - **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice
@@ -221,7 +225,7 @@ advice.)
   cancellations fails there, and the message hints at it.
 - **Template:** one shared template with `<#if invoice.cancellation>` for the differences (title
   "Stornorechnung", also in `<title>` and the subject of the metadata; the sentence that cancels the original;
-  the reason; no "Vielen Dank"; no bank details), so that the layout exists only once. FreeMarker exposes `isCancellation()` of
+  the reason; no "Vielen Dank"), so that the layout exists only once. FreeMarker exposes `isCancellation()` of
   the record as `invoice.cancellation`.
 - **File name:** a separate setting `cancellationFileName` with the same rules as `fileName` (see Storage and
   numbering), so that "Rechnung" and "Stornorechnung" are only defaults of the configuration, not fixed in the
@@ -308,7 +312,7 @@ record Attachment(String fileName, String description, byte[] content)
   follows from the model by a fixed rule of the format (codes such as `380` or `HUR`, the seller as contact,
   the line net amount BT-131 and its sum BT-106, the last day of the billing period as delivery date BT-72, no
   bank details for a cancellation). The configuration of the layers is layout only
-  (template, logo, number and date formats, producer), so the XML layer needs no configuration and a round
+  (template, logo, number and date formats, the bank details for display, producer), so the XML layer needs no configuration and a round
   trip gives back the complete model.
 - **Texts in the model:** payment terms and attachment descriptions are business content like the item name
   (BT-153). The business layer builds them once from the configured templates, so PDF and XML cannot differ.
@@ -341,8 +345,8 @@ record Attachment(String fileName, String description, byte[] content)
   its seller has none in the model either (`Seller.withoutBankDetails()`, built by the business layer):
   otherwise the IBAN could not be read back and the round trip of a cancellation would be impossible (#86).
   Therefore `Seller.iban` is optional in the model (the BIC only with an IBAN), and `InvoiceFactory` checks that
-  the configured seller has one. The footer of a cancellation PDF therefore has no IBAN, unless an own template
-  writes it as fixed text.
+  the configured seller has one. The footer of a cancellation PDF shows the bank details all the same: the
+  template takes them from `bankAccount` (the configured seller), not from `invoice.seller` (#120).
 - **One record with a type**, not a sealed interface with one record per type: only three fields differ
   (due date; preceding invoice and reason), Java 17 has no pattern matching in `switch`, and one record is
   simpler for the template. `InvoiceType` and `Unit` have no codes (380/384, `HUR`); they are details of the
