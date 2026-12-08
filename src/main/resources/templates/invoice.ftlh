@@ -135,8 +135,8 @@
   .content { padding-top: 86.4mm; }
   .title { font-weight: bold; margin-bottom: 8pt; }
 
-  /* Line items. Widths of the columns (without the left padding of 2 mm of all but the first): each the width of a
-     typical content at 12 pt, plus an equal share (1.57 mm) of the space left of the 165 mm:
+  /* Line items. Widths of the columns (without the left padding of 2 mm of all but the first, 4 mm of the unit):
+     each the width of a typical content at 12 pt, plus an equal share (1.24 mm) of the space left of the 165 mm:
        Leistung           "bei der Softwareentwicklung"     49.42 mm
        Leistungszeitraum  "01.10.26 – 31.10.26"             34.04 mm
        Menge              "999,99"                          11.79 mm
@@ -148,6 +148,7 @@
                    padding: 0 0 4pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items td { vertical-align: top; padding: 6pt 0 6pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items th.first, table.items td.first { padding-left: 0; }
+  table.items th.unit, table.items td.unit { padding-left: 4mm; }
   table.items .num { text-align: right; white-space: nowrap; }
 
   /* Totals, right-aligned below the amount columns; 85 mm wide, so that they start at about the middle of the end
@@ -269,12 +270,12 @@
   <table class="items">
     <thead>
       <tr>
-        <th style="width: 50.99mm" class="first">Leistung</th>
-        <th style="width: 35.61mm">Leistungszeitraum</th>
-        <th style="width: 13.36mm" class="num">Menge</th>
-        <th style="width: 15.93mm">Einheit</th>
-        <th style="width: 17.29mm" class="num">Einzelpreis</th>
-        <th style="width: 21.82mm" class="num">Gesamtpreis</th>
+        <th style="width: 50.66mm" class="first">Leistung</th>
+        <th style="width: 35.28mm">Leistungszeitraum</th>
+        <th style="width: 13.03mm" class="num">Menge</th>
+        <th style="width: 15.60mm" class="unit">Einheit</th>
+        <th style="width: 16.96mm" class="num">Einzelpreis</th>
+        <th style="width: 21.49mm" class="num">Gesamtpreis</th>
       </tr>
     </thead>
     <tbody>
@@ -282,7 +283,7 @@
         <td class="first">${invoice.item.name}</td>
         <td>${format.shortDate(invoice.period.from)} – ${format.shortDate(invoice.period.to)}</td>
         <td class="num">${format.hours(invoice.item.quantity)}</td>
-        <td>Stunden</td>
+        <td class="unit">Stunden</td>
         <td class="num">${format.money(invoice.item.unitPrice)}</td>
         <td class="num">${format.money(invoice.totals.netAmount)}</td>
       </tr>
