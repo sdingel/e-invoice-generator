@@ -606,11 +606,11 @@ the next invoice (with the prefix of a dry run before its number) without using 
 The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so
 that it fits the window of a window envelope (DL or C6/5), without a sender line above it and without "D-"
 before the postal code. To the right of it, the information block shows the order number, buyer reference and
-supplier number (if present) and, as its last line, the invoice date; the sender in the letterhead is aligned
-with it, with the logo to its left. The exact measures are in the comment at the top of the template. The PDF has no hint on the
-electronic invoice (it would no longer be true on a printout). The customer number and the invoice e-mail
-address of the customer are only in the XML; the comment at the top of the template shows how to add the
-customer number to the information block in an own template.
+supplier number (if present) and, as its last line, the invoice date; it is only as wide as needed and
+right-aligned, as is the letterhead with logo and sender. The exact measures are in the comment at the top of
+the template. The PDF has no hint on the electronic invoice (it would no longer be true on a printout). The
+customer number and the invoice e-mail address of the customer are only in the XML; the comment at the top of
+the template shows how to add the customer number to the information block in an own template.
 
 The built-in template has no salutation and no closing, as usual for invoices. The contract is part of the
 intro sentence:

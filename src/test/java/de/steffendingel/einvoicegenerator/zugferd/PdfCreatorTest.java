@@ -175,7 +175,8 @@ class PdfCreatorTest {
         /**
          * DIN 5008 form B, so that the recipient fits the window of a window envelope: the recipient in the address
          * zone (from 62.7 mm to 90 mm from the top, text from 25 mm to 105 mm from the left), the information block
-         * from 125 mm from the left and 50 mm from the top, the title below the address field.
+         * 50 mm from the top, right-aligned within the zone from 125 mm from the left, the letterhead right-aligned,
+         * the title below the address field.
          */
         @Test
         void placesRecipientAndInformationBlockAsInDin5008FormB() throws IOException {
@@ -195,10 +196,16 @@ class PdfCreatorTest {
             List<TextLine> information = TextLine.find(lines, "Ihre Bestellnummer 4500012345",
                     "Ihre Referenz ABC-123", "Lieferantennummer 70001234", "Rechnungsdatum 02.11.2026");
             assertThat(information).hasSize(4).allSatisfy(line -> {
-                assertThat(line.left()).isCloseTo(125, within(0.5));
-                assertThat(line.right()).isLessThanOrEqualTo(200);
+                assertThat(line.left()).isGreaterThanOrEqualTo(125);
+                assertThat(line.right()).isLessThanOrEqualTo(190 + 0.5);
             });
+            assertThat(information).extracting(TextLine::left).containsOnly(information.get(0).left());
+            assertThat(information.stream().mapToDouble(TextLine::right).max().orElseThrow()).isCloseTo(190,
+                    within(0.5));
             assertThat(information.get(0).top()).isBetween(50.0, 50.0 + 3);
+
+            // the letterhead is right-aligned, independently of the information block
+            assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
 
             TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
             assertThat(title.top()).isGreaterThan(90).isLessThan(102);

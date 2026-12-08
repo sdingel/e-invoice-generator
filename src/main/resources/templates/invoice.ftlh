@@ -62,11 +62,11 @@
   Layout: DIN 5008 form B, so that the recipient fits the window of a window envelope (DL or C6/5, the page
   folded at 105 mm and 210 mm). Measures from the top left corner of the page: address field 20 mm from the
   left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
-  recipient starts at 62.7 mm (address zone of 27.3 mm: 5 lines at 12 pt, the 6 lines of DIN 5008 only
-  with a smaller font). Text starts at 25 mm from the left (left margin), the right margin is 20 mm.
-  Information block from 125 mm from the left and 50 mm from the top; the sender in the letterhead is
-  aligned with it, the logo is to the left of the sender. The title starts at about 98.5 mm, below the
-  address field.
+  recipient starts at 62.7 mm (address zone of 27.3 mm: 5 lines at 12 pt with line height 1.3, the 6
+  lines of DIN 5008 only with a smaller font). Text starts at 25 mm from the left (left margin), the right
+  margin is 20 mm. Information block 50 mm from the top, right-aligned (its longest line ends at the right
+  margin) and within the zone from 125 mm from the left. The letterhead (logo and sender) is right-aligned
+  too, independently of the information block. The title starts at about 98.5 mm, below the address field.
   Because of the top page margin of 10 mm, "top" of absolutely positioned elements is 10 mm less than the
   position on the page (e.g. top: 52.7mm for 62.7 mm).
 
@@ -97,27 +97,28 @@
     margin: 10mm 0 38mm 0;
     @bottom-center { content: element(footer); vertical-align: top; }
   }
-  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.15; color: #000000; margin: 0;
+  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.3; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
   /* Typography: two sizes, 12 pt for the text and 10 pt for the sender in the letterhead, the table headings and
-     the footer. Bold only for the title, the table headings, the total and the heading of the attachments.
-     All text black, all lines grey (#ababab). */
+     the footer; line height 1.3 everywhere (the font's own line spacing is 1.22). Bold only for the title, the
+     table headings, the total and the heading of the attachments. All text black except the table headings;
+     all lines 0.75 pt in grey (#b3b3b3). */
 
-  /* Letterhead: the sender aligned with the information block (125 mm from the left), the logo to the left of
-     it, ending 4 mm before the sender (right: 210 mm - 121 mm) */
-  .letterhead { position: absolute; top: 0; left: 125mm; width: 65mm; font-size: 10pt; line-height: 1.3; }
-  .logo { position: absolute; top: 0; right: 89mm; }
+  /* Letterhead: logo and sender, right-aligned (the longest line of the sender ends at the right margin) */
+  table.letterhead { position: absolute; top: 0; right: 20mm; border-collapse: collapse; font-size: 10pt; }
+  table.letterhead td { vertical-align: top; padding: 0; }
+  table.letterhead td.logo { padding-right: 4mm; }
   /* Only the height is fixed: that of the four lines of the sender (4 x 10 pt x 1.3); the width follows the
      aspect ratio of the logo */
-  .logo img { height: 52pt; }
+  table.letterhead td.logo img { height: 52pt; }
 
   /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
   .recipient { position: absolute; top: 52.7mm; left: 25mm; width: 80mm; }
 
-  /* Information block (page: 125 mm from the left, 50 mm from the top) */
-  table.info { position: absolute; top: 40mm; left: 125mm; width: 65mm; border-collapse: collapse; }
-  table.info td { padding: 0 0 1pt 0; vertical-align: top; }
+  /* Information block (page: 50 mm from the top), only as wide as needed and right-aligned */
+  table.info { position: absolute; top: 40mm; right: 20mm; border-collapse: collapse; }
+  table.info td { padding: 0; vertical-align: top; }
   table.info td.label { padding-right: 4mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 98.5 mm from the top) */
@@ -126,9 +127,9 @@
 
   /* Line items */
   table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
-  table.items th { font-size: 10pt; font-weight: bold; text-align: left;
-                   padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #ababab; }
-  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.5pt solid #ababab; }
+  table.items th { font-size: 10pt; font-weight: bold; color: #b3b3b3; text-align: left;
+                   padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
+  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items th.first, table.items td.first { padding-left: 0; }
   table.items .num { text-align: right; white-space: nowrap; }
 
@@ -138,7 +139,7 @@
   table.totals td { padding: 3pt 0 3pt 0; }
   table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
   table.totals tr.total td { font-weight: bold; padding-top: 6pt;
-                             border-top: 0.75pt solid #ababab; }
+                             border-top: 0.75pt solid #b3b3b3; }
 
   .payment { margin-top: 18pt; }
 
@@ -146,8 +147,8 @@
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
-  .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt; line-height: 1.3;
-            border-top: 0.5pt solid #ababab; padding-top: 6pt; }
+  .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt;
+            border-top: 0.75pt solid #b3b3b3; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; }
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
@@ -187,16 +188,20 @@
   </table>
 </div>
 
-<#if logo??>
-<div class="logo"><img src="${logo}" alt="Logo"/></div>
-</#if>
-<div class="letterhead">
-  <div class="name">${seller.name}</div>
-  <#-- display only (not in the XML): -->
-  <div>Freiberuflicher Beispiel-Berater</div>
-  <div>${seller.address.street}</div>
-  <div>${seller.address.zip} ${seller.address.city}</div>
-</div>
+<table class="letterhead">
+  <tr>
+    <#if logo??>
+    <td class="logo"><img src="${logo}" alt="Logo"/></td>
+    </#if>
+    <td>
+      <div>${seller.name}</div>
+      <#-- display only (not in the XML): -->
+      <div>Freiberuflicher Beispiel-Berater</div>
+      <div>${seller.address.street}</div>
+      <div>${seller.address.zip} ${seller.address.city}</div>
+    </td>
+  </tr>
+</table>
 
 <#-- no sender line above the recipient: the invoice is not sent in a paper envelope -->
 <div class="recipient">
