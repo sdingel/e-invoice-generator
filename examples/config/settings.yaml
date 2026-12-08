@@ -74,6 +74,13 @@ paymentReference: "Rechnung {invoiceNumber} vom {invoiceDate}"
 # Default:
 cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."
 
+# Text of an invoice that replaces a cancelled invoice, on the invoice and in the XML (optional). The dialog
+# asks whether a new invoice replaces a cancelled invoice of the same customer and month. Placeholders:
+# {precedingInvoiceNumber}, {precedingInvoiceDate} (number and date of the replaced invoice),
+# {cancellationNumber}, {cancellationDate} (number and date of its cancellation); dates in the format "date"
+# above. Default:
+replacementNote: "Diese Rechnung ersetzt Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}, die mit Stornorechnung {cancellationNumber} vom {cancellationDate} storniert wurde."
+
 # Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
 # month in which the billing period starts, in the format "month" above. Default:
 timesheetLabel: "Tätigkeitsbericht {period}"

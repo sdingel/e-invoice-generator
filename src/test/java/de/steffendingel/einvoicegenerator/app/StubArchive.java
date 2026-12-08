@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Archive in memory for the dialog tests: stored files are given as location → invoice; the content of a file is
@@ -68,6 +69,17 @@ final class StubArchive implements InvoiceArchive {
             }
         }
         throw new NoSuchInvoiceException("no invoice with number " + number + " found in /invoices");
+    }
+
+    @Override
+    public Optional<String> findNumber(String number) {
+        if (unreadableByNumber.containsKey(number)) {
+            return Optional.of(unreadableByNumber.get(number));
+        }
+        return files.entrySet().stream()
+                .filter(file -> file.getValue() != null && file.getValue().invoiceNumber().equals(number))
+                .map(Map.Entry::getKey)
+                .findFirst();
     }
 
     @Override

@@ -137,15 +137,30 @@ class AppTest {
         assertThat(run(again, "cancel", "302")).isEqualTo(App.EXIT_ERROR);
         assertThat(again.transcript()).endsWith("✘ Invoice 302 was already cancelled by 303: " + cancellation);
 
-        // The corrected invoice for the same month: only a note about the cancelled invoice
-        ScriptedConsole corrected = new ScriptedConsole("", "", "", "30", "nachweis.pdf", "", "4500012345", "", "", "");
+        // The corrected invoice for the same month replaces the cancelled invoice
+        ScriptedConsole corrected = new ScriptedConsole("", "", "", "1", "30", "nachweis.pdf", "", "4500012345", "", "",
+                "");
         assertThat(run(corrected)).as(corrected.transcript() + errors()).isEqualTo(App.EXIT_SUCCESS);
         assertThat(corrected.transcript())
-                .contains("ℹ Invoice 302 for 10/2026 was cancelled by 303.")
+                .contains("Does this invoice replace a cancelled invoice?\n"
+                        + "  1) 302 of 02.11.2026, cancelled by 303 of 13.11.2026\n"
+                        + "  2) No, a new independent invoice\n")
+                .contains("Replaces                 302 of 02.11.2026 (cancelled by 303 of 13.11.2026)")
                 .doesNotContain("⚠");
         assertThat(corrected.allAnswersUsed()).isTrue();
+        Path replacement = home.resolve(
+                "invoices/2026-11-13 Max Mustermann Beispielkunde Rechnung 304 für 2026-10.pdf");
+        assertThat(MustangTestValidator.problems(Files.readAllBytes(replacement), "replacement.pdf")).isEmpty();
         assertThat(invoice).exists();
         assertThat(counter()).isEqualTo("305");
+
+        // Another invoice for the month: the replaced invoice is only a note, the replacement is warned about
+        ScriptedConsole another = new ScriptedConsole("", "", "", "");
+        assertThat(run(another)).isEqualTo(App.EXIT_ABORTED);
+        assertThat(another.transcript())
+                .contains("ℹ Invoice 302 for 10/2026 was cancelled by 303 and replaced by 304.\n"
+                        + "⚠ There is already an invoice for Beispielkunde for 10/2026:\n"
+                        + "  " + replacement + "\n");
     }
 
     @Test

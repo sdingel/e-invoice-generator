@@ -12,6 +12,7 @@ import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PaymentNote;
 import de.steffendingel.einvoicegenerator.business.PaymentReference;
+import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.business.TimesheetLabel;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 import de.steffendingel.einvoicegenerator.zugferd.BankAccount;
@@ -96,6 +97,8 @@ class ConfigLoaderTest {
             assertThat(settings.invoiceFactory().paymentReference())
                     .isEqualTo(new PaymentReference(PaymentReference.DEFAULT));
             assertThat(settings.invoiceFactory().cancellationNote()).isEqualTo(new CancellationNote(CancellationNote.DEFAULT));
+            assertThat(settings.invoiceFactory().replacementNote())
+                    .isEqualTo(new ReplacementNote(ReplacementNote.DEFAULT));
             assertThat(settings.invoiceFactory().timesheetLabel()).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
             assertThat(settings.invoiceFactory().vatRate()).isEqualByComparingTo("19");
             assertThat(settings.invoiceFactory().currency()).isEqualTo("EUR");
@@ -348,6 +351,25 @@ class ConfigLoaderTest {
 
             assertThat(settings.invoiceFactory().cancellationNote()).hasToString("Storno zu Rechnung {precedingInvoiceNumber}.");
             assertThat(settings.archive().cancellationFileNameTemplate()).isEqualTo("Storno {number}.pdf");
+        }
+
+        @Test
+        void readsTheReplacementNote() throws Exception {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\n"
+                    + "replacementNote: \"Ersetzt {precedingInvoiceNumber} (Storno {cancellationNumber}).\"\n");
+
+            assertThat(loader().loadSettings(file).invoiceFactory().replacementNote())
+                    .hasToString("Ersetzt {precedingInvoiceNumber} (Storno {cancellationNumber}).");
+        }
+
+        @Test
+        void reportsAnInvalidReplacementNote() throws IOException {
+            Path file = write("settings.yaml", SELLER + "outputDir: out\nreplacementNote: \"Bis {dueDate}\"\n");
+
+            assertThatThrownBy(() -> loader().loadSettings(file))
+                    .isInstanceOf(ConfigException.class)
+                    .hasMessageContaining("settings.yaml: replacementNote: unknown placeholder in replacement note:"
+                            + " {dueDate}");
         }
 
         @Test

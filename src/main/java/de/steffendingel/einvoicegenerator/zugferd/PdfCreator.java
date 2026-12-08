@@ -90,6 +90,10 @@ final class PdfCreator {
             + " negative amounts. Does the template have a part for cancellations (<#if invoice.cancellation>, see"
             + " the built-in template)?";
 
+    static final String REPLACEMENT_HINT = "An invoice that replaces a cancelled invoice must show the note about it"
+            + " with the number of the replaced invoice. Does the template show ${invoice.note} for a replacement"
+            + " (<#if invoice.precedingInvoice??>, see the built-in template)?";
+
     static {
         VeraGreenfieldFoundryProvider.initialise();
     }
@@ -147,6 +151,8 @@ final class PdfCreator {
         List<String> findings = new ArrayList<>(checkText(rendered, expectedTexts(invoice)));
         if (!findings.isEmpty() && invoice.isCancellation()) {
             findings.add(CANCELLATION_HINT);
+        } else if (!findings.isEmpty() && invoice.precedingInvoice() != null) {
+            findings.add(REPLACEMENT_HINT);
         }
         byte[] merged = append(rendered, invoice.attachments());
         findings.addAll(checkPdfA(merged));
@@ -158,11 +164,12 @@ final class PdfCreator {
 
     /**
      * Texts that must be in the rendered PDF, formatted like in the template: the number and the gross amount, for a
-     * cancellation also the number of the cancelled invoice (the gross amount is negative).
+     * cancellation (the gross amount is negative) and a replacement invoice also the number of the preceding
+     * invoice.
      */
     List<String> expectedTexts(Invoice invoice) {
         String gross = format.money(invoice.totals().grossAmount());
-        return invoice.isCancellation()
+        return invoice.precedingInvoice() != null
                 ? List.of(invoice.invoiceNumber(), invoice.precedingInvoice().invoiceNumber(), gross)
                 : List.of(invoice.invoiceNumber(), gross);
     }

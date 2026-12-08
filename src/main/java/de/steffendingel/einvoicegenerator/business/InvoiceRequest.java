@@ -19,9 +19,18 @@ import java.util.Objects;
  *                          {@code null}
  * @param timesheetFileName the file name of the timesheet, e.g. "stundennachweis-2026-10.pdf"
  * @param timesheet         the content of the timesheet, a PDF
+ * @param replaced          the cancelled invoice that this invoice replaces, with its cancellation; {@code null} for
+ *                          a new independent invoice
  */
 public record InvoiceRequest(Customer customer, BillingPeriod period, BigDecimal hours, LocalDate invoiceDate,
-                             References references, String timesheetFileName, byte[] timesheet) {
+                             References references, String timesheetFileName, byte[] timesheet,
+                             CancelledInvoice replaced) {
+
+    /** A new independent invoice, which replaces no cancelled invoice. */
+    public InvoiceRequest(Customer customer, BillingPeriod period, BigDecimal hours, LocalDate invoiceDate,
+                          References references, String timesheetFileName, byte[] timesheet) {
+        this(customer, period, hours, invoiceDate, references, timesheetFileName, timesheet, null);
+    }
 
     public InvoiceRequest {
         Objects.requireNonNull(customer, "customer must not be null");
@@ -54,19 +63,20 @@ public record InvoiceRequest(Customer customer, BillingPeriod period, BigDecimal
                 && invoiceDate.equals(that.invoiceDate)
                 && references.equals(that.references)
                 && timesheetFileName.equals(that.timesheetFileName)
-                && Arrays.equals(timesheet, that.timesheet);
+                && Arrays.equals(timesheet, that.timesheet)
+                && Objects.equals(replaced, that.replaced);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(customer, period, hours, invoiceDate, references, timesheetFileName,
-                Arrays.hashCode(timesheet));
+                Arrays.hashCode(timesheet), replaced);
     }
 
     @Override
     public String toString() {
         return "InvoiceRequest[customer=" + customer.id() + ", period=" + period + ", hours=" + hours
                 + ", invoiceDate=" + invoiceDate + ", references=" + references + ", timesheetFileName="
-                + timesheetFileName + ", timesheet=" + timesheet.length + " bytes]";
+                + timesheetFileName + ", timesheet=" + timesheet.length + " bytes, replaced=" + replaced + "]";
     }
 }

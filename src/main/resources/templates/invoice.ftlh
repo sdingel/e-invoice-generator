@@ -34,6 +34,8 @@
                    (email and contact may be missing; this template shows neither the customer number nor
                    the e-mail address, see "Customer number" below),
                  attachments (list, each with fileName and description, e.g. "Tätigkeitsbericht 10/2026"),
+                 precedingInvoice.invoiceNumber/invoiceDate and note (only for a replacement invoice or a
+                   cancellation, see below),
                  cancellation (true for a cancellation, see below)
     bankAccount  iban/bic of the seller configured in settings.yaml (bic may be missing), for display, e.g. in
                  the footer: present for invoices and cancellations alike, so that the letterhead of a
@@ -58,9 +60,18 @@
   shows them from bankAccount like that of an invoice: there, they belong to the letterhead and ask for no
   transfer. It has no attachments. Additional variables:
     invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice),
-                 cancellationReason (may be missing)
+                 note (may be missing)
   The text check after rendering expects the number of the cancelled invoice and the negative total.
   Never call a cancellation "Gutschrift" (in German VAT law that means self-billing).
+
+  Replacement invoices: an invoice created after a cancellation can replace the cancelled invoice. It is a
+  normal invoice with these additional variables:
+    invoice      precedingInvoice.invoiceNumber/invoiceDate (the cancelled invoice it replaces),
+                 note (the sentence about the replaced invoice and its cancellation, "replacementNote" in
+                   settings.yaml, e.g. "Diese Rechnung ersetzt Rechnung 301 vom 03.11.2026, die mit
+                   Stornorechnung 303 vom 10.11.2026 storniert wurde."; it is also in the XML)
+  Number and date of the cancellation are only available within the note. The text check after rendering
+  also expects the number of the replaced invoice, so the template has to show the note.
 
   Fonts: only "Carlito" is available (also under the names "Calibri" and "sans-serif"). Text in any
   other font family is left out of the PDF (the invoice is then rejected as incomplete).
@@ -268,9 +279,12 @@
 
   <#if invoice.cancellation>
   <p>Die Rechnung Nr. ${invoice.precedingInvoice.invoiceNumber} vom ${format.date(invoice.precedingInvoice.invoiceDate)} wird hiermit vollständig storniert.</p>
-  <#if invoice.cancellationReason??><p>Grund der Stornierung: ${invoice.cancellationReason}</p></#if>
-  <#elseif references.contract??>
+  <#if invoice.note??><p>Grund der Stornierung: ${invoice.note}</p></#if>
+  <#else>
+  <#if invoice.precedingInvoice??><p>${invoice.note}</p></#if>
+  <#if references.contract??>
   <p>Gemäß unserem ${references.contract} werden folgende Leistungen in Rechnung gestellt:</p>
+  </#if>
   </#if>
 
   <table class="items">

@@ -30,6 +30,9 @@ import java.util.Objects;
  * label the description of the attachment; the payment reference is formatted here too (only in the XML of the
  * built-in template).
  *
+ * <p>An invoice that replaces a cancelled invoice ({@link InvoiceRequest#replaced}) refers to it (BG-3) and gets
+ * the replacement note (BT-22), which also names the cancellation.
+ *
  * <p>A cancellation ({@link #createCancellation}) repeats a stored invoice with the negated quantity and is
  * calculated with the same rules; as rounding half up is symmetric, its amounts are exactly the negated amounts
  * of the original.
@@ -47,6 +50,7 @@ public final class InvoiceFactory {
     private final PaymentNote paymentNote;
     private final PaymentReference paymentReference;
     private final CancellationNote cancellationNote;
+    private final ReplacementNote replacementNote;
     private final TimesheetLabel timesheetLabel;
     private final BigDecimal vatRate;
     private final String currency;
@@ -54,7 +58,8 @@ public final class InvoiceFactory {
     /** With the default formats, texts, VAT rate and currency. */
     public InvoiceFactory(Seller seller) {
         this(seller, DisplayFormat.defaults(), new PaymentNote(null), new PaymentReference(null),
-                new CancellationNote(null), new TimesheetLabel(null), DEFAULT_VAT_RATE, DEFAULT_CURRENCY);
+                new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null), DEFAULT_VAT_RATE,
+                DEFAULT_CURRENCY);
     }
 
     /**
@@ -69,7 +74,8 @@ public final class InvoiceFactory {
      *                                  message starts with the name of the value, e.g. "vatRate must ..."
      */
     public InvoiceFactory(Seller seller, DisplayFormat format, PaymentNote paymentNote,
-                          PaymentReference paymentReference, CancellationNote cancellationNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
+                          PaymentReference paymentReference, CancellationNote cancellationNote,
+                          ReplacementNote replacementNote, TimesheetLabel timesheetLabel, BigDecimal vatRate,
                           String currency) {
         this.seller = Objects.requireNonNull(seller, "seller must not be null");
         if (seller.iban() == null) {
@@ -80,6 +86,7 @@ public final class InvoiceFactory {
         this.paymentNote = Objects.requireNonNull(paymentNote, "paymentNote must not be null");
         this.paymentReference = Objects.requireNonNull(paymentReference, "paymentReference must not be null");
         this.cancellationNote = Objects.requireNonNull(cancellationNote, "cancellationNote must not be null");
+        this.replacementNote = Objects.requireNonNull(replacementNote, "replacementNote must not be null");
         this.timesheetLabel = Objects.requireNonNull(timesheetLabel, "timesheetLabel must not be null");
         this.vatRate = vatRate == null ? DEFAULT_VAT_RATE : Checks.requireVatRate(vatRate, "vatRate");
         this.currency = currency == null || currency.isBlank() ? DEFAULT_CURRENCY : currency;
@@ -101,6 +108,10 @@ public final class InvoiceFactory {
 
     public CancellationNote cancellationNote() {
         return cancellationNote;
+    }
+
+    public ReplacementNote replacementNote() {
+        return replacementNote;
     }
 
     public TimesheetLabel timesheetLabel() {
@@ -130,13 +141,20 @@ public final class InvoiceFactory {
 
     /**
      * Creates an invoice: the buyer and the line item come from the customer, the timesheet is the only
-     * attachment.
+     * attachment. An invoice that replaces a cancelled invoice refers to it and gets the replacement note.
      *
      * @throws IllegalArgumentException if the formatted payment reference is too long (see
-     *                                  {@link Invoice#MAX_PAYMENT_REFERENCE_LENGTH})
+     *                                  {@link Invoice#MAX_PAYMENT_REFERENCE_LENGTH}), or if the invoice replaces a
+     *                                  cancelled invoice and is dated before its cancellation
      */
     public Invoice create(InvoiceRequest request, String number) {
         Objects.requireNonNull(request, "request must not be null");
+        CancelledInvoice replaced = request.replaced();
+        if (replaced != null && request.invoiceDate().isBefore(replaced.cancellation().invoiceDate())) {
+            throw new IllegalArgumentException("the invoice date " + format.date(request.invoiceDate())
+                    + " must not be before the date of cancellation " + replaced.cancellation().invoiceNumber() + " ("
+                    + format.date(replaced.cancellation().invoiceDate()) + ")");
+        }
         Customer customer = request.customer();
         LineItem item = new LineItem(customer.itemName(), request.hours(), Unit.HOUR, customer.hourlyRate(), vatRate);
         int paymentTermDays = customer.paymentTermDays();
@@ -147,7 +165,9 @@ public final class InvoiceFactory {
         return new Invoice(InvoiceType.INVOICE, number, request.invoiceDate(), dueDate, request.period(), seller,
                 buyer(customer), request.references(), item, currency, Totals.calculate(item),
                 paymentNote.format(request.invoiceDate(), dueDate, paymentTermDays, format),
-                paymentReference.format(number, request.invoiceDate(), format), null, null, List.of(timesheet));
+                paymentReference.format(number, request.invoiceDate(), format),
+                replaced == null ? null : replaced.invoice(),
+                replaced == null ? null : replacementNote.format(replaced, format), List.of(timesheet));
     }
 
     /**

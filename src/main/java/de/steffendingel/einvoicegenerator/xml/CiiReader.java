@@ -154,7 +154,7 @@ final class CiiReader {
                 "due date (BT-9)");
         String paymentTerms = x.required(PAYMENT_TERMS + "/ram:Description", "payment terms (BT-20)");
         String paymentReference = x.optional(SETTLEMENT + "/ram:PaymentReference", "payment reference (BT-83)");
-        String cancellationReason = x.optional(DOCUMENT + "/ram:IncludedNote/ram:Content", "invoice note (BT-22)");
+        String note = x.optional(DOCUMENT + "/ram:IncludedNote/ram:Content", "invoice note (BT-22)");
         // the model rejects these with a NullPointerException, as they are missing values, not invalid ones
         if (type == InvoiceType.INVOICE && dueDate == null) {
             throw new InvoiceValidationException("the due date (BT-9) is missing");
@@ -164,7 +164,7 @@ final class CiiReader {
         }
         return build("invoice", () -> new Invoice(type, invoiceNumber, invoiceDate, dueDate, period, seller, buyer,
                 references, item, currency, totals, paymentTerms, paymentReference, precedingInvoice,
-                cancellationReason, attachments));
+                note, attachments));
     }
 
     /** Format detection: only CII according to EN 16931. */

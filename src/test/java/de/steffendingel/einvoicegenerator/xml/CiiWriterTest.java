@@ -18,6 +18,7 @@ import de.steffendingel.einvoicegenerator.api.InvoiceBuilder;
 import de.steffendingel.einvoicegenerator.api.InvoiceFormat;
 import de.steffendingel.einvoicegenerator.api.InvoiceWithFormat;
 import de.steffendingel.einvoicegenerator.api.LineItem;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
 import de.steffendingel.einvoicegenerator.api.Seller;
 import de.steffendingel.einvoicegenerator.api.TestData;
@@ -25,6 +26,7 @@ import de.steffendingel.einvoicegenerator.api.Unit;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
 import java.util.TimeZone;
@@ -281,6 +283,38 @@ class CiiWriterTest {
             assertThat(xml.value(BUYER + "/ram:PostalTradeAddress/ram:LineOne")).isEqualTo("Weg \"A\" 1");
             assertThat(xml.value(BUYER + "/ram:PostalTradeAddress/ram:PostcodeCode")).isEqualTo("01067");
             assertThat(xml.value(BUYER + "/ram:DefinedTradeContact/ram:PersonName")).isEqualTo("O'Neil");
+        }
+    }
+
+    @Nested
+    class Replacement {
+
+        private static final String NOTE = "Diese Rechnung ersetzt Rechnung 301 vom 02.11.2026, die mit Stornorechnung"
+                + " 303 vom 10.11.2026 storniert wurde.";
+
+        @Test
+        void isAnInvoiceThatRefersToTheCancelledInvoiceWithTheNote() throws Exception {
+            CiiXPath replacement = xml(InvoiceBuilder.copyOf(TestData.invoice())
+                    .precedingInvoice(new PrecedingInvoice("301", LocalDate.of(2026, 11, 2))).note(NOTE).build());
+
+            assertThat(replacement.value(DOCUMENT + "/ram:TypeCode")).isEqualTo("380");
+            assertThat(replacement.value(SETTLEMENT + "/ram:InvoiceReferencedDocument/ram:IssuerAssignedID"))
+                    .isEqualTo("301"); // BT-25
+            assertThat(replacement.value(SETTLEMENT + "/ram:InvoiceReferencedDocument/ram:FormattedIssueDateTime"
+                    + "/qdt:DateTimeString")).isEqualTo("20261102"); // BT-26
+            assertThat(replacement.value(DOCUMENT + "/ram:IncludedNote/ram:Content")).isEqualTo(NOTE); // BT-22
+            // a normal invoice with due date and payment instructions
+            assertThat(replacement.value(PAYMENT_TERMS + "/ram:DueDateDateTime/udt:DateTimeString"))
+                    .isEqualTo("20261202");
+            assertThat(replacement.count(SETTLEMENT + "/ram:SpecifiedTradeSettlementPaymentMeans")).isOne();
+        }
+
+        @Test
+        void anInvoiceThatReplacesNothingHasNeither() throws Exception {
+            CiiXPath invoice = xml(TestData.invoice());
+
+            assertThat(invoice.count(SETTLEMENT + "/ram:InvoiceReferencedDocument")).isZero();
+            assertThat(invoice.count(DOCUMENT + "/ram:IncludedNote")).isZero();
         }
     }
 

@@ -6,13 +6,16 @@ import de.steffendingel.einvoicegenerator.api.Attachment;
 import de.steffendingel.einvoicegenerator.api.BillingPeriod;
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.Pdf;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
 import de.steffendingel.einvoicegenerator.api.References;
+import de.steffendingel.einvoicegenerator.business.CancelledInvoice;
 import de.steffendingel.einvoicegenerator.business.ConfiguredReferences;
 import de.steffendingel.einvoicegenerator.business.Customer;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
 import de.steffendingel.einvoicegenerator.business.InvoiceRequest;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
+import de.steffendingel.einvoicegenerator.business.ReplacementNote;
 import de.steffendingel.einvoicegenerator.format.DisplayFormat;
 
 import java.io.IOException;
@@ -41,13 +44,17 @@ import java.util.regex.Pattern;
  * before the date of the stored invoice (or cancellation) with the previous number, a billing period that ends after the invoice date or starts long before it, and more than
  * {@link #MAX_PLAUSIBLE_HOURS} hours.
  *
- * <p>Before the hours are asked, it warns about double billing: an invoice for the same customer and month that
- * was not cancelled, or a stored file that cannot be read, has to be confirmed; a cancelled invoice is only a
- * note.
+ * <p>Before the hours are asked, it looks at the stored invoices for the same customer and month: a cancelled invoice
+ * that was already replaced is only a note; an invoice that was not cancelled, or a stored file that cannot be read,
+ * is warned about and has to be confirmed (double billing). Then, if there are cancelled invoices that were not
+ * replaced yet, it asks whether the new invoice replaces one of them, without a default, as the choice ends up
+ * permanently in the invoice. A replacement refers to the cancelled invoice and its cancellation (see
+ * {@link ReplacementNote}); its invoice date must not be before the cancellation, otherwise the invoice date is
+ * asked again.
  *
- * <p>In a dry run the dialog is the same; it says that it is a dry run, does not warn about an existing
- * invoice for the customer and period, and creates the invoice as a dry run, with the prefix of a dry run before its
- * number (e.g. "ENTWURF-304", see {@link InvoiceService#dryRunPrefix}).
+ * <p>In a dry run the dialog is the same, with the same checks; it says that it is a dry run and creates the
+ * invoice as a dry run, with the prefix of a dry run before its number (e.g. "ENTWURF-304", see
+ * {@link InvoiceService#dryRunPrefix}).
  *
  * <p>{@link CancellationDialog} cancels an invoice; it shares the questions and outputs of {@link DialogSupport}.
  */
@@ -116,26 +123,28 @@ public final class InteractiveDialog {
             support.printDryRun(service, INVOICE);
         }
         Customer customer = askCustomer();
-        LocalDate invoiceDate = askInvoiceDate(support.previousInvoice(service));
-        BillingPeriod period = askPeriod(invoiceDate);
+        Optional<Invoice> previous = support.previousInvoice(service);
+        LocalDate askedDate = askInvoiceDate(previous);
+        BillingPeriod period = askPeriod(askedDate);
 
-        // A dry run may be repeated after the real invoice, e.g. to test a template change
-        if (!dryRun && !checkDoubleBilling(customer, period)) {
+        InvoiceService.ExistingInvoices existing = service.findExisting(customer, period);
+        if (!checkDoubleBilling(customer, period, existing)) {
             return support.abort(INVOICE);
         }
+        Replacement replacement = askReplaced(existing.cancelled(), askedDate, previous);
 
         BigDecimal hours = askHours();
         TimesheetFile timesheet = askTimesheet();
         References references = askReferences(customer.references());
-        InvoiceRequest request = new InvoiceRequest(customer, period, hours, invoiceDate, references,
-                timesheet.fileName(), timesheet.content());
+        InvoiceRequest request = new InvoiceRequest(customer, period, hours, replacement.invoiceDate(), references,
+                timesheet.fileName(), timesheet.content(), replacement.replaced());
         Optional<PreparedInvoice> preparation = support.prepare(() -> service.prepare(request, dryRun), INVOICE);
         if (preparation.isEmpty()) {
             return Outcome.FAILED;
         }
         PreparedInvoice prepared = preparation.get();
 
-        printSummary(prepared.invoice());
+        printSummary(prepared.invoice(), replacement.replaced());
         if (!support.askYesNo(dryRun ? "Create the invoice (dry run)?" : "Create the invoice?", true)) {
             return support.abort(INVOICE);
         }
@@ -149,15 +158,18 @@ public final class InteractiveDialog {
 
     /**
      * Warns about invoices for this customer and month that were not cancelled and about files that cannot be
-     * read (each could be such an invoice), and asks whether to continue; cancelled invoices are only a note.
+     * read (each could be such an invoice), and asks whether to continue; cancelled invoices that were already
+     * replaced are only a note. Cancelled invoices that were not replaced yet are offered by {@link #askReplaced}.
      *
      * @return whether to continue
      */
-    private boolean checkDoubleBilling(Customer customer, BillingPeriod period) throws IOException {
-        InvoiceService.ExistingInvoices existing = service.findExisting(customer, period);
+    private boolean checkDoubleBilling(Customer customer, BillingPeriod period,
+                                       InvoiceService.ExistingInvoices existing) {
         String month = format.month(period.from());
-        existing.cancelled().forEach(cancelled -> console.println("ℹ Invoice " + cancelled.number() + " for " + month
-                + " was cancelled by " + cancelled.cancellationNumber() + "."));
+        existing.replaced().forEach(replaced -> console.println("ℹ Invoice "
+                + replaced.cancelled().invoice().invoiceNumber() + " for " + month + " was cancelled by "
+                + replaced.cancelled().cancellation().invoiceNumber() + " and replaced by "
+                + replaced.replacementNumber() + "."));
         List<String> notCancelled = existing.notCancelled();
         if (!notCancelled.isEmpty()) {
             console.println("⚠ There " + (notCancelled.size() == 1 ? "is already an invoice" : "are already invoices")
@@ -166,6 +178,65 @@ public final class InteractiveDialog {
         }
         support.printUnreadable(existing.unreadable());
         return notCancelled.isEmpty() && existing.unreadable().isEmpty() || support.askYesNo("Continue anyway?", false);
+    }
+
+    /** The invoice date and the cancelled invoice that the invoice replaces ({@code null} for none). */
+    private record Replacement(LocalDate invoiceDate, CancelledInvoice replaced) {}
+
+    /**
+     * Asks whether the invoice replaces one of the cancelled invoices that were not replaced yet; nothing is asked if
+     * there is none. There is no default. If the invoice date is before the chosen cancellation, the invoice date
+     * and then the question are asked again.
+     *
+     * @param cancelled   the cancelled invoices of the customer and month that were not replaced yet
+     * @param invoiceDate the invoice date asked so far
+     * @param previous    the invoice or cancellation with the previous number, for asking the date again
+     */
+    private Replacement askReplaced(List<CancelledInvoice> cancelled, LocalDate invoiceDate,
+                                    Optional<Invoice> previous) {
+        if (cancelled.isEmpty()) {
+            return new Replacement(invoiceDate, null);
+        }
+        LocalDate date = invoiceDate;
+        while (true) {
+            Optional<CancelledInvoice> choice = askReplacedInvoice(cancelled);
+            if (choice.isEmpty()) {
+                return new Replacement(date, null);
+            }
+            PrecedingInvoice cancellation = choice.get().cancellation();
+            if (!date.isBefore(cancellation.invoiceDate())) {
+                return new Replacement(date, choice.get());
+            }
+            console.println("✘ The invoice date " + format.date(date) + " is before cancellation "
+                    + cancellation.invoiceNumber() + " of " + format.date(cancellation.invoiceDate()) + ".");
+            date = askInvoiceDate(previous);
+        }
+    }
+
+    /** Lists the cancelled invoices and asks for one by its number in the list; the last entry is none. */
+    private Optional<CancelledInvoice> askReplacedInvoice(List<CancelledInvoice> cancelled) {
+        console.println("Does this invoice replace a cancelled invoice?");
+        for (int i = 0; i < cancelled.size(); i++) {
+            console.println("  " + (i + 1) + ") " + describe(cancelled.get(i)));
+        }
+        int none = cancelled.size() + 1;
+        console.println("  " + none + ") No, a new independent invoice");
+        while (true) {
+            String answer = console.readLine("Choice: ").trim();
+            for (int i = 1; i <= none; i++) {
+                if (answer.equals(String.valueOf(i))) {
+                    return i == none ? Optional.empty() : Optional.of(cancelled.get(i - 1));
+                }
+            }
+            console.println("  Please enter a number from 1 to " + none + ".");
+        }
+    }
+
+    /** E.g. "301 of 03.11.2026, cancelled by 303 of 10.11.2026". */
+    private String describe(CancelledInvoice cancelled) {
+        return cancelled.invoice().invoiceNumber() + " of " + format.date(cancelled.invoice().invoiceDate())
+                + ", cancelled by " + cancelled.cancellation().invoiceNumber() + " of "
+                + format.date(cancelled.cancellation().invoiceDate());
     }
 
     /**
@@ -374,7 +445,7 @@ public final class InteractiveDialog {
         return Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
     }
 
-    private void printSummary(Invoice invoice) {
+    private void printSummary(Invoice invoice, CancelledInvoice replaced) {
         console.println(DialogSupport.LINE);
         console.println("Invoice no. " + invoice.invoiceNumber() + " to " + invoice.buyer().name());
         console.println(row("Invoice date", format.date(invoice.invoiceDate())));
@@ -382,6 +453,13 @@ public final class InteractiveDialog {
         console.println(row("Due date", format.date(invoice.dueDate())));
         console.println(row("Payment note", invoice.paymentTerms()));
         support.printIfPresent("Payment reference", invoice.paymentReference());
+        if (replaced != null) {
+            console.println(row("Replaces", replaced.invoice().invoiceNumber() + " of "
+                    + format.date(replaced.invoice().invoiceDate()) + " (cancelled by "
+                    + replaced.cancellation().invoiceNumber() + " of "
+                    + format.date(replaced.cancellation().invoiceDate()) + ")"));
+            console.println(row("Note", invoice.note()));
+        }
         support.printReferences(invoice.references());
         for (Attachment attachment : invoice.attachments()) {
             console.println(row("Attachment", attachment.description() + " (" + attachment.fileName() + ")"));

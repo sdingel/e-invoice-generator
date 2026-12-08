@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.steffendingel.einvoicegenerator.api.Invoice;
 import de.steffendingel.einvoicegenerator.api.InvoiceValidationException;
+import de.steffendingel.einvoicegenerator.api.PrecedingInvoice;
+import de.steffendingel.einvoicegenerator.business.CancelledInvoice;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceArchive;
 import de.steffendingel.einvoicegenerator.business.FileInvoiceNumberSource;
 import de.steffendingel.einvoicegenerator.business.InvoiceFactory;
+import de.steffendingel.einvoicegenerator.business.InvoiceRequest;
 import de.steffendingel.einvoicegenerator.business.InvoiceService;
 import de.steffendingel.einvoicegenerator.business.PreparedInvoice;
 import de.steffendingel.einvoicegenerator.business.TestData;
@@ -23,6 +26,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -131,11 +135,78 @@ class InvoiceServiceIntegrationTest {
                 "not a PDF");
         InvoiceService.ExistingInvoices existing = service.findExisting(TestData.customer(), read.period());
         assertThat(existing.notCancelled()).isEmpty();
-        assertThat(existing.cancelled()).containsExactly(new InvoiceService.CancelledInvoice("302", "303"));
+        assertThat(existing.cancelled()).containsExactly(CANCELLED_302);
         assertThat(existing.unreadable()).singleElement().extracting(InvoiceService.UnreadableFile::location)
                 .asString().endsWith("Rechnung 999 für 2026-10.pdf");
         InvoiceService.CancellationSearch search = service.findCancellation(service.loadInvoice("302"));
         assertThat(search.cancellation()).map(InvoiceService.StoredFileContent::location).contains(stored);
+    }
+
+    /** Invoice 302, cancelled by 303 (as created by {@link #cancel}). */
+    private static final CancelledInvoice CANCELLED_302 = new CancelledInvoice(
+            new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)),
+            new PrecedingInvoice("303", TestData.CANCELLATION_DATE));
+
+    /** Creates invoice 302 and its cancellation 303. */
+    private static void cancel(InvoiceService service) throws Exception {
+        service.generate(service.prepare(TestData.request("37.5"), false));
+        service.generate(service.prepareCancellation(service.loadInvoice("302"), TestData.customer(),
+                TestData.CANCELLATION_DATE, null, false));
+    }
+
+    /** The request for the invoice that replaces 302, dated on the day of its cancellation. */
+    private static InvoiceRequest replacementRequest() {
+        InvoiceRequest r = TestData.request(TestData.customer(), TestData.invoice().period(),
+                TestData.CANCELLATION_DATE);
+        return new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(), TestData.invoiceReferences(),
+                r.timesheetFileName(), r.timesheet(), CANCELLED_302);
+    }
+
+    @Test
+    void createsAValidReplacementInvoiceThatIsReadBack() throws Exception {
+        InvoiceService service = service(null);
+        cancel(service);
+
+        PreparedInvoice replacement = service.prepare(replacementRequest(), false);
+        String stored = service.generate(replacement);
+
+        byte[] eInvoice = Files.readAllBytes(Path.of(stored));
+        assertThat(MustangTestValidator.problems(eInvoice, "replacement.pdf")).isEmpty();
+        try (PDDocument document = Loader.loadPDF(eInvoice)) {
+            assertThat(document.getDocumentInformation().getTitle()).isEqualTo("Rechnung Nr. 304");
+            // the replacement note comes before the sentence about the contract
+            assertThat(new PDFTextStripper().getText(document).replaceAll("\\s+", " "))
+                    .containsSubsequence("Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit Stornorechnung"
+                            + " 303 vom 01.12.2026 storniert wurde.", "Gemäß unserem")
+                    .contains("4.239,38 €");
+        }
+        assertThat(service.loadInvoice("304")).isEqualTo(replacement.invoice());
+
+        InvoiceService.ExistingInvoices existing = service.findExisting(TestData.customer(),
+                TestData.invoice().period());
+        assertThat(existing.cancelled()).isEmpty();
+        assertThat(existing.replaced()).containsExactly(new InvoiceService.ReplacedInvoice(CANCELLED_302, "304"));
+        assertThat(existing.notCancelled()).containsExactly(stored);
+    }
+
+    @Test
+    void anOwnTemplateWithoutAPartForReplacementsFailsTheTextCheck() throws Exception {
+        String builtIn;
+        try (InputStream in = ZugferdInvoiceCodec.class.getResourceAsStream("/templates/invoice.ftlh")) {
+            builtIn = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        String withoutReplacementPart = builtIn.replace("<#if invoice.precedingInvoice??><p>${invoice.note}</p></#if>",
+                "");
+        assertThat(withoutReplacementPart).isNotEqualTo(builtIn);
+        InvoiceService service = service(Files.writeString(tempDir.resolve("old.ftlh"), withoutReplacementPart));
+        cancel(service);
+        PreparedInvoice replacement = service.prepare(replacementRequest(), false);
+
+        assertThatThrownBy(() -> service.generate(replacement))
+                .isInstanceOf(InvoiceValidationException.class)
+                .hasMessageContaining("\"302\"")
+                .hasMessageContaining("note about it");
+        assertThat(Files.readString(counter).trim()).isEqualTo("304");
     }
 
     @Test
@@ -144,11 +215,14 @@ class InvoiceServiceIntegrationTest {
         try (InputStream in = ZugferdInvoiceCodec.class.getResourceAsStream("/templates/invoice.ftlh")) {
             builtIn = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        // a template from before cancellations: always "Rechnung", no reference to the cancelled invoice
+        // a template from before cancellations (and replacements): always "Rechnung", no reference to the
+        // cancelled invoice
         String withoutCancellationPart = builtIn
                 .replaceAll("(?s)<#--.*?-->", "")
                 .replace("invoice.cancellation?then(\"Stornorechnung\", \"Rechnung\")", "\"Rechnung\"")
-                .replaceAll("(?s)<#if invoice.cancellation>.*?<#elseif ", "<#if ")
+                .replace("<#if invoice.precedingInvoice??><p>${invoice.note}</p></#if>", "")
+                // keeps the part of an invoice: the match ends at the closing tag of the nested if, so the
+                // closing tag of the outer if is left to close the nested one
                 .replaceAll("(?s)<#if invoice.cancellation>.*?<#else>(.*?)</#if>", "$1");
         assertThat(withoutCancellationPart).doesNotContain("cancellation").doesNotContain("precedingInvoice");
         Path template = Files.writeString(tempDir.resolve("old.ftlh"), withoutCancellationPart);

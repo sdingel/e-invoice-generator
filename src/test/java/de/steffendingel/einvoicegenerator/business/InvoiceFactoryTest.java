@@ -31,7 +31,8 @@ class InvoiceFactoryTest {
 
     private static InvoiceFactory factory(BigDecimal vatRate, String currency) {
         return new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(), new PaymentNote(null),
-                new PaymentReference(null), new CancellationNote(null), new TimesheetLabel(null), vatRate, currency);
+                new PaymentReference(null), new CancellationNote(null), new ReplacementNote(null),
+                new TimesheetLabel(null), vatRate, currency);
     }
 
     private static InvoiceRequest request(Customer customer, BillingPeriod period, String hours, LocalDate date) {
@@ -96,8 +97,8 @@ class InvoiceFactoryTest {
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format,
                 new PaymentNote("Due within {paymentTermDays} days ({dueDate})."), new PaymentReference(null),
-                new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
-                InvoiceFactory.DEFAULT_CURRENCY);
+                new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null),
+                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
         assertThat(configured.create(TestData.request("37.5"), "302").paymentTerms())
                 .isEqualTo("Due within 30 days (2026-12-02).");
     }
@@ -110,7 +111,8 @@ class InvoiceFactoryTest {
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format, new PaymentNote(null),
                 new PaymentReference("RE {invoiceNumber} / {invoiceDate}"), new CancellationNote(null),
-                new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+                new ReplacementNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
+                InvoiceFactory.DEFAULT_CURRENCY);
         assertThat(configured.create(TestData.request("37.5"), "302").paymentReference())
                 .isEqualTo("RE 302 / 2026-11-02");
     }
@@ -119,8 +121,8 @@ class InvoiceFactoryTest {
     void rejectsAPaymentReferenceThatIsTooLong() {
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new PaymentReference("x".repeat(138) + "{invoiceNumber}"),
-                new CancellationNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
-                InvoiceFactory.DEFAULT_CURRENCY);
+                new CancellationNote(null), new ReplacementNote(null), new TimesheetLabel(null),
+                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> configured.create(TestData.request("37.5"), "302"))
@@ -137,8 +139,8 @@ class InvoiceFactoryTest {
 
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new PaymentReference(null), new CancellationNote(null),
-                new TimesheetLabel("Stundennachweis {period}"), InvoiceFactory.DEFAULT_VAT_RATE,
-                InvoiceFactory.DEFAULT_CURRENCY);
+                new ReplacementNote(null), new TimesheetLabel("Stundennachweis {period}"),
+                InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
         assertThat(configured.create(TestData.request("37.5"), "302").attachments())
                 .singleElement().extracting(Attachment::description).isEqualTo("Stundennachweis 10/2026");
     }
@@ -305,7 +307,7 @@ class InvoiceFactoryTest {
             assertThat(cancellation.invoiceDate()).isEqualTo(TestData.CANCELLATION_DATE);
             assertThat(cancellation.dueDate()).isNull();
             assertThat(cancellation.precedingInvoice()).isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
-            assertThat(cancellation.cancellationReason()).isEqualTo("Falscher Stundensatz");
+            assertThat(cancellation.note()).isEqualTo("Falscher Stundensatz");
             assertThat(cancellation.paymentTerms()).isEqualTo("Wird mit der korrigierten Rechnung verrechnet.");
         }
 
@@ -318,7 +320,7 @@ class InvoiceFactoryTest {
         @Test
         void aBlankReasonIsNoReason() {
             assertThat(factory.createCancellation(original, TestData.customer(), TestData.CANCELLATION_DATE,
-                    " ", "310").cancellationReason()).isNull();
+                    " ", "310").note()).isNull();
         }
 
         @Test
@@ -326,7 +328,8 @@ class InvoiceFactoryTest {
             InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
                     new PaymentNote(null), new PaymentReference(null), new CancellationNote(
                             "Storno vom {invoiceDate} zu Rechnung {precedingInvoiceNumber} vom {precedingInvoiceDate}."),
-                    new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+                    new ReplacementNote(null), new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE,
+                    InvoiceFactory.DEFAULT_CURRENCY);
 
             assertThat(configured.createCancellation(original, TestData.customer(), TestData.CANCELLATION_DATE,
                     null, "310").paymentTerms())
@@ -354,6 +357,66 @@ class InvoiceFactoryTest {
                     .isThrownBy(() -> factory.createCancellation(TestData.cancellation(),
                             TestData.customer(), TestData.CANCELLATION_DATE, null, "311"))
                     .withMessage("invoice 310 is itself a cancellation of invoice 302 and cannot be cancelled");
+        }
+    }
+
+    @Nested
+    class Replacement {
+
+        private final CancelledInvoice replaced = new CancelledInvoice(
+                new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)),
+                new PrecedingInvoice("310", TestData.CANCELLATION_DATE));
+
+        private InvoiceRequest request(LocalDate invoiceDate) {
+            InvoiceRequest r = TestData.request(TestData.customer(), BillingPeriod.of(YearMonth.of(2026, 10)),
+                    invoiceDate);
+            return new InvoiceRequest(r.customer(), r.period(), r.hours(), r.invoiceDate(), r.references(),
+                    r.timesheetFileName(), r.timesheet(), replaced);
+        }
+
+        @Test
+        void isANormalInvoiceThatRefersToTheCancelledInvoiceWithTheReplacementNote() {
+            Invoice replacement = factory.create(request(TestData.CANCELLATION_DATE), "311");
+
+            assertThat(replacement.type()).isEqualTo(InvoiceType.INVOICE);
+            assertThat(replacement.dueDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+            assertThat(replacement.seller().iban()).isNotNull();
+            assertThat(replacement.paymentReference()).isEqualTo("Rechnung 311 vom 01.12.2026");
+            assertThat(replacement.attachments()).hasSize(1);
+            assertThat(replacement.precedingInvoice())
+                    .isEqualTo(new PrecedingInvoice("302", LocalDate.of(2026, 11, 2)));
+            assertThat(replacement.note()).isEqualTo("Diese Rechnung ersetzt Rechnung 302 vom 02.11.2026, die mit"
+                    + " Stornorechnung 310 vom 01.12.2026 storniert wurde.");
+        }
+
+        @Test
+        void aNewIndependentInvoiceHasNoReferenceAndNoNote() {
+            Invoice invoice = factory.create(TestData.request(TestData.customer(),
+                    BillingPeriod.of(YearMonth.of(2026, 10)), TestData.CANCELLATION_DATE), "311");
+
+            assertThat(invoice.precedingInvoice()).isNull();
+            assertThat(invoice.note()).isNull();
+        }
+
+        @Test
+        void formatsTheConfiguredReplacementNote() {
+            InvoiceFactory configured = new InvoiceFactory(TestData.seller(),
+                    new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null),
+                    new PaymentNote(null), new PaymentReference(null), new CancellationNote(null),
+                    new ReplacementNote("Ersetzt {precedingInvoiceNumber}/{precedingInvoiceDate}, storniert durch"
+                            + " {cancellationNumber}/{cancellationDate}."),
+                    new TimesheetLabel(null), InvoiceFactory.DEFAULT_VAT_RATE, InvoiceFactory.DEFAULT_CURRENCY);
+
+            assertThat(configured.create(request(TestData.CANCELLATION_DATE), "311").note())
+                    .isEqualTo("Ersetzt 302/2026-11-02, storniert durch 310/2026-12-01.");
+        }
+
+        @Test
+        void rejectsADateBeforeTheCancellation() {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> factory.create(request(LocalDate.of(2026, 11, 30)), "311"))
+                    .withMessage("the invoice date 30.11.2026 must not be before the date of cancellation 310"
+                            + " (01.12.2026)");
         }
     }
 

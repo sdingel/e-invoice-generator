@@ -5,7 +5,10 @@ package de.steffendingel.einvoicegenerator.api;
  */
 public enum InvoiceType {
 
-    /** A normal invoice with positive amounts. */
+    /**
+     * A normal invoice with positive amounts. A replacement invoice, created after a cancellation, is a normal
+     * invoice too; it also refers to the cancelled invoice (BT-25, BT-26) and has a text about it (BT-22).
+     */
     INVOICE,
 
     /**
