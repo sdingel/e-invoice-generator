@@ -172,7 +172,8 @@ Timesheet (~/Downloads, newest first):
   1  Tätigkeitsbericht 2026-10.pdf       07.11.2026 14:32
   2  Tätigkeitsbericht 2026-10 (1).pdf   06.11.2026 09:10
 Number or path [1]:
-Hours: 37,5
+ℹ Hours in the timesheet: 37,5 ("Insgesamt Gebucht: 37.5")
+Hours [37,5]:
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
 Order number: 4500012345
@@ -214,6 +215,8 @@ Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rech
   that is not a PDF, is reported and asked for again. A file name or content that does not fit the
   configuration of the customer is a warning. Everything else is checked when the invoice is created
   (see [Timesheet](#timesheet)).
+- If configured for the customer, the hours are [read from the timesheet](#reading-the-hours-from-the-timesheet)
+  and are the default of the hours (in brackets, Enter takes them; they are never used silently).
 - If the invoice cannot be created, e.g. because the timesheet is not suitable, the dialog lists all
   findings and stores nothing; the invoice number is still free:
 
@@ -726,7 +729,8 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
   the appended pages. Typical problems: fonts not embedded, CMYK colors (export in RGB instead), password
   protection. Then the dialog shows the problems, nothing is stored and the invoice number stays free;
   create the invoice again with a corrected timesheet.
-- The hours in the timesheet must match the invoice; the tool does not check that.
+- The hours in the timesheet must match the invoice. The tool checks that only if it
+  [reads the hours from the timesheet](#reading-the-hours-from-the-timesheet).
 - What the customer sees of it: the **file name** goes unchanged into the XML (attribute `filename` of
   the attachment), and the PDF is embedded unchanged, **including its metadata** (title, author, …). So
   name the file deliberately (e.g. `Tätigkeitsbericht 2026-10.pdf` instead of `export (3).pdf`) and
@@ -756,11 +760,12 @@ timesheetDir: ~/Downloads     # optional: directory of the timesheets
 # customers.yaml, per customer, all optional
     timesheet:
       directory: ~/Timesheets/beispiel          # overrides timesheetDir of settings.yaml
-      fileName: "Tätigkeitsbericht*{from:yyyy-MM}*.pdf"
+      fileNamePattern: "Tätigkeitsbericht*{from:yyyy-MM}*.pdf"
       mustContain:
         - "Beispiel GmbH"
         - "{from:MMMM yyyy}"                    # "Oktober 2026"
         # e.g. Jira: "Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}" → "Zeitraum: 01/Okt./26 - 31/Okt./26"
+      hoursPattern: "Insgesamt Gebucht: {hours}"   # see Reading the hours from the timesheet
       locale: de                                # language of month names in the patterns, default de
       monthAbbreviations: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sep., Okt., Nov., Dez.]  # for MMM
 ```
@@ -768,17 +773,18 @@ timesheetDir: ~/Downloads     # optional: directory of the timesheets
 - **Directory:** paths as in `settings.yaml` (`~/`, or relative to the configuration file). Only the files
   directly in the directory are listed, not those in subdirectories, and at most the 10 newest; hidden files
   (starting with `.`) are left out. A directory that does not exist is a note, and the path is asked.
-- **`fileName`:** only files that match it are listed, so that the timesheet of another customer or month is
+- **`fileNamePattern`:** only files that match it are listed, so that the timesheet of another customer or month is
   not taken by mistake. `*` stands for any text and `?` for exactly one character, as in the shell; case is
   ignored, and only the file name is matched (no directories). Umlauts match however the file system stores
-  them (macOS stores them decomposed). Without `fileName`, all PDF files of the directory are listed. If no
+  them (macOS stores them decomposed). Without `fileNamePattern`, all PDF files of the directory are listed. If no
   file matches, the dialog says so and asks for the path. A path entered by hand that does not match is a
   warning that has to be confirmed (otherwise the timesheet is asked again).
 - **`mustContain`:** every text must occur in the text of the chosen PDF, from the list or entered by hand.
-  Whitespace (including line breaks) counts as a single space, and case is ignored. A missing text is a
+  Whitespace (including line breaks and non-breaking spaces) counts as a single space, and case is ignored. A
+  missing text is a
   warning that names it and has to be confirmed (otherwise the timesheet is asked again); so is a PDF without
   text that can be read (e.g. a scan).
-- **Placeholders** in `fileName` and `mustContain`: `{from:<pattern>}` and `{to:<pattern>}` are the first and
+- **Placeholders** in `fileNamePattern` and `mustContain`: `{from:<pattern>}` and `{to:<pattern>}` are the first and
   the last day of the billing period, formatted with a date pattern of Java (`java.time.format.DateTimeFormatter`,
   e.g. `yyyy-MM` → "2026-10", `MMMM` → "Oktober", `MMM` → "Okt.", `dd` → "01"). Text in single quotes is
   taken literally. Unknown placeholders and patterns that cannot format a date (e.g. with hours) are an
@@ -793,9 +799,49 @@ timesheetDir: ~/Downloads     # optional: directory of the timesheets
   `Zeitraum: 01/Sep./26 - 30/Sep./26`, because the program that writes it uses older locale data of Java, which
   abbreviates September as "Sep."; Java 17 and newer write "Sept.". With the pattern
   `Zeitraum: {from:dd/MMM/yy} - {to:dd/MMM/yy}` every month except September matches; with the list in the
-  example above, all months match. The list replaces only the abbreviations (in `fileName` and `mustContain`);
+  example above, all months match. The list replaces only the abbreviations (in `fileNamePattern` and `mustContain`);
   full month names (`MMMM`, `LLLL`) and day names still come from `locale`. Without it, `locale` provides all
   names. Fewer or more than 12 entries, or an empty one, are an error at start-up.
+- The same applies to a [dry run](#dry-run).
+- Earlier versions called `fileNamePattern` `fileName`. A configuration with the old name is an error at
+  start-up (unknown key); rename the key.
+
+### Reading the hours from the timesheet
+
+With `hoursPattern`, the dialog reads the total hours from the text of the chosen timesheet and offers them as
+the default of the hours:
+
+```
+ℹ Hours in the timesheet: 37,5 ("Insgesamt Gebucht: 37.5")
+Hours [37,5]:
+```
+
+- **`hoursPattern`:** where the total is in the timesheet, with the placeholder `{hours}` exactly once and
+  text around it, e.g. `"Insgesamt Gebucht: {hours}"` or `"Summe {hours}"`. The text is compared like
+  `mustContain` (whitespace including line breaks counts as a single space, case is ignored), so a total that
+  the PDF puts on a line of its own is found too. Choose enough text: "Summe" alone may also occur in an
+  entry ("Seitensummen"), and a bare `{hours}` would match every number (an error at start-up, as are a
+  missing or second `{hours}` and any other placeholder).
+- **`{hours}`** reads decimal hours with a point or a comma (`37`, `37.5`, `37,5`), independently of the
+  [display formats](#display-formats), and hours with minutes (`37:30` = 37,5 hours; minutes always two
+  digits). There is no thousands separator.
+- The default is shown in brackets in the input format (decimal separator of the hours format, no grouping).
+  Enter takes it; it is never used silently. Hours that differ from it are a warning that names both values
+  and has to be confirmed (otherwise the hours are asked again); so are more than 200 hours, also when taken
+  with Enter. If both apply, they are confirmed together.
+- Several matches with the same value are fine (e.g. a total repeated on every page, also `37.5` and `37:30`).
+  There is no default, only a note, and the hours are asked as without `hoursPattern`, if
+  - nothing is found,
+  - different values are found (the note names them),
+  - the value could not be typed in the dialog: more decimals than the hours accept (it is never rounded,
+    e.g. `37:10` = 37,1666… hours, or `37.25` with one decimal in the hours format), `0`, or minutes of 60 or
+    more (`37:75`),
+  - the text of the timesheet cannot be read (e.g. a scan); with `mustContain` this is already the warning
+    about the content.
+- The hours are read from the timesheet that is finally chosen. The text is extracted once, for
+  `mustContain` and `hoursPattern`.
+- Without `hoursPattern` the hours are asked without a default, as before. Leave it out for customers whose
+  timesheets do not contain the total in a reliable form.
 - The same applies to a [dry run](#dry-run).
 
 ## Storage and file names
