@@ -164,7 +164,7 @@ Choice [1]:
 Invoice date [14.11.2026]:
 Billing period [10/2026]:
 Hours: 37,5
-Timesheet (PDF): ~/Downloads/Tätigkeitsnachweis 2026-10.pdf
+Timesheet (PDF): ~/Downloads/Tätigkeitsbericht 2026-10.pdf
 References (Enter keeps the value in brackets, - leaves the reference out):
 Contract [Vertrag vom 15.01.2026]:
 Order number: 4500012345
@@ -178,13 +178,13 @@ Billing period           01.10.2026 – 31.10.2026
 plus 19 % VAT            =      676,88 €
 Total                    =    4.239,38 €
 Due date                 14.12.2026
-Payment note             Zahlbar bis 14.12.2026 ohne Abzug.
+Payment note             Ich bitte um Überweisung des Betrags bis zum 14.12.2026 auf das angegebene Konto.
 Payment reference        Rechnung 302 vom 14.11.2026
 Contract                 Vertrag vom 15.01.2026
 Order number             4500012345
 Buyer reference          ABC-123
 Supplier number          70001234
-Attachment               Tätigkeitsnachweis 10/2026 (Tätigkeitsnachweis 2026-10.pdf)
+Attachment               Tätigkeitsbericht 10/2026 (Tätigkeitsbericht 2026-10.pdf)
 ────────────────────────────────────────────────────
 Create the invoice? [Y/n]:
 Creating the invoice …
@@ -198,7 +198,7 @@ Invoice created: /home/max/invoices/2026-11-14 Max Mustermann Beispielkunde Rech
   `37.5` is then rejected, never misread) and at most two decimals, fewer if the hours format shows fewer;
   no grouping separators, signs or exponents.
 - The customer can be chosen by its number in the list or by its ID (in any case).
-- Exactly one timesheet per invoice. It is labelled "Tätigkeitsnachweis MM/YYYY" on the invoice (can be
+- Exactly one timesheet per invoice. It is labelled "Tätigkeitsbericht MM/YYYY" on the invoice (can be
   changed). Paths may start with `~/` or `~\` (home directory); a missing, empty or unreadable file, or one
   that is not a PDF, is reported and asked for again. Everything else is checked when the invoice is created
   (see [Timesheet](#timesheet)).
@@ -377,6 +377,7 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   in a [dry run](#dry-run). It contains only seller data that is also needed in the XML (name, address, VAT ID or
   tax number, IBAN, optional BIC, email, optional phone). The IBAN may contain spaces; its format and check digits are
   checked. The BIC is optional (an IBAN is enough for SEPA) and may contain spaces too; its format is checked.
+  It is only in the XML: the built-in template does not show it.
   E-mail addresses (of the seller and of the customers) are checked for plausibility: exactly one `@`, a domain
   with a dot, no spaces. Name, email and phone (`phone`, free text without format check) are written into the XML as the
   seller's contact (BG-6); the phone only if set. Display-only details such as job title, mobile number,
@@ -387,10 +388,17 @@ files. Commented examples with fictitious data are in [`examples/config/`](examp
   the line item (`itemName`) and optional [references](#references) (`references`).
   The ID consists of lowercase letters (umlauts allowed), digits and hyphens and contains at least one
   letter, e.g. `beispiel` or `muster-ag`; it must be unique.
-  The **customer number** (`customerNumber`, text in quotes) is your number for the customer and is on every
-  invoice and in the XML (BT-46). Choose it freely, e.g. with several digits and not consecutive, so that it
-  does not tell how many customers you have. It must be unique and must not be changed once it was used on an
-  invoice. The contact person (`contact`) appears in the address as "z. Hd. …" and in the XML (BT-56).
+  The **customer number** (`customerNumber`, text in quotes) is your number for the customer. It is always in
+  the XML (BT-46), where it identifies the customer when invoices are read; the built-in template does not
+  show it (see [Invoice template](#invoice-template)). Choose it freely, e.g. with several digits and not
+  consecutive, so that it does not tell how many customers you have. It must be unique and must not be changed
+  once it was used on an invoice.
+  The **contact person** (`contact`, optional) is in the XML (BT-56) and in the PDF as a line of its own below
+  the company name (without "z. Hd.", as in DIN 5008); without it, it is in neither. Usually no contact person
+  is needed: configure one only if the customer asks for it.
+  The **invoice e-mail address** (`email`, optional) is only in the XML (BT-49), not in the PDF. Use a function
+  address of the customer (e.g. `rechnung@example.com`), a personal address only if the customer asks for it.
+  It is not required for sending the e-invoice by e-mail.
 - **`invoice-counter`:** the next invoice number, e.g. `302`. It must exist; it is increased only after
   an invoice was stored (not in a [dry run](#dry-run)).
 
@@ -499,8 +507,9 @@ All patterns are checked at start-up. The file name template is not affected: `{
 ### Payment note
 
 The payment note appears on the invoice (built-in template: below the line items) and in the XML (BT-20,
-payment terms). Default: `paymentNote: "Zahlbar bis {dueDate} ohne Abzug."` → "Zahlbar bis 02.12.2026 ohne
-Abzug.".
+payment terms). Default: `paymentNote: "Ich bitte um Überweisung des Betrags bis zum {dueDate} auf das
+angegebene Konto."` → "Ich bitte um Überweisung des Betrags bis zum 02.12.2026 auf das angegebene Konto."
+The default addresses nobody directly, so that it fits customers addressed with "Sie" as well as with "du".
 
 - Placeholders: `{dueDate}` and `{invoiceDate}` (in the format `date`), `{paymentTermDays}` (the payment
   term of the customer in days). Placeholders take no format of their own; unknown placeholders and a blank
@@ -544,9 +553,9 @@ number. For such customers, `customers.yaml` takes an optional block `references
 | Key | Dialog | Built-in template | XML (EN 16931) |
 |---|---|---|---|
 | `contract` | Contract | Gemäß unserem … werden folgende Leistungen in Rechnung gestellt: | BT-12, `ContractReferencedDocument` |
-| `orderNumber` | Order number | Ihre Bestellnummer: … | BT-13, `BuyerOrderReferencedDocument` |
-| `buyerReference` | Buyer reference | Ihre Referenz: … | BT-10, `BuyerReference` |
-| `supplierNumber` | Supplier number | Lieferantennummer: … | BT-29, `SellerTradeParty/ID` |
+| `orderNumber` | Order number | Bestellnummer: … (information block) | BT-13, `BuyerOrderReferencedDocument` |
+| `buyerReference` | Buyer reference | Referenz: … (information block) | BT-10, `BuyerReference` |
+| `supplierNumber` | Supplier number | Lieferantennummer: … (information block) | BT-29, `SellerTradeParty/ID` |
 
 - The values are free text without format checks; leading and trailing spaces are removed. Write them in
   quotes: unquoted, YAML would read `0070001234` as a number (the tool rejects that).
@@ -575,7 +584,7 @@ the next invoice (with the prefix of a dry run before its number) without using 
   totals `invoice.totals`, the ISO code of the [currency](#currency) `invoice.currency` (e.g. "EUR"), the
   formatted `invoice.paymentTerms`, the [payment reference](#payment-note) `invoice.paymentReference` (missing
   for a cancellation), the references and the attachments (file name and description, e.g.
-  "Tätigkeitsnachweis 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
+  "Tätigkeitsbericht 10/2026"). `logo` is the logo (only if set). `format` formats amounts, hours and dates
   in the [formats of the invoice](#display-formats): `format.money()` ("3.562,50 €", with the symbol),
   `format.hours()` ("37,50"), `format.vatRate()` ("19 %"), `format.date()` ("02.11.2026"),
   `format.shortDate()` ("02.11.26"), `format.month()` ("10/2026") and `format.iban()` (groups of four),
@@ -593,11 +602,20 @@ the next invoice (with the prefix of a dry run before its number) without using 
   start-up. Other files, URLs and style sheets cannot be used; the invoice is then rejected, because the
   resource would otherwise be left out silently.
 - A cancellation has no bank details (`invoice.seller.iban` is missing): the built-in template leaves out the
-  whole block "Bankverbindung".
+  bank details (bank and IBAN) in the footer.
 - The built-in `?new` is disabled: a template cannot create Java objects.
 
-The built-in template has no salutation and no closing, as usual for invoices. It shows the order number,
-buyer reference and supplier number below the invoice date; the contract is part of the intro sentence:
+The built-in template follows DIN 5008 form B where it matters: the recipient is in the address field, so
+that it fits the window of a window envelope (DL or C6/5), without a sender line above it and without "D-"
+before the postal code. To the right of it, the information block shows the order number, buyer reference and
+supplier number (if present) and, as its last line, the invoice date; it is only as wide as needed and
+right-aligned, as is the letterhead with logo and sender. The exact measures are in the comment at the top of
+the template. The PDF has no hint on the electronic invoice (it would no longer be true on a printout). The
+customer number and the invoice e-mail address of the customer are only in the XML; the comment at the top of
+the template shows how to add the customer number to the information block in an own template.
+
+The built-in template has no salutation and no closing, as usual for invoices. The contract is part of the
+intro sentence:
 "Gemäß unserem Vertrag vom 15.01.2026 werden folgende Leistungen in Rechnung gestellt:" (with the contract
 `Vertrag vom 15.01.2026`). So write the contract in `customers.yaml` in a form that fits after "unserem"
 ("Vertrag", "Rahmenvertrag", "Angebot", but not "Vereinbarung"). Without a contract there is no intro
@@ -635,17 +653,17 @@ The timesheet appears twice in the e-invoice: as pages appended to the invoice, 
 - The hours in the timesheet must match the invoice; the tool does not check that.
 - What the customer sees of it: the **file name** goes unchanged into the XML (attribute `filename` of
   the attachment), and the PDF is embedded unchanged, **including its metadata** (title, author, …). So
-  name the file deliberately (e.g. `Tätigkeitsnachweis 2026-10.pdf` instead of `export (3).pdf`) and
+  name the file deliberately (e.g. `Tätigkeitsbericht 2026-10.pdf` instead of `export (3).pdf`) and
   check its document properties before exporting.
 
-The timesheet is labelled "Tätigkeitsnachweis 10/2026" by default, in the "Anlagen" section of the
+The timesheet is labelled "Tätigkeitsbericht 10/2026" by default, in the "Anlagen" section of the
 invoice and as the description of the attachment in the XML (BT-123). The label can be changed with
 `timesheetLabel:` in `settings.yaml`, e.g. `timesheetLabel: "Stundennachweis {period}"` →
 "Stundennachweis 10/2026".
 
 - The only placeholder is `{period}`, the month in which the billing period starts, in the format `month`
   of the [display formats](#display-formats). It takes no format of its own.
-- Default: `Tätigkeitsnachweis {period}`. Unknown placeholders and a blank label are an error at
+- Default: `Tätigkeitsbericht {period}`. Unknown placeholders and a blank label are an error at
   start-up.
 
 ## Storage and file names

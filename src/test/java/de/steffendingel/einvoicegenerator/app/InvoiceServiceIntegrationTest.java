@@ -112,7 +112,7 @@ class InvoiceServiceIntegrationTest {
                     .contains("Die Rechnung Nr. 302 vom 02.11.2026 wird hiermit vollständig storniert.")
                     .contains("Grund der Stornierung: Falscher Stundensatz")
                     .contains("-4.239,38 €")
-                    .doesNotContain("Bankverbindung")
+                    .doesNotContain("IBAN")
                     .doesNotContain("Gutschrift");
         }
 

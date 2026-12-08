@@ -205,7 +205,7 @@ advice.)
 - **XML:** BT-25 and BT-26 refer to the original, the optional reason is an invoice note (BT-22). There is no
   due date (BT-9), no payment reference (BT-83, #107) and there are no bank details (BG-16), which would ask for a transfer to the seller's
   account, and the seller has none in the model either (`Seller.withoutBankDetails()`), so the template leaves
-  out the whole block "Bankverbindung" of the footer. The payment terms (BT-20) are `cancellationNote` from
+  out the bank details (bank, IBAN, BIC) in the footer. The payment terms (BT-20) are `cancellationNote` from
   `settings.yaml`, because the model requires them for every invoice (see Texts in the model). No attachments
   (BG-24).
 - **Model:** `Invoice` has a type (`InvoiceType`: `INVOICE` 380, `CANCELLATION` 384), the preceding invoice

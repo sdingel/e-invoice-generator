@@ -307,8 +307,8 @@ class ZugferdInvoiceCodecTest {
                 builtIn = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             Path template = Files.writeString(tempDir.resolve("own.ftlh"), builtIn.replace(
-                    "Vielen Dank für Ihren Auftrag!",
-                    "Vielen Dank für Ihren Auftrag!<img src=\"signature.png\" style=\"height: 1cm\"/>"));
+                    "Vielen Dank für den Auftrag!",
+                    "Vielen Dank für den Auftrag!<img src=\"signature.png\" style=\"height: 1cm\"/>"));
             PdfTestSupport.writePngLogo(tempDir.resolve("signature.png"));
             ZugferdInvoiceCodec codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(), new ZugferdConfiguration(
                     template, null, DisplayFormat.defaults(), PdfTestSupport.PRODUCER, PdfTestSupport.PRODUCER));

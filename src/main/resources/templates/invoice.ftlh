@@ -16,7 +16,8 @@
                  item.name/quantity/unitPrice/vatRate (the single line item; quantity in hours,
                    vatRate in percent, e.g. 19),
                  totals.netAmount/vatAmount/grossAmount, currency (ISO code, e.g. "EUR"),
-                 paymentTerms (e.g. "Zahlbar bis 02.12.2026 ohne Abzug."),
+                 paymentTerms (e.g. "Ich bitte um Überweisung des Betrags bis zum 02.12.2026 auf das
+                   angegebene Konto."),
                  paymentReference (the remittance information of the transfer, e.g. "Rechnung 302 vom
                    02.11.2026"; not shown by this template; missing for a cancellation and for invoices
                    created before it existed),
@@ -28,8 +29,9 @@
                    (vatId or taxNumber, bic and phone may be missing; iban and bic are missing for a
                    cancellation),
                  buyer.name/address.street/zip/city/country/customerNumber/email/contact
-                   (email and contact may be missing),
-                 attachments (list, each with fileName and description, e.g. "Tätigkeitsnachweis 10/2026"),
+                   (email and contact may be missing; this template shows neither the customer number nor
+                   the e-mail address, see "Customer number" below),
+                 attachments (list, each with fileName and description, e.g. "Tätigkeitsbericht 10/2026"),
                  cancellation (true for a cancellation, see below)
     logo         URI of the logo (missing if no logo is configured)
     format       formatting helpers; the formats come from "displayFormat" in settings.yaml:
@@ -58,12 +60,33 @@
   own template, e.g. <img src="signature.png"/>. They are read at start-up; other files, URLs and
   style sheets cannot be used.
 
+  Layout: DIN 5008 form B, so that the recipient fits the window of a window envelope (DL or C6/5, the page
+  folded at 105 mm and 210 mm). Measures from the top left corner of the page: address field 20 mm from the
+  left and 45 mm from the top, 85 x 45 mm; its upper 17.7 mm (additional and remark zone) stay empty, the
+  recipient starts at 62.7 mm (address zone of 27.3 mm: 4 lines at 12 pt with line height 1.4, the 6
+  lines of DIN 5008 only with a smaller font and line height). Text starts at 25 mm from the left (left
+  margin), the right margin is 20 mm. The information block starts at 62.7 mm like the recipient (DIN 5008:
+  50 mm; aligned with the recipient, because the zone above it stays empty), right-aligned (its longest line
+  ends at the right margin) and within the zone from 125 mm from the left. The letterhead (logo and sender)
+  starts at 17 mm (the top page margin) and is right-aligned too, independently of the information block.
+  The title starts at about 104.5 mm, one empty line below the address field; the attachments follow the text. The footer
+  ends 12 mm above the bottom edge of the page and is repeated on every page; a longer invoice continues on
+  the next page, whose text starts at 17 mm.
+  Because of the top page margin of 17 mm, "top" of absolutely positioned elements is 17 mm less than the
+  position on the page (e.g. top: 45.7mm for 62.7 mm).
+
+  Customer number: the customer number (buyer.customerNumber, BT-46) is always in the XML, but this template
+  does not show it: it is a technical key for reading invoices. To show it, add a row to the information
+  block, e.g.:
+    <tr><td class="label">Kundennummer:</td><td>${buyer.customerNumber}</td></tr>
+
   Missing optional values: ${x!} prints nothing, <#if x??>...</#if> tests for presence.
   Text is escaped automatically (.ftlh), e.g. "&" becomes "&amp;".
 -->
 <#assign documentTitle = invoice.cancellation?then("Stornorechnung", "Rechnung")>
 <#assign seller = invoice.seller>
 <#assign buyer = invoice.buyer>
+<#assign references = invoice.references>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="de">
 <head>
@@ -75,87 +98,122 @@
   @page {
     size: A4;
     /* Left/right page margins are implemented as body padding: openhtmltopdf clips everything
-       outside the page content area, but the letterhead sits in the top margin.
-       Margins as in the Word template: left 2.5 cm, right 2 cm. */
-    margin: 1cm 0 3.8cm 0;
-    @bottom-center { content: element(footer); vertical-align: top; }
+       outside the page content area, but the letterhead sits in the top margin. */
+    margin: 17mm 0 35mm 0;
+    /* the footer ends 12 mm above the bottom edge of the page and grows upwards */
+    @bottom-center { content: element(footer); vertical-align: bottom; padding-bottom: 12mm; }
   }
-  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.15; margin: 0;
-         padding: 0 2cm 0 2.5cm; }
+  body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.4; color: #000000; margin: 0;
+         padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
+  /* Typography: two sizes, 12 pt for the text and 10 pt for the sender in the letterhead, the table headings and
+     the footer; line height 1.4 everywhere (the font's own line spacing is 1.22; 1.4 corresponds to "multiple
+     1.15" in Word). Bold only for the title, the table headings, the total and the heading of the attachments.
+     All text black, all lines 0.75 pt in grey (#b3b3b3). */
 
-  /* Letterhead top right: logo + sender */
-  .letterhead { position: absolute; top: 0.45cm; right: 2cm; }
-  .letterhead td { vertical-align: top; padding: 0; }
-  .letterhead .logo { padding-right: 0.25cm; }
-  /* Only the height is fixed; the width follows the aspect ratio of the logo */
-  .letterhead .logo img { height: 1.9cm; }
-  .letterhead .sender { font-size: 10.5pt; line-height: 1.3; }
+  /* Letterhead: logo and sender, right-aligned (the longest line of the sender ends at the right margin) */
+  table.letterhead { position: absolute; top: 0; right: 20mm; border-collapse: collapse; font-size: 10pt; }
+  table.letterhead td { vertical-align: top; padding: 0; }
+  table.letterhead td.logo { padding-right: 4mm; }
+  /* Only the height is fixed; the width follows the aspect ratio of the logo. The logo reaches from the top of the
+     capitals of the first line of the sender to the baseline of the last one: the first baseline is 10.42 pt below
+     the top of the line box (half leading 0.0895 em plus the ascent of Carlito, 0.952 em), the capitals are
+     6.42 pt high (0.6416 em), the lines 14 pt apart; so 4 pt from the top and 3 x 14 pt + 6.42 pt high. */
+  table.letterhead td.logo img { display: block; margin-top: 4pt; height: 48.42pt; }
 
-  /* Address field */
-  .address-block { position: absolute; top: 4.3cm; left: 2.5cm; width: 8.5cm; }
-  .return-address { font-size: 7pt; text-decoration: underline; margin-bottom: 8pt; }
-  .recipient { line-height: 1.4; }
-  .recipient .city { margin-top: 6pt; }
+  /* Recipient in the address zone of the address field (page: 25 mm from the left, 62.7 mm from the top) */
+  .recipient { position: absolute; top: 45.7mm; left: 25mm; width: 80mm; }
 
-  .content { padding-top: 8.9cm; }
-  .invoice-details { text-align: right; margin-bottom: 14pt; }
-  .title { font-weight: bold; }
+  /* Information block, only as wide as needed and right-aligned; its top is aligned with the recipient (page:
+     62.7 mm from the top) */
+  table.info { position: absolute; top: 45.7mm; right: 20mm; border-collapse: collapse; }
+  table.info td { padding: 0; vertical-align: top; }
+  table.info td.label { padding-right: 2mm; white-space: nowrap; }
 
-  /* Line items table */
-  table.items { width: 100%; border-collapse: collapse; margin: 14pt 0 12pt 0; }
-  table.items th { font-weight: normal; font-style: italic; text-align: left;
-                   border-top: 0.75pt solid #000000; border-bottom: 0.75pt solid #000000;
-                   padding: 4pt 0 4pt 0; }
-  table.items td { vertical-align: top; padding: 6pt 0 4pt 0; }
-  table.items .num { text-align: right; }
-  table.items .center { text-align: center; }
-  table.items tr.item td { border-bottom: 0.75pt solid #000000; }
-  table.items tr.total td { font-weight: bold; }
-  table.items tr.total td.amount { border-top: 0.75pt solid #000000; }
+  /* Title and text below the address field (page: about 104.5 mm from the top; one empty line of 12 pt x 1.4
+     more than the end of the address field) */
+  .content { padding-top: 84.4mm; }
+  .title { font-weight: bold; margin-bottom: 8pt; }
 
-  .attachments { margin-top: 1.5cm; }
+  /* Line items. Widths of the columns (without the left padding of 2 mm of all but the first, 4 mm of the unit):
+     each the width of a typical content at 12 pt, plus an equal share (1.24 mm) of the space left of the 165 mm:
+       Leistung           "bei der Softwareentwicklung"     49.42 mm
+       Leistungszeitraum  "01.10.26 – 31.10.26"             34.04 mm
+       Menge              "999,99"                          11.79 mm
+       Einheit            "Stunden"                         14.36 mm
+       Einzelpreis        the heading (10 pt bold)          15.72 mm
+       Gesamtpreis        "99.999,99 €"                     20.25 mm */
+  table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
+  table.items th { font-size: 10pt; font-weight: bold; text-align: left;
+                   padding: 0 0 4pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
+  table.items td { vertical-align: top; padding: 6pt 0 6pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
+  table.items th.first, table.items td.first { padding-left: 0; }
+  table.items th.unit, table.items td.unit { padding-left: 4mm; }
+  table.items .num { text-align: right; white-space: nowrap; }
+
+  /* Totals, right-aligned below the amount columns; 85 mm wide, so that they start at about the middle of the end
+     date of the billing period (page: 105 mm from the left) */
+  .totals-block { margin: 4pt 0 0 80mm; }
+  table.totals { width: 100%; border-collapse: collapse; }
+  table.totals td { padding: 3pt 0 3pt 0; }
+  table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
+  table.totals tr.total td { font-weight: bold; padding-top: 6pt;
+                             border-top: 0.75pt solid #b3b3b3; }
+
+  .payment { margin-top: 18pt; }
+
+  /* Attachments below the text, in the flow, so that a longer invoice continues on the next page; one empty
+     line (12 pt x 1.4) more than the space before the payment terms */
+  .attachments { margin-top: 34.8pt; }
   .attachments .label { font-weight: bold; }
 
-  /* Footer on every page */
-  .footer { position: running(footer); width: 16.5cm; margin-left: 2.5cm; font-size: 10pt; line-height: 1.35;
-            border-top: 0.5pt solid #808080; padding-top: 6pt; }
+  /* Footer on every page: three blocks of three lines (sender, contact, tax and bank details) without headings,
+     each only as wide as its longest line. The space left is shared by the gaps between them (2 parts each) and
+     the gap before the red square (1 part), which ends at the right margin. */
+  .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt;
+            border-top: 0.75pt solid #b3b3b3; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
-  .footer td { vertical-align: top; padding: 0; }
-  .footer .mark { vertical-align: bottom; text-align: right; width: 0.5cm; }
-  .footer .mark div { width: 0.33cm; height: 0.33cm; background: #e2231a; margin-left: auto; }
+  .footer td { vertical-align: top; padding: 0; white-space: nowrap; }
+  .footer td.gap { width: 40%; }
+  .footer td.gap-mark { width: 20%; }
+  /* the red square stands on the baseline of the last line: the baseline is 0.3585 em above the bottom of the
+     line box (half leading 0.0895 em plus the descent of Carlito, 0.269 em); its side is 4/19 of the height of
+     the logo (48.42 pt) */
+  .footer .mark { vertical-align: bottom; }
+  .footer .mark div { width: 10.19pt; height: 10.19pt; background: #e01010; margin-left: auto;
+                      margin-bottom: 3.585pt; }
 </style>
 </head>
-<#-- Postal code with the "D-" prefix of the original layout for German addresses -->
-<#function cityLine address><#return (address.country == "DE")?then("D-", "") + address.zip + " " + address.city></#function>
 <body>
 
 <div class="footer">
+  <#-- one div per line: with <br/>, the space before </td> would count in the width of the column -->
   <table>
     <tr>
-      <td style="width: 5.2cm">
-        ${seller.name}<br/>
-        ${seller.address.street}<br/>
-        ${cityLine(seller.address)}<br/>
-        <#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if>
-      </td>
-      <td style="width: 5.5cm">
-        <#if seller.phone??>Tel. ${seller.phone}<br/></#if>
-        <#-- display only (not in the XML, which has only one phone number): -->
-        Mobil +49 000 1111111<br/>
-        ${seller.email}<br/>
-        www.example.com
-      </td>
       <td>
+        <div>${seller.name}</div>
+        <div>${seller.address.street}</div>
+        <div>${seller.address.zip} ${seller.address.city}</div>
+      </td>
+      <td class="gap"></td>
+      <td>
+        <#if seller.phone??><div>Tel.: ${seller.phone}</div></#if>
+        <#-- display only (not in the XML, which has only one phone number): -->
+        <div>Mobil: +49 000 1111111</div>
+        <div>${seller.email}</div>
+      </td>
+      <td class="gap"></td>
+      <td>
+        <div><#if seller.vatId??>USt-IdNr.: ${seller.vatId}<#else>Steuernummer: ${seller.taxNumber}</#if></div>
         <#-- a cancellation has no bank details: it asks for no transfer -->
         <#if seller.iban??>
-        Bankverbindung:<br/>
         <#-- display only (not in the XML): -->
-        Beispielbank Musterstadt<br/>
-        IBAN: ${format.iban(seller.iban)}<br/>
-        <#if seller.bic??>BIC: ${seller.bic}</#if>
+        <div>Beispielbank Musterstadt</div>
+        <#-- the BIC (seller.bic) is not shown: an IBAN is enough for SEPA transfers -->
+        <div>IBAN: ${format.iban(seller.iban)}</div>
         </#if>
       </td>
+      <td class="gap-mark"></td>
       <td class="mark"><div></div></td>
     </tr>
   </table>
@@ -166,35 +224,40 @@
     <#if logo??>
     <td class="logo"><img src="${logo}" alt="Logo"/></td>
     </#if>
-    <td class="sender">
-      ${seller.name}<br/>
+    <td>
+      <div>${seller.name}</div>
       <#-- display only (not in the XML): -->
-      Freiberuflicher Beispiel-Berater<br/>
-      ${seller.address.street}<br/>
-      ${cityLine(seller.address)}
+      <div>Freiberuflicher Beispiel-Berater</div>
+      <div>${seller.address.street}</div>
+      <div>${seller.address.zip} ${seller.address.city}</div>
     </td>
   </tr>
 </table>
 
-<div class="address-block">
-  <div class="return-address">${seller.name}, ${seller.address.street}, ${cityLine(seller.address)}</div>
-  <div class="recipient">
-    ${buyer.name}<br/>
-    <#if buyer.contact??>z. Hd. ${buyer.contact}<br/></#if>
-    ${buyer.address.street}
-    <div class="city">${buyer.address.zip} ${buyer.address.city}</div>
-  </div>
+<#-- no sender line above the recipient: the invoice is not sent in a paper envelope -->
+<div class="recipient">
+  ${buyer.name}<br/>
+  <#-- contact person (BT-56) on a line of its own, without "z. Hd." (DIN 5008) -->
+  <#if buyer.contact??>${buyer.contact}<br/></#if>
+  ${buyer.address.street}<br/>
+  ${buyer.address.zip} ${buyer.address.city}
 </div>
 
-<div class="content">
-  <#assign references = invoice.references>
-  <div class="invoice-details">
-    <div>Rechnungsdatum: ${format.date(invoice.invoiceDate)}</div>
-    <#if references.orderNumber??><div>Ihre Bestellnummer: ${references.orderNumber}</div></#if>
-    <#if references.buyerReference??><div>Ihre Referenz: ${references.buyerReference}</div></#if>
-    <#if references.supplierNumber??><div>Lieferantennummer: ${references.supplierNumber}</div></#if>
-  </div>
+<table class="info">
+  <#if references.orderNumber??>
+  <tr><td class="label">Bestellnummer:</td><td>${references.orderNumber}</td></tr>
+  </#if>
+  <#if references.buyerReference??>
+  <tr><td class="label">Referenz:</td><td>${references.buyerReference}</td></tr>
+  </#if>
+  <#if references.supplierNumber??>
+  <tr><td class="label">Lieferantennummer:</td><td>${references.supplierNumber}</td></tr>
+  </#if>
+  <#-- the date is the last line of the information block (DIN 5008) -->
+  <tr><td class="label">Rechnungsdatum:</td><td>${format.date(invoice.invoiceDate)}</td></tr>
+</table>
 
+<div class="content">
   <p class="title">${documentTitle} Nr. ${invoice.invoiceNumber}</p>
 
   <#if invoice.cancellation>
@@ -207,43 +270,48 @@
   <table class="items">
     <thead>
       <tr>
-        <th style="width: 5.0cm">Leistung</th>
-        <th style="width: 3.75cm" class="center">Leistungszeitraum</th>
-        <th style="width: 1.75cm" class="center">Einheit</th>
-        <th style="width: 1.5cm" class="center">Menge</th>
-        <th style="width: 2.25cm" class="num">Einzelpreis</th>
-        <th style="width: 2.25cm" class="num">Gesamtpreis</th>
+        <th style="width: 50.66mm" class="first">Leistung</th>
+        <th style="width: 35.28mm">Leistungszeitraum</th>
+        <th style="width: 13.03mm" class="num">Menge</th>
+        <th style="width: 15.60mm" class="unit">Einheit</th>
+        <th style="width: 16.96mm" class="num">Einzelpreis</th>
+        <th style="width: 21.49mm" class="num">Gesamtpreis</th>
       </tr>
     </thead>
     <tbody>
-      <tr class="item">
-        <td>${invoice.item.name}</td>
-        <td class="center">${format.shortDate(invoice.period.from)} – ${format.shortDate(invoice.period.to)}</td>
-        <td class="center">Stunden</td>
-        <td class="center">${format.hours(invoice.item.quantity)}</td>
+      <tr>
+        <td class="first">${invoice.item.name}</td>
+        <td>${format.shortDate(invoice.period.from)} – ${format.shortDate(invoice.period.to)}</td>
+        <td class="num">${format.hours(invoice.item.quantity)}</td>
+        <td class="unit">Stunden</td>
         <td class="num">${format.money(invoice.item.unitPrice)}</td>
         <td class="num">${format.money(invoice.totals.netAmount)}</td>
-      </tr>
-      <tr>
-        <td colspan="5">Summe (netto)</td>
-        <td class="num">${format.money(invoice.totals.netAmount)}</td>
-      </tr>
-      <tr>
-        <td colspan="5">Umsatzsteuer ${format.vatRate(invoice.item.vatRate)}</td>
-        <td class="num">${format.money(invoice.totals.vatAmount)}</td>
-      </tr>
-      <tr class="total">
-        <td colspan="5">Rechnungsbetrag</td>
-        <td class="num amount">${format.money(invoice.totals.grossAmount)}</td>
       </tr>
     </tbody>
   </table>
 
+  <div class="totals-block">
+  <table class="totals">
+    <tr>
+      <td>Summe (netto)</td>
+      <td class="num">${format.money(invoice.totals.netAmount)}</td>
+    </tr>
+    <tr>
+      <td>Umsatzsteuer ${format.vatRate(invoice.item.vatRate)}</td>
+      <td class="num">${format.money(invoice.totals.vatAmount)}</td>
+    </tr>
+    <tr class="total">
+      <td>Rechnungsbetrag</td>
+      <td class="num">${format.money(invoice.totals.grossAmount)}</td>
+    </tr>
+  </table>
+  </div>
+
   <#if invoice.cancellation>
-  <p>${invoice.paymentTerms}</p>
+  <p class="payment">${invoice.paymentTerms}</p>
   <#else>
-  <p>${invoice.paymentTerms}<br/>
-  Vielen Dank für Ihren Auftrag!</p>
+  <p class="payment">${invoice.paymentTerms}<br/>
+  Vielen Dank für den Auftrag!</p>
   </#if>
 
   <#if invoice.attachments?has_content>

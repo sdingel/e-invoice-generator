@@ -38,7 +38,7 @@ class EInvoiceChainTest {
     static void writeAnEInvoice() throws Exception {
         // a checked-in example: a newly created PDF would change the XML on every run (see timesheet/README.md)
         invoice = InvoiceBuilder.copyOf(TestData.invoice()).attachments(List.of(new Attachment(
-                "stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026",
+                "stundennachweis-2026-10.pdf", "Tätigkeitsbericht 10/2026",
                 resource("/timesheet/stundennachweis-2026-10.pdf")))).build();
         codec = new ZugferdInvoiceCodec(new XmlInvoiceCodec(),
                 ZugferdConfiguration.defaults("E-invoice chain test"));

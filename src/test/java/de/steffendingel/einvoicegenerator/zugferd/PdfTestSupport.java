@@ -114,23 +114,37 @@ final class PdfTestSupport {
         }
     }
 
-    /** A small vector logo as PDF: grey squares and a red square (example, not a real logo). */
+    /**
+     * A small vector logo as PDF (example, not a real logo): a grey square (#b3b3b3, as the lines of the template) with
+     * a red circle (#e01010, as the square in the footer) inside, with some space around the circle.
+     */
     static Path writePdfLogo(Path file) throws IOException {
+        float size = 60;
         try (PDDocument document = new PDDocument()) {
-            PDPage page = new PDPage(new PDRectangle(59, 60));
+            PDPage page = new PDPage(new PDRectangle(size, size));
             document.addPage(page);
             try (PDPageContentStream content = new PDPageContentStream(document, page)) {
-                content.setNonStrokingColor(0.65f, 0.65f, 0.65f);
-                content.addRect(2, 2, 26, 26);
-                content.addRect(30, 2, 26, 26);
+                content.setNonStrokingColor(0xb3 / 255f, 0xb3 / 255f, 0xb3 / 255f);
+                content.addRect(0, 0, size, size);
                 content.fill();
-                content.setNonStrokingColor(0.88f, 0.06f, 0.06f);
-                content.addRect(30, 31, 26, 26);
+                content.setNonStrokingColor(0xe0 / 255f, 0x10 / 255f, 0x10 / 255f);
+                addCircle(content, size / 2, size / 2, size * 0.32f);
                 content.fill();
             }
             document.save(file.toFile());
         }
         return file;
+    }
+
+    /** A circle of four Bézier curves (the usual approximation, control points at 0.5523 of the radius). */
+    private static void addCircle(PDPageContentStream content, float x, float y, float r) throws IOException {
+        float k = 0.5523f * r;
+        content.moveTo(x + r, y);
+        content.curveTo(x + r, y + k, x + k, y + r, x, y + r);
+        content.curveTo(x - k, y + r, x - r, y + k, x - r, y);
+        content.curveTo(x - r, y - k, x - k, y - r, x, y - r);
+        content.curveTo(x + k, y - r, x + r, y - k, x + r, y);
+        content.closePath();
     }
 
     /** A PNG logo with transparency. */

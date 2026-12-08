@@ -9,14 +9,14 @@ import java.util.Set;
 
 /**
  * Label of the timesheet on the invoice ("Anlagen") and in the XML (BT-123), {@code timesheetLabel} in
- * {@code settings.yaml}, e.g. {@code "Tätigkeitsnachweis {period}"} → "Tätigkeitsnachweis 10/2026".
+ * {@code settings.yaml}, e.g. {@code "Tätigkeitsbericht {period}"} → "Tätigkeitsbericht 10/2026".
  *
  * <p>The only placeholder is {@code {period}}, the month in which the billing period starts, in format
  * {@code month} of {@link DisplayFormat}.
  */
 public final class TimesheetLabel extends TemplatedText {
 
-    public static final String DEFAULT = "Tätigkeitsnachweis {period}";
+    public static final String DEFAULT = "Tätigkeitsbericht {period}";
 
     /**
      * @param template the label, or {@code null} for {@link #DEFAULT}

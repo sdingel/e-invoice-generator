@@ -4,6 +4,7 @@ import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.pdfAProb
 import static de.steffendingel.einvoicegenerator.zugferd.PdfTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import de.steffendingel.einvoicegenerator.api.Address;
 import de.steffendingel.einvoicegenerator.api.Attachment;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 
 import org.apache.pdfbox.Loader;
@@ -158,7 +160,7 @@ class PdfCreatorTest {
                     .contains("Rechnung Nr. 302")
                     .contains("4.239,38 €")
                     .contains("Max Mustermann")
-                    .contains("10/2026"); // "Tätigkeitsnachweis" is extracted without its ligature "ti"
+                    .contains("10/2026"); // "Tätigkeitsbericht" is extracted without its ligature "ti"
         }
 
         @Test
@@ -167,6 +169,87 @@ class PdfCreatorTest {
             assertThat(text(examplePdf)).contains("Lieferantennummer: 70001234");
             try (PDDocument document = Loader.loadPDF(examplePdf)) {
                 assertThat(document.getNumberOfPages()).isEqualTo(1);
+            }
+        }
+
+        /**
+         * DIN 5008 form B, so that the recipient fits the window of a window envelope: the recipient in the address
+         * zone (from 62.7 mm to 90 mm from the top, text from 25 mm to 105 mm from the left), the information block
+         * aligned with the top of the recipient, right-aligned within the zone from 125 mm from the left, the
+         * letterhead right-aligned at the top page margin of 17 mm, the title below the address field, the
+         * attachments below the text and the footer 12 mm above the bottom edge of the page.
+         */
+        @Test
+        void placesRecipientAndInformationBlockAsInDin5008FormB() throws IOException {
+            List<TextLine> lines = TextLine.of(examplePdf);
+
+            // recipient and information block share their baselines, so they are read separately
+            List<TextLine> recipient = TextLine.find(TextLine.of(examplePdf, 0, 105), "Beispiel GmbH", "Erika Musterfrau",
+                    "Beispielweg 2", "54321 Beispielstadt");
+            assertThat(recipient).hasSize(4).allSatisfy(line -> {
+                assertThat(line.left()).isCloseTo(25, within(0.5));
+                assertThat(line.right()).isLessThan(105);
+                assertThat(line.top()).isBetween(62.7, 90.0);
+                assertThat(line.baseline()).isBetween(62.7, 90.0);
+            });
+            assertThat(recipient.get(0).top()).isLessThan(62.7 + 3);
+            assertThat(recipient).isSortedAccordingTo(Comparator.comparingDouble(TextLine::baseline));
+
+            List<TextLine> information = TextLine.find(TextLine.of(examplePdf, 105, 210), "Bestellnummer: 4500012345",
+                    "Referenz: ABC-123", "Lieferantennummer: 70001234", "Rechnungsdatum: 02.11.2026");
+            assertThat(information).hasSize(4).allSatisfy(line -> {
+                assertThat(line.left()).isGreaterThanOrEqualTo(125);
+                assertThat(line.right()).isLessThanOrEqualTo(190 + 0.5);
+            });
+            assertThat(information).extracting(TextLine::left).containsOnly(information.get(0).left());
+            assertThat(information.stream().mapToDouble(TextLine::right).max().orElseThrow()).isCloseTo(190,
+                    within(0.5));
+            // first lines on the same baseline as the recipient
+            assertThat(information.get(0).baseline()).isCloseTo(recipient.get(0).baseline(), within(0.1));
+
+            // the letterhead at the top page margin, right-aligned independently of the information block
+            assertThat(TextLine.find(lines, "Max Mustermann").top()).isBetween(17.0, 17.0 + 3);
+            assertThat(TextLine.find(lines, "Freiberuflicher Beispiel-Berater").right()).isCloseTo(190, within(0.5));
+
+            TextLine title = TextLine.find(lines, "Rechnung Nr. 302");
+            assertThat(title.top()).isGreaterThan(100).isLessThan(108);
+            assertThat(title.left()).isCloseTo(25, within(0.5));
+
+            // the attachments below the thanks (the line before), after one empty line (12 pt x 1.4 = 5.9 mm) more
+            // than the space before the payment terms
+            TextLine attachments = TextLine.find(lines, "Anlagen");
+            assertThat(attachments.left()).isCloseTo(25, within(0.5));
+            TextLine thanks = lines.get(lines.indexOf(attachments) - 1);
+            assertThat(attachments.top() - thanks.baseline()).isGreaterThan(13);
+
+            // the last line of the footer ends about 12 mm above the bottom edge (line box of 10 pt x 1.4)
+            TextLine lastFooterLine = TextLine.find(lines, "12345 Musterstadt max@example.com IBAN: DE89 3704 0044 0532 0130 00");
+            assertThat(lastFooterLine.baseline()).isBetween(297 - 12 - 2.5, 297 - 12 - 0.5);
+
+            // the blocks of the footer, each as wide as its longest line, with equal gaps between them
+            List<TextLine> sender = TextLine.find(TextLine.of(examplePdf, 0, 65), "Max Mustermann", "Musterstraße 1",
+                    "12345 Musterstadt");
+            List<TextLine> contact = TextLine.find(TextLine.of(examplePdf, 65, 120), "Tel.: +49 000 0000000",
+                    "Mobil: +49 000 1111111", "max@example.com");
+            List<TextLine> bank = TextLine.find(TextLine.of(examplePdf, 120, 210), "USt-IdNr.: DE123456789",
+                    "IBAN: DE89 3704 0044 0532 0130 00");
+            double firstGap = contact.get(0).left() - sender.stream().mapToDouble(TextLine::right).max().orElseThrow();
+            double secondGap = bank.get(0).left() - contact.stream().mapToDouble(TextLine::right).max().orElseThrow();
+            assertThat(sender.get(0).left()).isCloseTo(25, within(0.5));
+            assertThat(firstGap).isGreaterThan(10).isCloseTo(secondGap, within(0.3));
+        }
+
+        @Test
+        void continuesALongInvoiceOnTheNextPageWithTheFooterOnEveryPage() throws Exception {
+            Invoice cancellation = TestData.cancellation("Begründung. ".repeat(800));
+            byte[] pdf = creator.render(html(cancellation));
+
+            try (PDDocument document = Loader.loadPDF(pdf)) {
+                assertThat(document.getNumberOfPages()).isGreaterThan(1);
+                for (int page = 1; page <= document.getNumberOfPages(); page++) {
+                    assertThat(pageText(document, page)).contains("USt-IdNr.: DE123456789");
+                }
+                assertThat(pageText(document, document.getNumberOfPages())).contains("-4.239,38 €");
             }
         }
 

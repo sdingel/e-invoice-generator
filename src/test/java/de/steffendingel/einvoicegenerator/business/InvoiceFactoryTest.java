@@ -90,7 +90,8 @@ class InvoiceFactoryTest {
     @Test
     void formatsThePaymentNoteAsPaymentTerms() {
         assertThat(factory.create(TestData.request("37.5"), "302").paymentTerms())
-                .isEqualTo("Zahlbar bis 02.12.2026 ohne Abzug.");
+                .isEqualTo("Ich bitte um Überweisung des Betrags bis zum 02.12.2026"
+                        + " auf das angegebene Konto.");
 
         DisplayFormat format = new DisplayFormat("yyyy-MM-dd", null, null, null, null, null, null, null);
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), format,
@@ -132,7 +133,7 @@ class InvoiceFactoryTest {
         Invoice invoice = factory.create(TestData.request("37.5"), "302");
 
         assertThat(invoice.attachments()).containsExactly(new Attachment(TestData.TIMESHEET_FILE_NAME,
-                "Tätigkeitsnachweis 10/2026", TestData.timesheet()));
+                "Tätigkeitsbericht 10/2026", TestData.timesheet()));
 
         InvoiceFactory configured = new InvoiceFactory(TestData.seller(), DisplayFormat.defaults(),
                 new PaymentNote(null), new PaymentReference(null), new CancellationNote(null),

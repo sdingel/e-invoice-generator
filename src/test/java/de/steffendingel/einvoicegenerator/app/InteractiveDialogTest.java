@@ -144,7 +144,7 @@ class InteractiveDialogTest {
         });
         assertThat(archive.written).containsExactly(generated.get(0).invoice());
         assertThat(attachment()).satisfies(timesheet -> {
-            assertThat(timesheet.description()).isEqualTo("Tätigkeitsnachweis 10/2026");
+            assertThat(timesheet.description()).isEqualTo("Tätigkeitsbericht 10/2026");
             assertThat(timesheet.fileName()).isEqualTo("nachweis.pdf");
             assertThat(timesheet.content()).asString().isEqualTo("%PDF-1.7 timesheet");
         });
@@ -156,7 +156,8 @@ class InteractiveDialogTest {
                 .contains("4.239,38 €")
                 .contains("plus 19 % VAT")
                 .contains("Due date                 13.12.2026")
-                .contains("Payment note             Zahlbar bis 13.12.2026 ohne Abzug.\n"
+                .contains("Payment note             Ich bitte um Überweisung des Betrags bis zum 13.12.2026"
+                        + " auf das angegebene Konto.\n"
                         + "Payment reference        Rechnung 304 vom 13.11.2026\n")
                 .contains("Creating the invoice …\n\nInvoice created: /invoices/Rechnung 304.pdf")
                 .doesNotContainIgnoringCase("dry run");
@@ -248,7 +249,7 @@ class InteractiveDialogTest {
                 .contains("€3,538.75")
                 .contains("plus 19 % VAT")
                 .contains("Due date                 02/01/2027")
-                .contains("Attachment               Tätigkeitsnachweis 2026-11 (nachweis.pdf)");
+                .contains("Attachment               Tätigkeitsbericht 2026-11 (nachweis.pdf)");
     }
 
     @Test

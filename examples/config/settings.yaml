@@ -13,7 +13,7 @@ seller:
   vatId: DE123456789        # VAT ID and/or tax number (at least one is required)
   taxNumber:
   iban: DE89 3704 0044 0532 0130 00  # spaces are allowed; format and check digits are checked
-  bic: COBADEFFXXX
+  bic: COBADEFFXXX          # optional (an IBAN is enough for SEPA), only in the XML, not on the PDF
   email: max@example.com
   phone: "+49 000 0000000"  # optional, written into the XML as contact phone (no format check)
 
@@ -59,7 +59,7 @@ displayFormat:
 
 # Payment note on the invoice and in the XML (optional). Placeholders: {dueDate}, {invoiceDate} (both in
 # the format "date" above), {paymentTermDays}. Default:
-paymentNote: "Zahlbar bis {dueDate} ohne Abzug."
+paymentNote: "Ich bitte um Überweisung des Betrags bis zum {dueDate} auf das angegebene Konto."
 
 # Payment reference ("Verwendungszweck") of an invoice, in the XML only (optional): banking software of the
 # customer can fill it in, so that the payment can be matched automatically. Not on the PDF of the built-in
@@ -75,7 +75,7 @@ cancellationNote: "Wird mit der korrigierten Rechnung verrechnet."
 
 # Label of the timesheet on the invoice ("Anlagen") and in the XML (optional). Placeholder: {period}, the
 # month in which the billing period starts, in the format "month" above. Default:
-timesheetLabel: "Tätigkeitsnachweis {period}"
+timesheetLabel: "Tätigkeitsbericht {period}"
 
 # Prefix of the invoice number in a dry run (--dry-run, optional), so that a dry run can never be taken for
 # a real invoice: e.g. "ENTWURF-302" on the PDF, in the XML and through {number} in the file name. The

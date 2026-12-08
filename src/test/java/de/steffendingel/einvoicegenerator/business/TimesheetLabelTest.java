@@ -19,7 +19,7 @@ class TimesheetLabelTest {
 
     @Test
     void defaultIsTaetigkeitsnachweisWithTheMonth() {
-        assertThat(new TimesheetLabel(null).format(OCTOBER, GERMAN)).isEqualTo("Tätigkeitsnachweis 10/2026");
+        assertThat(new TimesheetLabel(null).format(OCTOBER, GERMAN)).isEqualTo("Tätigkeitsbericht 10/2026");
         assertThat(new TimesheetLabel(null)).isEqualTo(new TimesheetLabel(TimesheetLabel.DEFAULT));
     }
 
