@@ -267,10 +267,12 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- Start scripts, license files and NOTICE next to lib/: target/ then contains everything to run
-                 and pass on the tool. The scripts are filtered, so that they know the name of the JAR with its
-                 version. Only @...@ is replaced, because the bash script uses ${...} itself; the license texts
-                 are not filtered (they contain @ in e-mail addresses) -->
+            <!-- Start scripts, README.txt, license files, NOTICE and the examples next to lib/: target/ then
+                 contains everything to run and pass on the tool. The scripts and README.txt are filtered, so that
+                 they know the version (the scripts the name of the JAR). Only @...@ is replaced, because the bash
+                 script uses ${...} itself; the license texts are not filtered (they contain @ in e-mail
+                 addresses), nor are the examples. The built-in template is copied from the resources, so that
+                 there is only one source -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-resources-plugin</artifactId>
@@ -300,6 +302,7 @@
                                     <includes>
                                         <include>e-invoice-generator</include>
                                         <include>e-invoice-generator.cmd</include>
+                                        <include>README.txt</include>
                                     </includes>
                                 </resource>
                                 <resource>
@@ -307,7 +310,19 @@
                                     <excludes>
                                         <exclude>e-invoice-generator</exclude>
                                         <exclude>e-invoice-generator.cmd</exclude>
+                                        <exclude>README.txt</exclude>
                                     </excludes>
+                                </resource>
+                                <resource>
+                                    <directory>examples/config</directory>
+                                    <targetPath>examples/config</targetPath>
+                                </resource>
+                                <resource>
+                                    <directory>src/main/resources/templates</directory>
+                                    <targetPath>examples/templates</targetPath>
+                                    <includes>
+                                        <include>invoice.ftlh</include>
+                                    </includes>
                                 </resource>
                                 <resource>
                                     <directory>${project.basedir}</directory>

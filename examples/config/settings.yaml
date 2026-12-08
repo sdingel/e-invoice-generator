@@ -22,7 +22,8 @@ seller:
 outputDir: ~/invoices
 logo:                       # optional: PDF, PNG or JPEG, e.g. logo.pdf
 template:                   # optional, e.g. invoice.ftlh (otherwise the built-in template is used:
-                            # copy src/main/resources/templates/invoice.ftlh as a starting point)
+                            # copy examples/templates/invoice.ftlh from the download as a starting point;
+                            # in the repository: src/main/resources/templates/invoice.ftlh)
 
 # File name of the invoices (optional). Placeholders: {invoiceDate} (2026-11-09), {period} (2026-10,
 # start of the billing period), {number}, {sellerName}, {customerShortName}, {customerName}, {customerId}.

@@ -900,6 +900,13 @@ The tool is used by a single person on a single computer. Therefore (#105):
 - The start scripts lie next to `lib/` and are filtered by Maven, which writes the version into the
   name of the JAR. Only `@…@` is replaced, because the bash script uses `${…}` itself. A wildcard was
   not used, so that a JAR of another version left in `lib/` cannot be started by mistake.
+- The download (`target/` without the build output, and the artifact of the CI) contains next to `lib/`:
+  the start scripts; `README.txt` (`src/dist/README.txt`, filtered with `@…@` for name, version and URL;
+  short on purpose, with first steps and a link to `README.md`, so that it need not be kept in step with
+  it); `examples/config/` (copied unchanged from `examples/config/`, the same path as in the repository, so
+  that texts can name one path for both); `examples/templates/invoice.ftlh` (the built-in template, copied
+  from `src/main/resources/templates/`, so there is one source); and the license files (see Licenses).
+  `DistributionFilesIT` checks `README.txt` and that the examples match their sources.
 - Unchanged library JARs keep their license and notice files, their signatures (e.g. Saxon-HE) and
   their service registrations, and a single library can be replaced by swapping its JAR (e.g. openhtmltopdf, LGPL). A fat JAR (`maven-shade-plugin`) was used before; it had
   to merge about 86 libraries, strip their signatures and merge `META-INF/services`, and it silently
@@ -913,7 +920,8 @@ The tool is used by a single person on a single computer. Therefore (#105):
   `src/test/resources/logging.properties` (set by Surefire and Failsafe).
 - `*IT` tests (Failsafe) run against the finished JAR: help, version, the start script of the current
   system, a complete run to a valid e-invoice, and that every `Class-Path` entry exists in `lib/`. The start script test also covers the filtered JAR name.
-  `LicenseFilesIT` checks the license files of the download (see Licenses).
+  `LicenseFilesIT` checks the license files of the download (see Licenses), `DistributionFilesIT`
+  `README.txt` and the examples.
 
 ### Windows
 

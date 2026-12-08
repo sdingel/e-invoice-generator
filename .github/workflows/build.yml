@@ -33,7 +33,8 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress verify
 
       # Download on the page of the workflow run: lib/ with the JAR and the libraries, the start scripts
-      # for Linux and Windows, and the license files (LICENSE, NOTICE, THIRD-PARTY.txt, licenses/)
+      # for Linux and Windows, README.txt, the examples (configuration and built-in template) and the
+      # license files (LICENSE, NOTICE, THIRD-PARTY.txt, licenses/)
       - name: Provide the application as download
         uses: actions/upload-artifact@v7
         with:
@@ -42,6 +43,8 @@ jobs:
             target/lib/
             target/e-invoice-generator
             target/e-invoice-generator.cmd
+            target/README.txt
+            target/examples/
             target/LICENSE
             target/NOTICE
             target/THIRD-PARTY.txt
