@@ -128,24 +128,31 @@
      62.7 mm from the top) */
   table.info { position: absolute; top: 47.7mm; right: 20mm; border-collapse: collapse; }
   table.info td { padding: 0; vertical-align: top; }
-  table.info td.label { padding-right: 4mm; white-space: nowrap; }
+  table.info td.label { padding-right: 2mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 104.5 mm from the top; one empty line of 12 pt x 1.4
      more than the end of the address field) */
   .content { padding-top: 86.4mm; }
   .title { font-weight: bold; margin-bottom: 8pt; }
 
-  /* Line items */
+  /* Line items. Widths of the columns (without the left padding of 2 mm of all but the first): each the width of a
+     typical content at 12 pt, plus an equal share (1.57 mm) of the space left of the 165 mm:
+       Leistung           "bei der Softwareentwicklung"     49.42 mm
+       Leistungszeitraum  "01.10.26 – 31.10.26"             34.04 mm
+       Menge              "999,99"                          11.79 mm
+       Einheit            "Stunden"                         14.36 mm
+       Einzelpreis        the heading (10 pt bold)          15.72 mm
+       Gesamtpreis        "99.999,99 €"                     20.25 mm */
   table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
   table.items th { font-size: 10pt; font-weight: bold; text-align: left;
-                   padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
-  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.75pt solid #b3b3b3; }
+                   padding: 0 0 4pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
+  table.items td { vertical-align: top; padding: 6pt 0 6pt 2mm; border-bottom: 0.75pt solid #b3b3b3; }
   table.items th.first, table.items td.first { padding-left: 0; }
   table.items .num { text-align: right; white-space: nowrap; }
 
-  /* Totals, right-aligned below the amount columns; 95 mm wide, so that they start at about the middle of the end
-     date of the billing period (page: 95 mm from the left) */
-  .totals-block { margin: 4pt 0 0 70mm; }
+  /* Totals, right-aligned below the amount columns; 85 mm wide, so that they start at about the middle of the end
+     date of the billing period (page: 105 mm from the left) */
+  .totals-block { margin: 4pt 0 0 80mm; }
   table.totals { width: 100%; border-collapse: collapse; }
   table.totals td { padding: 3pt 0 3pt 0; }
   table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
@@ -262,12 +269,12 @@
   <table class="items">
     <thead>
       <tr>
-        <th class="first">Leistung</th>
-        <th style="width: 38mm">Leistungszeitraum</th>
-        <th style="width: 15mm" class="num">Menge</th>
-        <th style="width: 18mm">Einheit</th>
-        <th style="width: 22mm" class="num">Einzelpreis</th>
-        <th style="width: 24mm" class="num">Gesamtpreis</th>
+        <th style="width: 50.99mm" class="first">Leistung</th>
+        <th style="width: 35.61mm">Leistungszeitraum</th>
+        <th style="width: 13.36mm" class="num">Menge</th>
+        <th style="width: 15.93mm">Einheit</th>
+        <th style="width: 17.29mm" class="num">Einzelpreis</th>
+        <th style="width: 21.82mm" class="num">Gesamtpreis</th>
       </tr>
     </thead>
     <tbody>
