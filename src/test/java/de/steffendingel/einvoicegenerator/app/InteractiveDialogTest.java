@@ -1007,7 +1007,7 @@ class InteractiveDialogTest {
         }
 
         @Test
-        void aMissingDirectoryIsANote() throws IOException {
+        void aMissingDirectoryIsANote() {
             timesheetDir = homeDir.resolve("fehlt");
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "1", "");
 
@@ -1098,7 +1098,7 @@ class InteractiveDialogTest {
         }
 
         @Test
-        void allWarningsAreConfirmedTogether() throws IOException {
+        void allWarningsAreConfirmedTogether() {
             timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null);
             extractTheText();
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");

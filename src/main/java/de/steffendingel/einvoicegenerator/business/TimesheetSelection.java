@@ -53,11 +53,11 @@ public record TimesheetSelection(String directory, String fileName, List<String>
                 throw new IllegalArgumentException("fileName is matched against the file name only and must not"
                         + " contain / or \\ (the directory is \"directory\"): " + fileName);
             }
-            new PeriodPattern("fileName", fileName, parsedLocale);
+            PeriodPattern.check("fileName", fileName, parsedLocale);
         }
         for (String text : mustContain) {
             requireText(text, "mustContain");
-            new PeriodPattern("mustContain", text, parsedLocale);
+            PeriodPattern.check("mustContain", text, parsedLocale);
         }
     }
 

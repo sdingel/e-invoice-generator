@@ -47,14 +47,28 @@ final class PeriodPattern {
      * @throws IllegalArgumentException for unknown placeholders, unmatched braces or an invalid date pattern
      */
     PeriodPattern(String what, String pattern, Locale locale) {
+        this.pattern = pattern;
+        this.parts = parse(what, pattern, locale);
+    }
+
+    /**
+     * Checks the text without keeping it, e.g. when the configuration is loaded.
+     *
+     * @throws IllegalArgumentException for unknown placeholders, unmatched braces or an invalid date pattern
+     */
+    static void check(String what, String pattern, Locale locale) {
+        parse(what, pattern, locale);
+    }
+
+    private static List<Part> parse(String what, String pattern, Locale locale) {
         Objects.requireNonNull(what, "what must not be null");
-        this.pattern = Objects.requireNonNull(pattern, "pattern must not be null");
+        Objects.requireNonNull(pattern, "pattern must not be null");
         Objects.requireNonNull(locale, "locale must not be null");
         List<Part> result = new ArrayList<>();
         Matcher matcher = PLACEHOLDER.matcher(pattern);
         int end = 0;
         while (matcher.find()) {
-            result.add(literal(what, pattern.substring(end, matcher.start())));
+            result.add(literal(what, pattern, pattern.substring(end, matcher.start())));
             Matcher date = DATE_PLACEHOLDER.matcher(matcher.group(1));
             if (!date.matches()) {
                 throw new IllegalArgumentException("unknown placeholder in " + what + ": " + matcher.group()
@@ -63,11 +77,11 @@ final class PeriodPattern {
             result.add(new Part(null, date.group(1).equals("to"), formatter(what, matcher.group(), date.group(2), locale)));
             end = matcher.end();
         }
-        result.add(literal(what, pattern.substring(end)));
-        this.parts = List.copyOf(result);
+        result.add(literal(what, pattern, pattern.substring(end)));
+        return List.copyOf(result);
     }
 
-    private Part literal(String what, String text) {
+    private static Part literal(String what, String pattern, String text) {
         if (text.indexOf('{') >= 0 || text.indexOf('}') >= 0) {
             throw new IllegalArgumentException("unmatched brace in " + what + ": " + pattern);
         }
