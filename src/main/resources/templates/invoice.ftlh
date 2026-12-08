@@ -100,6 +100,8 @@
   body { font-family: 'Carlito'; font-size: 12pt; line-height: 1.15; color: #000000; margin: 0;
          padding: 0 20mm 0 25mm; }
   p { margin: 0 0 10pt 0; }
+  /* Typography: three clearly different sizes (15 pt title, 12 pt text, 10 pt letterhead, information block,
+     table headings and footer), black text and one grey (#a6a6a6, that of the logo) for thin lines only */
 
   /* Letterhead: the sender aligned with the information block (125 mm from the left), the logo to the left of
      it, ending 4 mm before the sender (right: 210 mm - 121 mm) */
@@ -117,7 +119,7 @@
   table.info { position: absolute; top: 40mm; left: 125mm; width: 65mm; border-collapse: collapse;
                font-size: 10pt; line-height: 1.3; }
   table.info td { padding: 0 0 1pt 0; vertical-align: top; }
-  table.info td.label { color: #595959; padding-right: 4mm; white-space: nowrap; }
+  table.info td.label { padding-right: 4mm; white-space: nowrap; }
 
   /* Title and text below the address field (page: about 98.5 mm from the top) */
   .content { padding-top: 85.5mm; }
@@ -125,9 +127,9 @@
 
   /* Line items */
   table.items { width: 100%; border-collapse: collapse; margin: 16pt 0 0 0; }
-  table.items th { font-size: 10pt; font-weight: bold; color: #595959; text-align: left;
+  table.items th { font-size: 10pt; font-weight: bold; text-align: left;
                    padding: 0 0 4pt 3mm; border-bottom: 0.75pt solid #000000; }
-  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.5pt solid #bfbfbf; }
+  table.items td { vertical-align: top; padding: 6pt 0 6pt 3mm; border-bottom: 0.5pt solid #a6a6a6; }
   table.items th.first, table.items td.first { padding-left: 0; }
   table.items .num { text-align: right; white-space: nowrap; }
 
@@ -136,7 +138,7 @@
   table.totals { width: 100%; border-collapse: collapse; }
   table.totals td { padding: 3pt 0 3pt 0; }
   table.totals td.num { width: 35mm; text-align: right; white-space: nowrap; }
-  table.totals tr.total td { font-weight: bold; font-size: 13pt; padding-top: 6pt;
+  table.totals tr.total td { font-weight: bold; padding-top: 6pt;
                              border-top: 1pt solid #000000; }
 
   .payment { margin-top: 18pt; }
@@ -145,11 +147,11 @@
   .attachments .label { font-weight: bold; }
 
   /* Footer on every page; its columns follow the grid of the page (25 mm, 75 mm, 125 mm from the left) */
-  .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 9pt; line-height: 1.35;
-            color: #404040; border-top: 0.5pt solid #808080; padding-top: 6pt; }
+  .footer { position: running(footer); width: 165mm; margin-left: 25mm; font-size: 10pt; line-height: 1.3;
+            border-top: 0.5pt solid #a6a6a6; padding-top: 6pt; }
   .footer table { width: 100%; border-collapse: collapse; }
   .footer td { vertical-align: top; padding: 0; }
-  .footer .heading { font-weight: bold; color: #000000; }
+  .footer .heading { font-weight: bold; }
   .footer .mark { vertical-align: bottom; text-align: right; width: 5mm; }
   .footer .mark div { width: 3.3mm; height: 3.3mm; background: #e2231a; margin-left: auto; }
 </style>
