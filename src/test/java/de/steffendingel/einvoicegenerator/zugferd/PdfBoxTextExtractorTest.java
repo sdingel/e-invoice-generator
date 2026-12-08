@@ -25,6 +25,12 @@ class PdfBoxTextExtractorTest {
     }
 
     @Test
+    void theCheckedInTimesheetHasATotalLine() throws Exception {
+        // for reading the hours from it (#127), e.g. in ExecutableJarIT
+        assertThat(extractor.extractText(PdfTestSupport.timesheet())).contains("Summe 37:30");
+    }
+
+    @Test
     void aPdfWithoutTextGivesABlankText() throws Exception {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             document.addPage(new PDPage());

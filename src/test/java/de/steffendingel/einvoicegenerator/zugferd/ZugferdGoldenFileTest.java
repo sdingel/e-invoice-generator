@@ -66,13 +66,17 @@ class ZugferdGoldenFileTest {
         INVOICE("invoice") {
             @Override
             Invoice model() throws IOException {
-                return invoice(PAYMENT_REFERENCE);
+                return invoice(PAYMENT_REFERENCE, PdfTestSupport.timesheet());
             }
 
             @Override
             Invoice model(int goldenFile) throws IOException {
-                // the payment reference (BT-83) was added in #107, with invoice-02
-                return goldenFile < 2 ? invoice(null) : model();
+                // the payment reference (BT-83) was added in #107, with invoice-02; the total line of the timesheet
+                // in #127, with invoice-03
+                if (goldenFile < 3) {
+                    return invoice(goldenFile < 2 ? null : PAYMENT_REFERENCE, PdfTestSupport.timesheetWithoutTotal());
+                }
+                return model();
             }
         },
         CANCELLATION("cancellation") {
@@ -84,7 +88,13 @@ class ZugferdGoldenFileTest {
         REPLACEMENT("replacement") {
             @Override
             Invoice model() throws IOException {
-                return replacement();
+                return replacement(PdfTestSupport.timesheet());
+            }
+
+            @Override
+            Invoice model(int goldenFile) throws IOException {
+                // the total line of the timesheet was added in #127, with replacement-02
+                return goldenFile < 2 ? replacement(PdfTestSupport.timesheetWithoutTotal()) : model();
             }
         };
 
@@ -160,19 +170,18 @@ class ZugferdGoldenFileTest {
 
     /**
      * An invoice with every optional value (the payment reference only in newer golden files): all references, VAT ID and tax number, contact and e-mail of the buyer
-     * and the timesheet. Only one attachment: with several, the EN 16931 rules give two false warnings, and the layer
+     * and the timesheet (the content of the checked-in example timesheet, which changed in #127). Only one attachment: with several, the EN 16931 rules give two false warnings, and the layer
      * rejects the invoice.
      */
-    static Invoice invoice(String paymentReference) throws IOException {
+    static Invoice invoice(String paymentReference, byte[] timesheet) {
         LineItem item = item(new BigDecimal("37.5"));
         return new Invoice(InvoiceType.INVOICE, "1001", LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 2),
                 period(), seller(), buyer(), references(), item, "EUR", Totals.calculate(item),
                 "Zahlbar bis 02.12.2026 ohne Abzug.", paymentReference, null, null, List.of(
-                        new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026",
-                                PdfTestSupport.timesheet())));
+                        new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026", timesheet)));
     }
 
-    /** The cancellation of {@link #invoice(String)}, with a reason. */
+    /** The cancellation of {@link #invoice(String, byte[])}, with a reason. */
     static Invoice cancellation() {
         LineItem item = item(new BigDecimal("-37.5"));
         return new Invoice(InvoiceType.CANCELLATION, "1002", LocalDate.of(2026, 12, 1), null, period(),
@@ -182,10 +191,10 @@ class ZugferdGoldenFileTest {
     }
 
     /**
-     * The invoice that replaces {@link #invoice(String)} after its {@link #cancellation()}: it refers to the
+     * The invoice that replaces {@link #invoice(String, byte[])} after its {@link #cancellation()}: it refers to the
      * cancelled invoice (BG-3) and has the text about it and the cancellation (BT-22).
      */
-    static Invoice replacement() throws IOException {
+    static Invoice replacement(byte[] timesheet) {
         LineItem item = item(new BigDecimal("40"));
         return new Invoice(InvoiceType.INVOICE, "1003", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
                 period(), seller(), buyer(), references(), item, "EUR", Totals.calculate(item),
@@ -193,8 +202,7 @@ class ZugferdGoldenFileTest {
                 new PrecedingInvoice("1001", LocalDate.of(2026, 11, 2)),
                 "Diese Rechnung ersetzt Rechnung 1001 vom 02.11.2026, die mit Stornorechnung 1002 vom 01.12.2026"
                         + " storniert wurde.", List.of(
-                        new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026",
-                                PdfTestSupport.timesheet())));
+                        new Attachment("stundennachweis-2026-10.pdf", "Tätigkeitsnachweis 10/2026", timesheet)));
     }
 
     private static final String PAYMENT_REFERENCE = "Rechnung 1001 vom 02.11.2026";

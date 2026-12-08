@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 
@@ -123,22 +125,30 @@ class ExecutableJarIT {
                 .allSatisfy(entry -> assertThat(LIB.resolve(entry)).isRegularFile());
     }
 
-    /** The example configuration with the counter at 302, and a timesheet in the working directory. */
+    /**
+     * The example configuration with the counter at 302, and a timesheet in the working directory. The first
+     * customer reads the hours from the timesheet ("Summe 37:30").
+     */
     private Path createConfiguration() throws IOException {
         Path configDir = Files.createDirectories(home.resolve("invoices/config"));
         Files.copy(Path.of("examples/config/settings.yaml"), configDir.resolve("settings.yaml"));
-        Files.copy(Path.of("examples/config/customers.yaml"), configDir.resolve("customers.yaml"));
+        String customers = Files.readString(Path.of("examples/config/customers.yaml"));
+        String itemName = "    itemName: Beratungs- und Entwicklungsleistungen";
+        assertThat(customers).contains(itemName);
+        Files.writeString(configDir.resolve("customers.yaml"), customers.replaceFirst(Pattern.quote(itemName),
+                Matcher.quoteReplacement(itemName + "\n    timesheet:\n      hoursPattern: \"Summe {hours}\"")));
         Files.writeString(configDir.resolve("invoice-counter"), "302\n");
         Files.write(workDir.resolve("nachweis.pdf"), TestData.timesheet());
         return configDir;
     }
 
     /**
-     * Creates invoice 302 for October 2026: invoice date other than today (confirmed); references of the example
-     * customer: contract, order number (asked), buyer reference, supplier number.
+     * Creates invoice 302 for October 2026: invoice date other than today (confirmed); the hours from the timesheet
+     * (Enter); references of the example customer: contract, order number (asked), buyer reference, supplier
+     * number.
      */
     private Result createInvoice() throws IOException, InterruptedException {
-        return run(java(), "\n02.11.2026\ny\n\nnachweis.pdf\n37,5\n\n4500012345\n\n\n\n");
+        return run(java(), "\n02.11.2026\ny\n\nnachweis.pdf\n\n\n4500012345\n\n\n\n");
     }
 
     @Test
@@ -149,6 +159,9 @@ class ExecutableJarIT {
 
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output())
+                .contains("ℹ Hours in the timesheet: 37,5 (\"Summe 37:30\")")
+                .contains("Hours [37,5]: ")
+                .contains("37,50 h × 95,00 €")
                 .contains("Contract [Vertrag vom 15.01.2026]: ")
                 .contains("Order number             4500012345")
                 .contains("Creating the invoice …")

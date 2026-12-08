@@ -48,6 +48,7 @@ final class PdfTestSupport {
 
     /** A one-page example timesheet, checked in because a newly created PDF differs on every run. */
     static final String TIMESHEET = "/timesheet/stundennachweis-2026-10.pdf";
+    private static final String TIMESHEET_WITHOUT_TOTAL = "/timesheet/stundennachweis-2026-10-without-total.pdf";
 
     private static ZugferdInvoiceCodec codec;
 
@@ -65,9 +66,21 @@ final class PdfTestSupport {
 
     /** The content of the checked-in example timesheet. */
     static byte[] timesheet() throws IOException {
-        try (InputStream in = PdfTestSupport.class.getResourceAsStream(TIMESHEET)) {
+        return resource(TIMESHEET);
+    }
+
+    /**
+     * The checked-in example timesheet as it was before #127, without the total line: it is embedded in the older
+     * golden files.
+     */
+    static byte[] timesheetWithoutTotal() throws IOException {
+        return resource(TIMESHEET_WITHOUT_TOTAL);
+    }
+
+    private static byte[] resource(String name) throws IOException {
+        try (InputStream in = PdfTestSupport.class.getResourceAsStream(name)) {
             if (in == null) {
-                throw new IOException("test resource not found: " + TIMESHEET);
+                throw new IOException("test resource not found: " + name);
             }
             return in.readAllBytes();
         }

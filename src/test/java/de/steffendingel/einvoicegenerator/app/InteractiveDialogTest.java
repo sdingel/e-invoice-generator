@@ -940,7 +940,7 @@ class InteractiveDialogTest {
 
         @Test
         void listsOnlyTheFilesThatMatchTheFileNamePatternOfTheCustomer() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null, null);
             pdf("Tätigkeitsbericht 2026-09.pdf", 0);
             pdf("Rechnung 2026-10.pdf", 1);
             pdf("tätigkeitsbericht_2026-10.pdf", 2);
@@ -956,7 +956,7 @@ class InteractiveDialogTest {
         @Test
         void theDirectoryOfTheCustomerOverridesTheDirectoryOfTheSettings() throws IOException {
             Path own = Files.createDirectories(homeDir.resolve("Timesheets/beispiel"));
-            timesheet = new TimesheetSelection(own.toString(), null, null, null, null);
+            timesheet = new TimesheetSelection(own.toString(), null, null, null, null, null);
             pdf("neuer.pdf", 0);
             pdf(own, "eigener.pdf", 5, "eigener");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
@@ -980,7 +980,7 @@ class InteractiveDialogTest {
 
         @Test
         void withoutAMatchingFileThePathIsAsked() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null, null);
             pdf("Tätigkeitsbericht 2026-09.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
 
@@ -989,7 +989,7 @@ class InteractiveDialogTest {
                     + "ℹ No timesheet in ~" + File.separator + "Downloads matches \"Tätigkeitsbericht*2026-10*.pdf\".\n"
                     + "Timesheet (PDF): nachweis.pdf\n"
                     + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
-                    + " (timesheet.fileName of beispiel).\n"
+                    + " (timesheet.fileNamePattern of beispiel).\n"
                     + "Continue anyway? [y/N]: y\n"
                     + "Hours: 1\n");
             assertThat(attachment().fileName()).isEqualTo("nachweis.pdf");
@@ -1028,14 +1028,14 @@ class InteractiveDialogTest {
 
         @Test
         void aPathThatDoesNotMatchThePatternIsAskedAgainWhenDeclined() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null, null);
             pdf("Tätigkeitsbericht 2026-10.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "n", "", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Number or path [1]: nachweis.pdf\n"
                     + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
-                    + " (timesheet.fileName of beispiel).\n"
+                    + " (timesheet.fileNamePattern of beispiel).\n"
                     + "Continue anyway? [y/N]: n\n"
                     + "Timesheet (~" + File.separator + "Downloads, newest first):\n"
                     + "  1  Tätigkeitsbericht 2026-10.pdf   " + modified(0) + "\n"
@@ -1046,7 +1046,7 @@ class InteractiveDialogTest {
 
         @Test
         void aPathThatMatchesThePatternIsNoWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null, null);
             timesheetDir = null;
             pdf(workDir, "Tätigkeitsbericht 2026-10.pdf", 0, "");
             ScriptedConsole console = new ScriptedConsole("", "", "", "Tätigkeitsbericht 2026-10.pdf", "1", "");
@@ -1057,7 +1057,7 @@ class InteractiveDialogTest {
 
         @Test
         void checksTheContentOfTheChosenTimesheet() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null, null);
             extractTheText();
             pdf(downloads, "oktober.pdf", 0, "Beispiel\nGMBH Zeitraum: Oktober 2026");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "1", "");
@@ -1069,7 +1069,7 @@ class InteractiveDialogTest {
 
         @Test
         void aMissingTextIsAWarningAndTheTimesheetIsAskedAgainWhenDeclined() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "{from:MMMM yyyy}"), null, null, null);
             extractTheText();
             pdf(downloads, "september.pdf", 0, "Beispiel GmbH, September 2026");
             pdf(downloads, "oktober.pdf", 1, "Beispiel GmbH, Oktober 2026");
@@ -1085,7 +1085,7 @@ class InteractiveDialogTest {
 
         @Test
         void aMissingTextCanBeConfirmed() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "Projekt X"), null, null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH", "Projekt X"), null, null, null);
             extractTheText();
             pdf(downloads, "bericht.pdf", 0, "Muster AG");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
@@ -1099,21 +1099,21 @@ class InteractiveDialogTest {
 
         @Test
         void allWarningsAreConfirmedTogether() {
-            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null, null);
             extractTheText();
             ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "1", "");
 
             assertThat(run(console)).isEqualTo(Outcome.CREATED);
             assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
                     + "⚠ The file name \"nachweis.pdf\" does not match \"Tätigkeitsbericht*2026-10*.pdf\""
-                    + " (timesheet.fileName of beispiel).\n"
+                    + " (timesheet.fileNamePattern of beispiel).\n"
                     + "⚠ The timesheet does not contain \"Beispiel GmbH\".\n"
                     + "Continue anyway? [y/N]: y\n");
         }
 
         @Test
         void aTimesheetWithoutTextIsAWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null, null);
             textExtractor = pdf -> " \n";
             pdf("scan.pdf", 0);
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
@@ -1125,7 +1125,7 @@ class InteractiveDialogTest {
 
         @Test
         void aTimesheetWhoseTextCannotBeReadIsAWarning() throws IOException {
-            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null);
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), null, null, null);
             textExtractor = pdf -> {
                 throw new InvoiceValidationException("the PDF is password-protected");
             };
@@ -1139,7 +1139,7 @@ class InteractiveDialogTest {
 
         @Test
         void withoutTextsToCheckTheTextIsNotExtracted() throws IOException {
-            timesheet = new TimesheetSelection(null, PATTERN, null, null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, null, null, null, null);
             textExtractor = pdf -> {
                 throw new AssertionError("the text must not be extracted");
             };
@@ -1151,7 +1151,7 @@ class InteractiveDialogTest {
         @Test
         void theTimesheetIsChosenTheSameWayInADryRun() throws IOException {
             dryRun = true;
-            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null);
+            timesheet = new TimesheetSelection(null, PATTERN, List.of("Beispiel GmbH"), null, null, null);
             extractTheText();
             pdf(downloads, "Tätigkeitsbericht 2026-10.pdf", 0, "Muster AG");
             ScriptedConsole console = new ScriptedConsole("", "", "", "", "y", "1", "");
@@ -1160,6 +1160,289 @@ class InteractiveDialogTest {
             assertThat(console.transcript()).contains("⚠ The timesheet does not contain \"Beispiel GmbH\".");
             assertThat(dryRuns).singleElement().satisfies(prepared -> assertThat(
                     prepared.invoice().attachments().get(0).fileName()).isEqualTo("Tätigkeitsbericht 2026-10.pdf"));
+        }
+    }
+
+    @Nested
+    class HoursFromTheTimesheet {
+
+        private static final String HOURS_PATTERN = "Summe {hours}";
+
+        @BeforeEach
+        void configureThePattern() {
+            timesheet = new TimesheetSelection(null, null, null, HOURS_PATTERN, null, null);
+            // the stand-in extracts the text after "%PDF-1.7 "
+            textExtractor = pdf -> new String(pdf, StandardCharsets.UTF_8).substring("%PDF-1.7 ".length());
+        }
+
+        private void timesheetText(String text) throws IOException {
+            Files.writeString(workDir.resolve("nachweis.pdf"), "%PDF-1.7 " + text);
+        }
+
+        private BigDecimal quantity() {
+            assertThat(generated).hasSize(1);
+            return generated.get(0).invoice().item().quantity();
+        }
+
+        @Test
+        void theHoursFoundAreTheDefaultAndEnterTakesThem() throws IOException {
+            timesheetText("Stundennachweis 10/2026\nSumme\n37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "ℹ Hours in the timesheet: 37,5 (\"Summe 37:30\")\n"
+                    + "Hours [37,5]: \n"
+                    + DialogSupport.LINE + "\nInvoice no. 304").doesNotContain("⚠");
+            assertThat(quantity()).isEqualByComparingTo("37.5");
+        }
+
+        @ParameterizedTest(name = "\"{0}\" → [{1}]")
+        @CsvSource(delimiter = '|', value = {"Summe 40|40", "Summe 37.25|37,25", "Summe 37,5|37,5", "Summe 8:06|8,1"})
+        void theDefaultIsShownInTheInputFormat(String text, String shown) throws IOException {
+            timesheetText(text);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ Hours in the timesheet: " + shown + " (\"" + text + "\")\n"
+                    + "Hours [" + shown + "]: \n");
+        }
+
+        @Test
+        void theDefaultUsesTheDecimalSeparatorOfTheFormat() throws IOException {
+            format = new DisplayFormat(null, null, null, null, "#,##0.0#", null, ".", ",");
+            timesheetText("Summe 37,5");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Hours [37.5]: \n");
+        }
+
+        @Test
+        void otherHoursHaveToBeConfirmedAndAreAskedAgainWhenDeclined() throws IOException {
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "40", "", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Hours [37,5]: 40\n"
+                    + "⚠ 40,00 hours differ from the 37,50 hours in the timesheet.\n"
+                    + "Continue anyway? [y/N]: \n"
+                    + "Hours [37,5]: \n"
+                    + DialogSupport.LINE + "\nInvoice no. 304");
+            assertThat(quantity()).isEqualByComparingTo("37.5");
+        }
+
+        @Test
+        void otherHoursCanBeConfirmed() throws IOException {
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "40", "y", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(quantity()).isEqualByComparingTo("40");
+        }
+
+        @Test
+        void theSameHoursTypedDifferentlyAreNoWarning() throws IOException {
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,50", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).doesNotContain("⚠");
+            assertThat(quantity()).isEqualByComparingTo("37.5");
+        }
+
+        @Test
+        void bothWarningsAreConfirmedTogether() throws IOException {
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "375", "y", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Hours [37,5]: 375\n"
+                    + "⚠ 375,00 hours differ from the 37,50 hours in the timesheet.\n"
+                    + "⚠ 375,00 hours are more than 200,00 hours in one billing period.\n"
+                    + "Continue anyway? [y/N]: y\n");
+            assertThat(quantity()).isEqualByComparingTo("375");
+        }
+
+        @Test
+        void aDefaultOfMoreThanTwoHundredHoursHasToBeConfirmed() throws IOException {
+            timesheetText("Summe 210");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "n", "21", "y", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Hours [210]: \n"
+                    + "⚠ 210,00 hours are more than 200,00 hours in one billing period.\n"
+                    + "Continue anyway? [y/N]: n\n"
+                    + "Hours [210]: 21\n"
+                    + "⚠ 21,00 hours differ from the 210,00 hours in the timesheet.\n"
+                    + "Continue anyway? [y/N]: y\n");
+            assertThat(quantity()).isEqualByComparingTo("21");
+        }
+
+        @Test
+        void withoutAMatchThereIsANoteAndNoDefault() throws IOException {
+            timesheetText("Stundennachweis 10/2026\nGesamt 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "ℹ No hours found in the timesheet (\"Summe {hours}\").\n"
+                    + "Hours: \n"
+                    + "  Please enter a positive number")
+                    .doesNotContain("⚠");
+            assertThat(quantity()).isEqualByComparingTo("37.5");
+        }
+
+        @Test
+        void theSameHoursFoundSeveralTimesAreOneDefault() throws IOException {
+            timesheetText("Seite 1 Summe 37.5\nSeite 2 Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ Hours in the timesheet: 37,5 (\"Summe 37.5\")\n"
+                    + "Hours [37,5]: \n");
+        }
+
+        @Test
+        void differentHoursAreANoteAndNoDefault() throws IOException {
+            timesheetText("Woche 1 Summe 10\nSumme 37,5\nSumme 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ Different hours in the timesheet: \"Summe 10\", \"Summe 37,5\".\n"
+                    + "Hours: 37,5\n").doesNotContain("⚠");
+        }
+
+        @ParameterizedTest(name = "\"{0}\" is not used")
+        @CsvSource(delimiter = '|', value = {
+                "Summe 37:10|37:10|more than two decimals",
+                "Summe 37.255|37.255|more than two decimals",
+                "Summe 37:75|37:75|the minutes must be less than 60",
+                "Summe 0:00|0:00|the hours must be positive",
+                "Summe 0|0|the hours must be positive"})
+        void hoursThatCannotBeTypedAreANoteAndNoDefault(String text, String value, String reason) throws IOException {
+            timesheetText(text);
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ Hours in the timesheet: " + value + " (\"" + text
+                    + "\"), not used: " + reason + ".\n"
+                    + "Hours: 37\n").doesNotContain("⚠");
+        }
+
+        @Test
+        void theDecimalsOfTheHoursFormatLimitTheDefault() throws IOException {
+            format = new DisplayFormat(null, null, null, null, "#,##0.0", null, null, null);
+            timesheetText("Summe 37.25");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("ℹ Hours in the timesheet: 37.25 (\"Summe 37.25\"), not used:"
+                    + " more than one decimal.\nHours: 37,5\n");
+        }
+
+        @Test
+        void aTextThatCannotBeExtractedIsANote() {
+            textExtractor = pdf -> {
+                throw new InvoiceValidationException("the PDF is password-protected");
+            };
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "ℹ The hours cannot be read from the timesheet: the PDF is password-protected.\n"
+                    + "Hours: 37,5\n").doesNotContain("⚠");
+        }
+
+        @Test
+        void aTimesheetWithoutTextIsANote() throws IOException {
+            timesheetText(" \n");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "ℹ The timesheet contains no text that can be read (e.g. a scan), so the hours cannot be read"
+                    + " from it.\nHours: 37,5\n").doesNotContain("⚠");
+        }
+
+        @Test
+        void withMustContainATextThatCannotBeExtractedIsOnlyTheWarning() {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), HOURS_PATTERN, null, null);
+            textExtractor = pdf -> {
+                throw new InvoiceValidationException("the PDF is password-protected");
+            };
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("⚠ The content of the timesheet cannot be checked: the PDF is"
+                    + " password-protected.\nContinue anyway? [y/N]: y\nHours: 37,5\n").doesNotContain("ℹ");
+        }
+
+        @Test
+        void theTextIsExtractedOnceForBothChecks() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), HOURS_PATTERN, null, null);
+            timesheetText("Beispiel GmbH Summe 8");
+            List<byte[]> extracted = new ArrayList<>();
+            PdfTextExtractor extractor = textExtractor;
+            textExtractor = pdf -> {
+                extracted.add(pdf);
+                return extractor.extractText(pdf);
+            };
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(extracted).hasSize(1);
+            assertThat(quantity()).isEqualByComparingTo("8");
+        }
+
+        @Test
+        void theHoursAreReadFromTheTimesheetThatIsFinallyChosen() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), HOURS_PATTERN, null, null);
+            Files.writeString(workDir.resolve("muster.pdf"), "%PDF-1.7 Muster AG Summe 10");
+            timesheetText("Beispiel GmbH Summe 20");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "muster.pdf", "n", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\n"
+                    + "ℹ Hours in the timesheet: 20 (\"Summe 20\")\n"
+                    + "Hours [20]: \n").doesNotContain("Summe 10");
+            assertThat(quantity()).isEqualByComparingTo("20");
+            assertThat(attachment().fileName()).isEqualTo("nachweis.pdf");
+        }
+
+        @Test
+        void theHoursOfAConfirmedTimesheetAreUsed() throws IOException {
+            timesheet = new TimesheetSelection(null, null, List.of("Beispiel GmbH"), HOURS_PATTERN, null, null);
+            timesheetText("Muster AG Summe 10");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "y", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Continue anyway? [y/N]: y\n"
+                    + "ℹ Hours in the timesheet: 10 (\"Summe 10\")\n"
+                    + "Hours [10]: \n");
+        }
+
+        @Test
+        void withoutAPatternTheHoursAreAskedAsBefore() throws IOException {
+            timesheet = TimesheetSelection.NONE;
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "37,5", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Timesheet (PDF): nachweis.pdf\nHours: 37,5\n")
+                    .doesNotContain("ℹ");
+        }
+
+        @Test
+        void theDefaultIsTheSameInADryRun() throws IOException {
+            dryRun = true;
+            timesheetText("Summe 37:30");
+            ScriptedConsole console = new ScriptedConsole("", "", "", "nachweis.pdf", "", "");
+
+            assertThat(run(console)).isEqualTo(Outcome.CREATED);
+            assertThat(console.transcript()).contains("Hours [37,5]: \n");
+            assertThat(dryRuns).singleElement().satisfies(prepared -> assertThat(prepared.invoice().item().quantity())
+                    .isEqualByComparingTo("37.5"));
         }
     }
 

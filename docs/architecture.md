@@ -628,8 +628,8 @@ de.steffendingel.einvoicegenerator
 ├── business/     # business layer: InvoiceService, InvoiceFactory, Customer, ConfiguredReferences (with <ask>),
 │                 # InvoiceRequest, PreparedInvoice, archive (InvoiceArchive, FileInvoiceArchive,
 │                 # FileNameTemplate), invoice number counter, PaymentNote, PaymentReference, CancellationNote,
-│                 # TimesheetLabel, TextTemplate, TimesheetSelection (with PeriodPattern)
-└── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, TimesheetQuestion,
+│                 # TimesheetLabel, TextTemplate, TimesheetSelection (with PeriodPattern, HoursPattern)
+└── app/          # App (wiring), AppInfo, invoice and cancellation dialogs, TimesheetQuestion, HoursQuestion,
                   # Console/JLineConsole, ConfigLoader with Settings, HomePaths, ConfigException
 ```
 
@@ -757,10 +757,10 @@ Further design decisions:
   the default, `-` leaves an optional value out.
 - **Plausibility of invoice date, billing period and hours:** only warnings, because an unusual value can be
   intended (e.g. a late invoice). Declining asks for the value again instead of aborting. The limits are
-  fixed constants in `InteractiveDialog`, not settings: invoice date other than today; billing period ending
+  fixed constants in `InteractiveDialog` and `HoursQuestion`, not settings: invoice date other than today; billing period ending
   after the invoice date; billing period starting more than 50 days before the invoice date (invoices are
   normally created at the start of the following month, so this catches a wrongly chosen month); more than
-  200 hours (#107; e.g. "375" typed for "37,5").
+  200 hours (#107; e.g. "375" typed for "37,5"; also for a default taken from the timesheet with Enter).
 - **Dates in the order of the numbers** (#107): invoices and cancellations share the counter, so their dates must
   follow the order of the numbers. Both dialogs load the stored invoice or cancellation with the previous number
   (next number − 1, `InvoiceService.findPrevious`) before they ask for the date; a date before its date is a
@@ -768,18 +768,41 @@ Further design decisions:
   file is mentioned once, before the question). The same in a dry run. All warnings about one date are shown
   together and confirmed with one question.
 - **Choosing the timesheet** (#116): the dialog asks for the timesheet before the hours, after the check for
-  double billing and the question about a replacement, so that the billing period is known (and a later issue,
-  #127, can take the hours from the timesheet). `TimesheetQuestion` (`app`) does the file system work: the
+  double billing and the question about a replacement, so that the billing period is known and the hours can be
+  taken from the timesheet (#127). `TimesheetQuestion` (`app`) does the file system work: the
   directory is `timesheet.directory` of the customer or `timesheetDir` of `settings.yaml` (both resolved by
   `ConfigLoader`, not checked for existence: a missing directory, e.g. an unmounted drive, is only a note in the
   dialog). It lists the PDF files directly in it (by the extension `.pdf` in any case; no subdirectories, no
-  hidden files such as macOS's `._` files) that match `timesheet.fileName`, newest first by last modification
+  hidden files such as macOS's `._` files) that match `timesheet.fileNamePattern`, newest first by last modification
   (in the time zone of the system), at most 10; Enter takes the newest, a number another one, and any other
   input is a path as before (with Tab completion). Without a directory or a matching file it asks for the path.
   A path entered by hand that does not match the pattern, a missing text of `timesheet.mustContain` and a PDF
   whose text cannot be checked (no text, e.g. a scan, or not readable) are warnings, shown together and
   confirmed with one question; declining asks for the timesheet again, with the list. The text is extracted only
-  if there is something to check. The same in a dry run.
+  if `mustContain` or `hoursPattern` needs it, once per chosen file, and is passed on with the timesheet that is
+  finally confirmed. The same in a dry run. The key was called `fileName` until #127; it was renamed to
+  `fileNamePattern` (no special message for the old name, it is an unknown key) so that it is not confused with
+  `fileName` of `settings.yaml`, the template of the invoice file name.
+- **Hours from the timesheet** (#127): `timesheet.hoursPattern` (optional) locates the total in the text of the
+  timesheet, e.g. `"Insgesamt Gebucht: {hours}"` (an export of a time tracking tool, decimal hours with a point)
+  or `"Summe {hours}"` (hours:minutes). `HoursPattern` (`business`) checks it when `customers.yaml` is loaded
+  (exactly one `{hours}`, no other placeholder, text besides it, because a bare `{hours}` would match every
+  number) and finds every match: the text around `{hours}` is matched with whitespace as `\s+` (Unicode,
+  including non-breaking spaces and line breaks; PDFBox may put the total on a line of its own), case-insensitive,
+  on the NFC-normalized text, i.e. like `mustContain`, but as a regular expression, so that the text found can be
+  shown as it is written. `{hours}` accepts `37`, `37.5`, `37,5` and `37:30`, independent of `displayFormat`
+  (the timesheet is written by another program); without a thousands separator `.` and `,` are unambiguous. The
+  number must not continue before or after the match (no "37" taken from "137" or "37.5.1"). `h:mm` is converted
+  exactly (`BigDecimal` division without rounding; e.g. 37:10 has no finite decimal and is not used).
+  `HoursQuestion` (`app`) makes it the default of the hours only if it could be typed in the dialog (at most the
+  decimals of the hours input, positive, minutes below 60); several matches with the same value are one (the
+  total is repeated on every page of a multi-page export), different values, nothing found or a text that
+  cannot be read (only if `mustContain` has not already warned about it) are a note and there is no default. The
+  default is never used silently: the line with the value and the text it was found in comes before the question,
+  and hours that differ from it are a warning, confirmed together with the plausibility warning. The checked-in
+  test timesheet got a total line for this, so `ExecutableJarIT` takes the default end to end; the older golden
+  files still embed the timesheet without it (`stundennachweis-2026-10-without-total.pdf`), new golden files
+  were added for the new one.
 - **Patterns of the timesheet selection:** `TimesheetSelection` (`business`, part of `Customer`) holds and checks
   the configuration; `PeriodPattern` parses `{from:<pattern>}` and `{to:<pattern>}`, which, unlike the
   placeholders of `TextTemplate`, take a pattern: the texts must match what other programs write (e.g.
