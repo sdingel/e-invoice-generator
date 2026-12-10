@@ -27,13 +27,13 @@ import org.junit.jupiter.api.Test;
  * Checks the license files of the download next to {@code lib/}: the NOTICE files of all libraries are in
  * {@code NOTICE}, every library is in {@code THIRD-PARTY.txt}, and {@code licenses/} is complete.
  * Runs after the package phase (maven-failsafe-plugin), because it reads the library JARs in
- * {@code target/lib/}. See "Licenses" in docs/architecture.md.
+ * {@code target/dist/lib/}. See "Licenses" in docs/architecture.md.
  */
 class LicenseFilesIT {
 
-    private static final Path TARGET = Path.of("target");
-    private static final Path LIB = TARGET.resolve("lib");
-    private static final Path LICENSES = TARGET.resolve("licenses");
+    private static final Path DIST = Path.of("target", "dist");
+    private static final Path LIB = DIST.resolve("lib");
+    private static final Path LICENSES = DIST.resolve("licenses");
     private static final String OWN_JAR = "e-invoice-generator-" + AppInfo.VERSION + ".jar";
 
     /** A NOTICE file at any place in a JAR, e.g. META-INF/NOTICE, META-INF/NOTICE.md, NOTICE */
@@ -95,7 +95,7 @@ class LicenseFilesIT {
      * heading. A section is: separator line, "Libraries: a, b", separator line, text.
      */
     private static Map<String, Set<String>> noticesInNoticeFile() throws IOException {
-        String[] parts = SECTION_SEPARATOR.split(Files.readString(TARGET.resolve("NOTICE")));
+        String[] parts = SECTION_SEPARATOR.split(Files.readString(DIST.resolve("NOTICE")));
         assertThat(parts.length % 2).as("NOTICE: every section has a heading between two separator lines").isEqualTo(1);
         Map<String, Set<String>> sections = new TreeMap<>();
         for (int i = 1; i < parts.length; i += 2) {
@@ -136,7 +136,7 @@ class LicenseFilesIT {
     @Test
     void thirdPartyOverviewListsEveryLibrary() throws IOException {
         Set<String> listed = new TreeSet<>();
-        Matcher matcher = THIRD_PARTY_COORDINATES.matcher(Files.readString(TARGET.resolve("THIRD-PARTY.txt")));
+        Matcher matcher = THIRD_PARTY_COORDINATES.matcher(Files.readString(DIST.resolve("THIRD-PARTY.txt")));
         while (matcher.find()) {
             listed.add(matcher.group(2) + "-" + matcher.group(3)); // artifactId-version, the JAR name
         }
@@ -172,7 +172,7 @@ class LicenseFilesIT {
 
     @Test
     void ownLicenseIsShippedAndTheSameAsTheApacheLicenseText() {
-        assertThat(TARGET.resolve("LICENSE")).hasSameTextualContentAs(Path.of("LICENSE"));
+        assertThat(DIST.resolve("LICENSE")).hasSameTextualContentAs(Path.of("LICENSE"));
         assertThat(LICENSES.resolve("Apache-2.0.txt")).hasSameTextualContentAs(Path.of("LICENSE"));
     }
 }

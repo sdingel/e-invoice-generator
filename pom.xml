@@ -6,14 +6,19 @@
 
     <groupId>de.steffendingel</groupId>
     <artifactId>e-invoice-generator</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>${revision}</version>
     <name>E-Invoice Generator</name>
     <url>https://github.com/sdingel/e-invoice-generator</url>
 
     <properties>
+        <!-- The version is set only here: snapshots carry the default, a release build sets it with
+             -Drevision=1.0.0 (see "Build and packaging" in docs/architecture.md) -->
+        <revision>1.0.0-SNAPSHOT</revision>
         <java.version>17</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Staging directory of the download: everything in it, and only that, goes into the distribution ZIP -->
+        <dist.directory>${project.build.directory}/dist</dist.directory>
 
         <!-- Dependencies -->
         <pdfbox.version>3.0.8</pdfbox.version>
@@ -48,6 +53,7 @@
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
         <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
         <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
+        <maven-assembly-plugin.version>3.7.1</maven-assembly-plugin.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
         <license-maven-plugin.version>2.10.1</license-maven-plugin.version>
@@ -260,14 +266,14 @@
                 </executions>
             </plugin>
             <!-- Executable JAR with our own classes only, named like an artifact from a Maven repository and
-                 placed next to the libraries: target/lib/e-invoice-generator-<version>.jar. Its manifest lists
+                 placed next to the libraries: target/dist/lib/e-invoice-generator-<version>.jar. Its manifest lists
                  the libraries as Class-Path (relative to the JAR, so without a directory) -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>${maven-jar-plugin.version}</version>
                 <configuration>
-                    <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                    <outputDirectory>${dist.directory}/lib</outputDirectory>
                     <archive>
                         <manifest>
                             <mainClass>de.steffendingel.einvoicegenerator.app.App</mainClass>
@@ -276,7 +282,7 @@
                     </archive>
                 </configuration>
             </plugin>
-            <!-- The unchanged library JARs in the same directory as our JAR: target/lib/. They keep their
+            <!-- The unchanged library JARs in the same directory as our JAR: target/dist/lib/. They keep their
                  license and notice files, signatures and service registrations -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -291,12 +297,12 @@
                         </goals>
                         <configuration>
                             <includeScope>runtime</includeScope>
-                            <outputDirectory>${project.build.directory}/lib</outputDirectory>
+                            <outputDirectory>${dist.directory}/lib</outputDirectory>
                         </configuration>
                     </execution>
                 </executions>
             </plugin>
-            <!-- Start scripts, README.txt, license files, NOTICE and the examples next to lib/: target/ then
+            <!-- Start scripts, README.txt, license files, NOTICE and the examples next to lib/: target/dist/ then
                  contains everything to run and pass on the tool. The scripts and README.txt are filtered, so that
                  they know the version (the scripts the name of the JAR). Only @...@ is replaced, because the bash
                  script uses ${...} itself; the license texts are not filtered (they contain @ in e-mail
@@ -319,7 +325,7 @@
                             <goal>copy-resources</goal>
                         </goals>
                         <configuration>
-                            <outputDirectory>${project.build.directory}</outputDirectory>
+                            <outputDirectory>${dist.directory}</outputDirectory>
                             <useDefaultDelimiters>false</useDefaultDelimiters>
                             <delimiters>
                                 <delimiter>@</delimiter>
@@ -364,7 +370,7 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- Third-party overview target/THIRD-PARTY.txt (library, version, license, URL) for the download,
+            <!-- Third-party overview target/dist/THIRD-PARTY.txt (library, version, license, URL) for the download,
                  and the check that every library has an allowed license. The POMs name the same license in
                  many ways; licenseMerges maps them to one name each. Only libraries that are shipped (runtime),
                  not the test libraries. See "Licenses" in docs/architecture.md -->
@@ -380,7 +386,7 @@
                             <goal>add-third-party</goal>
                         </goals>
                         <configuration>
-                            <outputDirectory>${project.build.directory}</outputDirectory>
+                            <outputDirectory>${dist.directory}</outputDirectory>
                             <!-- Only in the download, not in our JAR -->
                             <addOutputDirectoryAsResourceDir>false</addOutputDirectoryAsResourceDir>
                             <excludedScopes>test,provided,system</excludedScopes>
@@ -405,6 +411,32 @@
                                 <licenseMerge>LGPL-2.1-or-later|GNU Lesser General Public License (LGPL), version 2.1 or later</licenseMerge>
                                 <licenseMerge>GPL-3.0-or-later|GNU General Public License, version 3 (GPL-3.0)</licenseMerge>
                             </licenseMerges>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- The download target/e-invoice-generator-<version>.zip: all of target/dist/ below the top-level
+                 directory e-invoice-generator-<version>/, the Linux start script executable (see
+                 src/assembly/distribution.xml). Declared after the plugins above, so that it runs after them in
+                 the package phase. Not attached: nothing is deployed to a Maven repository -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>${maven-assembly-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>distribution-zip</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>src/assembly/distribution.xml</descriptor>
+                            </descriptors>
+                            <finalName>${project.artifactId}-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
                         </configuration>
                     </execution>
                 </executions>

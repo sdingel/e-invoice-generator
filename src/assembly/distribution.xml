@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The distribution ZIP: everything in target/dist/ below one top-level directory named like the ZIP
+     (e-invoice-generator-<version>/). The list of files exists only in the POM (what the plugins write to
+     target/dist/), not here. See "Build and packaging" in docs/architecture.md -->
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <id>distribution</id>
+    <formats>
+        <format>zip</format>
+    </formats>
+    <includeBaseDirectory>true</includeBaseDirectory>
+    <baseDirectory>${project.artifactId}-${project.version}</baseDirectory>
+    <fileSets>
+        <fileSet>
+            <directory>${dist.directory}</directory>
+            <outputDirectory>/</outputDirectory>
+            <excludes>
+                <exclude>e-invoice-generator</exclude>
+            </excludes>
+            <fileMode>0644</fileMode>
+            <directoryMode>0755</directoryMode>
+        </fileSet>
+        <!-- The Linux start script is executable after unpacking, without chmod +x -->
+        <fileSet>
+            <directory>${dist.directory}</directory>
+            <outputDirectory>/</outputDirectory>
+            <includes>
+                <include>e-invoice-generator</include>
+            </includes>
+            <fileMode>0755</fileMode>
+        </fileSet>
+    </fileSets>
+</assembly>
