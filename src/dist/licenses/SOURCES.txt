@@ -18,8 +18,15 @@ veraPDF                             core-jakarta-*.jar,              MPL-2.0 (or
                                     validation-model-jakarta-*.jar,
                                     verapdf-xmp-core-jakarta-*.jar
 GNU FreeFont (FreeSans.ttf,         library-*.jar (Mustang)          GPL-3.0-or-later    https://www.gnu.org/software/freefont/
-inside the Mustang library)                                          with font           (source files: https://ftp.gnu.org/gnu/freefont/)
-                                                                     exception
+inside the Mustang library)                                          with font           (source files: https://ftp.gnu.org/gnu/freefont/,
+                                                                     exception           release 20100919: freefont-sfd-20100919.tar.gz)
+
+Every release of the E-Invoice Generator has a second download next to the application, with the source
+code of the LGPL and GPL components above (the sources JARs of Openhtmltopdf and the FreeFont sources),
+for exactly the versions included:
+
+  e-invoice-generator-<version>-third-party-sources.zip
+  on https://github.com/sdingel/e-invoice-generator/releases (the release of this version)
 
 The exact versions are listed in THIRD-PARTY.txt. For every library, Maven Central also has the source
 code of exactly the version included here, as a sources JAR:
