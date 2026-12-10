@@ -32,21 +32,12 @@ jobs:
       - name: Build and test
         run: mvn --batch-mode --no-transfer-progress verify
 
-      # Download on the page of the workflow run: lib/ with the JAR and the libraries, the start scripts
-      # for Linux and Windows, README.txt, the examples (configuration and built-in template) and the
-      # license files (LICENSE, NOTICE, THIRD-PARTY.txt, licenses/)
+      # Download on the page of the workflow run: the distribution ZIP built by Maven
+      # (e-invoice-generator-<version>.zip, see "Build and packaging" in docs/architecture.md). Uploaded
+      # as it is (archive: false), so the download is the ZIP itself and named like it, not a ZIP in a ZIP.
       - name: Provide the application as download
         uses: actions/upload-artifact@v7
         with:
-          name: e-invoice-generator
-          path: |
-            target/lib/
-            target/e-invoice-generator
-            target/e-invoice-generator.cmd
-            target/README.txt
-            target/examples/
-            target/LICENSE
-            target/NOTICE
-            target/THIRD-PARTY.txt
-            target/licenses/
+          path: target/e-invoice-generator-*.zip
+          archive: false
           if-no-files-found: error

@@ -1027,7 +1027,10 @@ The tool is used by a single person on a single computer. Therefore (#105):
 
 - Java 17 is the minimum version (compiler `release` 17, enforcer, CI). JLine is used in its `jdk11`
   variant, without the FFM terminal classes for Java 22, so every class in the JAR runs on Java 17.
-- Name, version and project URL are defined only in `pom.xml`. Maven filters them into
+- Name, version and project URL are defined only in `pom.xml`. The version is `${revision}` with the default
+  `1.0.0-SNAPSHOT` in the properties (CI-friendly versions of Maven); a release build sets it with
+  `-Drevision=1.0.0` (#27). The `flatten-maven-plugin`, which writes the resolved version into the installed POM,
+  is not needed, because nothing is deployed to a Maven repository. Maven filters them into
   `app.properties` next to `AppInfo` in `app` (own directory `src/main/resources-filtered/`, because filtering would damage the
   fonts and the `${…}` expressions of the templates); `AppInfo` reads them. The file is written in
   ISO-8859-1 (`propertiesEncoding` of the `maven-resources-plugin`), the encoding that
@@ -1041,7 +1044,20 @@ The tool is used by a single person on a single computer. Therefore (#105):
 - The start scripts lie next to `lib/` and are filtered by Maven, which writes the version into the
   name of the JAR. Only `@…@` is replaced, because the bash script uses `${…}` itself. A wildcard was
   not used, so that a JAR of another version left in `lib/` cannot be started by mistake.
-- The download (`target/` without the build output, and the artifact of the CI) contains next to `lib/`:
+- **Staging directory and ZIP** (#132): all files of the download are written to `target/dist/` (property
+  `dist.directory`; the JAR, the libraries, the resources and the license plugin write there instead of directly
+  into `target/`). The path is fixed and without the version, so tests, scripts and documentation can name it:
+  `target/dist/e-invoice-generator` starts the tool after `mvn verify`. The `maven-assembly-plugin` (package
+  phase, declared after the other plugins of that phase, so that it runs last) packs all of `target/dist/` into
+  `target/e-invoice-generator-<version>.zip` (`src/assembly/distribution.xml`), below the top-level directory
+  `e-invoice-generator-<version>/` named like the ZIP. The list of files exists in one place only, what the
+  plugins write to `target/dist/`; the descriptor takes the whole directory. The Linux start script gets mode
+  0755 in the ZIP, so it needs no `chmod +x` after unpacking; the other files get 0644. The ZIP is not attached
+  to the project (`attach` false), as nothing is deployed. The CI uploads the ZIP itself (`upload-artifact` with
+  `archive: false`), so the download is named like the file and is not a ZIP in a ZIP; the release (#27) uses the
+  same file. "Extract All" in the Windows Explorer proposes a folder named like the ZIP, which leads to a nested
+  directory of the same name; `README.md` points this out.
+- The download (`target/dist/`, and the ZIP) contains next to `lib/`:
   the start scripts; `README.txt` (`src/dist/README.txt`, filtered with `@…@` for name, version and URL;
   short on purpose, with first steps and a link to `README.md`, so that it need not be kept in step with
   it); `examples/config/` (copied unchanged from `examples/config/`, the same path as in the repository, so
@@ -1062,7 +1078,9 @@ The tool is used by a single person on a single computer. Therefore (#105):
 - `*IT` tests (Failsafe) run against the finished JAR: help, version, the start script of the current
   system, a complete run to a valid e-invoice, and that every `Class-Path` entry exists in `lib/`. The start script test also covers the filtered JAR name.
   `LicenseFilesIT` checks the license files of the download (see Licenses), `DistributionFilesIT`
-  `README.txt` and the examples.
+  `README.txt` and the examples, `DistributionZipIT` the ZIP: every entry lies below the top-level directory, it
+  contains exactly the files of `target/dist/` (with the same content), and the start script is executable
+  (read with the Unix permissions of zipfs, `enablePosixFileAttributes`).
 
 ### Windows
 
@@ -1086,7 +1104,7 @@ veraPDF, which is dual-licensed GPL-3.0 or MPL-2.0 and used under MPL-2.0) and L
 - **`NOTICE`** (`src/dist/NOTICE`): the NOTICE files of all library JARs, unchanged (Apache 2.0 §4(d)
   requires them to be passed on; the others are included for completeness), grouped by identical text,
   each section headed by the libraries containing it. It is written by hand, because no plugin collects
-  NOTICE files from JARs. `LicenseFilesIT` compares it with the JARs in `target/lib/` (whitespace does not
+  NOTICE files from JARs. `LicenseFilesIT` compares it with the JARs in `target/dist/lib/` (whitespace does not
   count): a NOTICE that is missing or changed by an update, a section that no JAR contains any more and a
   wrong list of libraries fail the build, and the message names the JAR entry to copy from.
 - **`licenses/`** (`src/dist/licenses/`, not filtered): the full texts of the licenses that are referenced
