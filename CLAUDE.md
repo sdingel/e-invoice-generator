@@ -56,11 +56,21 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
   go through a branch and a pull request; there is no special rule for their subject line, just a
   meaningful description. Approved special cases:
   - Changes to this file (`CLAUDE.md`).
+  - Raising the version after a release (see "Releasing" in `README.md`): one pull request per release that sets
+    the next snapshot version in `pom.xml` and renames the section "Unreleased" in `CHANGELOG.md` to the version
+    with its date (including the line "Updated libraries", if the release notes have it), followed by a new,
+    empty "Unreleased".
   - Dependabot pull requests (`.github/dependabot.yml`). They keep their own branch names (`dependabot/*`)
     and commit subjects (prefix `[deps]`). Only the user merges them, with a merge commit as usual; no
     auto-merge. If one fails, commit the fix directly on its `dependabot/*` branch, also with the prefix
     `[deps]`. Dependabot then stops rebasing the branch; resolve conflicts by merging `main`, never by
     force-pushing.
+- **`CHANGELOG.md`:** every pull request of an issue adds or updates its entry in the section "Unreleased" at
+  the top. Essential changes get a short sentence with the issue link
+  (`[#12](https://github.com/sdingel/e-invoice-generator/issues/12)`); minor ones are grouped in one entry, e.g.
+  "Minor improvements in the invoice validation process (#150, #151, #160)", with every issue linked. Library
+  updates (Dependabot) get no entry: the release job adds the line "Updated libraries" itself. The section
+  becomes the release notes (see "Releasing" in `README.md`).
 - When an issue is completely implemented and all open questions to the user are resolved, create the
   pull request without being asked.
 - The pull request closes its issue automatically: put `Closes #12` in the description. If the pull
@@ -77,7 +87,8 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
 
 - Build and test: `mvn verify` (runs the tests and the enforcer rules, builds the JAR and the libraries in
   `target/dist/lib/` and the start scripts and license files from `src/dist/` in `target/dist/`, packs `target/dist/`
-  into `target/e-invoice-generator-<version>.zip`, then runs the `*IT` tests against the JAR and the ZIP); unit tests
+  into `target/e-invoice-generator-<version>.zip` and the LGPL/GPL sources into
+  `target/e-invoice-generator-<version>-third-party-sources.zip`, then runs the `*IT` tests against the JAR and the ZIP); unit tests
   only: `mvn test`
 - Application (dialog): `target/dist/e-invoice-generator` after `mvn verify`, or
   `mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App`

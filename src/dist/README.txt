@@ -15,6 +15,9 @@ LICENSE                     License of the tool (Apache License 2.0)
 NOTICE, THIRD-PARTY.txt     Notices and licenses of the bundled libraries
 licenses/                   License texts (see licenses/README.txt)
 
+The source code of the bundled LGPL and GPL components is a separate download of the same release,
+@project.artifactId@-@project.version@-third-party-sources.zip (@project.url@/releases).
+
 First steps:
 
 1. Copy the files in examples/config/ to ~/invoices/config/ (the default configuration directory;

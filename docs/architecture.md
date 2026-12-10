@@ -1054,8 +1054,8 @@ The tool is used by a single person on a single computer. Therefore (#105):
   plugins write to `target/dist/`; the descriptor takes the whole directory. The Linux start script gets mode
   0755 in the ZIP, so it needs no `chmod +x` after unpacking; the other files get 0644. The ZIP is not attached
   to the project (`attach` false), as nothing is deployed. The CI uploads the ZIP itself (`upload-artifact` with
-  `archive: false`), so the download is named like the file and is not a ZIP in a ZIP; the release (#27) uses the
-  same file. "Extract All" in the Windows Explorer proposes a folder named like the ZIP, which leads to a nested
+  `archive: false`), so the download is named like the file and is not a ZIP in a ZIP; the release uses the
+  same file (see Releases). "Extract All" in the Windows Explorer proposes a folder named like the ZIP, which leads to a nested
   directory of the same name; `README.md` points this out.
 - The download (`target/dist/`, and the ZIP) contains next to `lib/`:
   the start scripts; `README.txt` (`src/dist/README.txt`, filtered with `@…@` for name, version and URL;
@@ -1080,7 +1080,41 @@ The tool is used by a single person on a single computer. Therefore (#105):
   `LicenseFilesIT` checks the license files of the download (see Licenses), `DistributionFilesIT`
   `README.txt` and the examples, `DistributionZipIT` the ZIP: every entry lies below the top-level directory, it
   contains exactly the files of `target/dist/` (with the same content), and the start script is executable
-  (read with the Unix permissions of zipfs, `enablePosixFileAttributes`).
+  (read with the Unix permissions of zipfs, `enablePosixFileAttributes`). `ThirdPartySourcesZipIT` checks the
+  third-party sources ZIP (see Licenses).
+
+### Releases
+
+A release is the build of a tagged commit of `main`, published on the Releases page of GitHub with two files:
+the application ZIP and the third-party sources ZIP. GitHub deletes the artifacts of workflow runs after 90
+days; releases stay. How to make one: "Releasing" in `README.md`.
+
+- **Tags and versions:** tags are named `vX.Y.Z`, nothing else; the first release is `v1.0.0`. The owner sets
+  the tag (or Claude on the owner's explicit request) on exactly the `main` commit whose snapshot was tested.
+  The version of the release comes from the tag (`-Drevision=X.Y.Z`); `pom.xml` keeps the snapshot version.
+- **One workflow** (`build.yml`), also triggered by tags `v*`. The job `build` is the same for snapshots and
+  releases (`mvn verify`, upload of both ZIPs as artifacts); the only difference is `-Drevision`, so that the
+  tested snapshot is as close to the release as possible. `.github/scripts/release.sh version` determines the
+  version and checks it in every build: the revision in `pom.xml` is `X.Y.Z-SNAPSHOT`, and `X.Y.Z` is greater
+  than the newest release tag, so that after a release every build fails until the version is raised. For a
+  tag it also checks that the tag has the format `vX.Y.Z`, the tagged commit is on `main` and the tag is the
+  version in `pom.xml` without `-SNAPSHOT`. The checkout has the whole history (`fetch-depth: 0`) for the tags
+  and `main`.
+- **Job `release`:** runs only for tags, after `build`, and is the only job with `contents: write`. It
+  downloads the two ZIPs verified by `build` (`download-artifact` of files uploaded with `archive: false`),
+  creates the release as a draft titled like the tag, uploads the files and then publishes it, so that a failure
+  never leaves a half-published release; after a failure it deletes the draft. The tag stays, is deleted by
+  hand and set again after the fix.
+- **Release notes** come from the section "Unreleased" of `CHANGELOG.md` (`release.sh notes`); the job stops
+  before publishing if it is empty. If a pull request from a `dependabot/*` branch was merged since the previous
+  release tag (found by the subjects of the merge commits), it adds the line "Updated libraries". After the
+  release, the pull request raising the version renames "Unreleased" to the version with its date, so that the
+  file matches the published notes. Rules for the entries: `CLAUDE.md`.
+- **Immutable releases** (repository setting): files and tag of a published release cannot be changed, and the
+  tag name of a deleted release cannot be used again; a broken release is replaced by the next patch version.
+- **Test of the job:** `workflow_dispatch` with the input `test-release` runs `build` as a snapshot and `release`
+  up to the draft, under the name `test-release-<run id>`, which is not a release tag and creates no tag; the
+  draft is deleted by hand afterwards.
 
 ### Windows
 
@@ -1125,8 +1159,23 @@ Details:
 - **Source code (MPL, LGPL, GPL):** `licenses/SOURCES.txt` names where the source code is: the project
   repositories, and the sources JAR of exactly the shipped version on Maven Central. MPL 2.0 allows this.
   For LGPL and GPL a link to a third-party server is weaker, because the distributor stays responsible for
-  the availability; whether the sources JARs are shipped as a release asset is decided with the releases
-  (#27). The CI artifact is temporary.
+  the availability. Therefore every release has a second file, `e-invoice-generator-<version>-third-party-sources.zip`
+  (#27), named in `README.txt` and `SOURCES.txt` of the download. It is built in every `mvn verify` from the
+  staging directory `target/third-party-sources/` (property `sources.directory`, descriptor
+  `src/assembly/third-party-sources.xml`, top-level directory named like the ZIP) and uploaded as CI artifact
+  like the application ZIP. It contains the sources JARs of the libraries licensed only under LGPL/GPL
+  (`openhtmltopdf-core`, `openhtmltopdf-pdfbox`; `copy-dependencies` with `classifier` `sources`), the GNU
+  FreeFont sources and a `README.txt` (`src/third-party-sources/`, filtered with `@…@`). Not the Mustang library:
+  it is Apache 2.0, only FreeSans inside it is GPL, and the FreeFont archive covers it. The MPL components keep
+  the link in `SOURCES.txt`. `ThirdPartySourcesZipIT` checks that every library of `THIRD-PARTY.txt` with only
+  LGPL/GPL licenses has its sources JAR in the ZIP, that there are no others, and the README.
+- **FreeFont sources:** the FreeSans.ttf in the Mustang JAR is byte for byte the one of GNU FreeFont 20100919
+  (version 1.344, not the newer release 20120503), so the ZIP contains `freefont-sfd-20100919.tar.gz`, the FontForge
+  sources of that release (signature checked with the GNU keyring when it was chosen). The
+  `download-maven-plugin` downloads it from ftp.gnu.org with a fixed SHA-256 (properties `freefont.file`,
+  `freefont.sha256`) and retries, because ftp.gnu.org often resets connections; it is cached in `~/.m2` like the
+  KoSIT configuration. `ThirdPartySourcesZipIT` compares the SHA-256 of FreeSans.ttf in the Mustang JAR with that
+  of the 20100919 release: if a Mustang update changes the font, it fails and names what to update.
 - **Replacing a library (LGPL):** the JARs in `lib/` are unchanged and found by file name via the
   manifest `Class-Path`; a modified openhtmltopdf can be put in place of the original under the same name.
   Our own source code and build instructions are public.

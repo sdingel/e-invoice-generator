@@ -19,6 +19,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Staging directory of the download: everything in it, and only that, goes into the distribution ZIP -->
         <dist.directory>${project.build.directory}/dist</dist.directory>
+        <!-- Staging directory of the third-party sources ZIP, the second download of a release: everything in it,
+             and only that, goes into e-invoice-generator-<version>-third-party-sources.zip -->
+        <sources.directory>${project.build.directory}/third-party-sources</sources.directory>
 
         <!-- Dependencies -->
         <pdfbox.version>3.0.8</pdfbox.version>
@@ -45,6 +48,11 @@
         <kosit-configuration.file>xrechnung-3.0.2-validator-configuration-2026-08-31.zip</kosit-configuration.file>
         <kosit-configuration.sha256>2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8</kosit-configuration.sha256>
         <archunit.version>1.5.1</archunit.version>
+        <!-- Source code of the FreeSans.ttf inside the Mustang library (GPL), for the third-party sources ZIP: the
+             GNU FreeFont release whose FreeSans.ttf is identical to Mustang's (checked by ThirdPartySourcesZipIT,
+             see "Licenses" in docs/architecture.md). Downloaded during the build like the KoSIT configuration -->
+        <freefont.file>freefont-sfd-20100919.tar.gz</freefont.file>
+        <freefont.sha256>04da9133d378d669071ccbc9d7a59693c4bfaea413b0f90d6a123aa72e4912e0</freefont.sha256>
 
         <!-- Plugins -->
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
@@ -230,6 +238,21 @@
                             <unpack>true</unpack>
                         </configuration>
                     </execution>
+                    <!-- The FreeFont sources for the third-party sources ZIP, unchanged. ftp.gnu.org often resets
+                         connections, hence the retries -->
+                    <execution>
+                        <id>freefont-sources</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>wget</goal>
+                        </goals>
+                        <configuration>
+                            <uri>https://ftp.gnu.org/gnu/freefont/${freefont.file}</uri>
+                            <sha256>${freefont.sha256}</sha256>
+                            <outputDirectory>${sources.directory}</outputDirectory>
+                            <retries>5</retries>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -300,6 +323,22 @@
                             <outputDirectory>${dist.directory}/lib</outputDirectory>
                         </configuration>
                     </execution>
+                    <!-- The sources JARs of the LGPL libraries (Openhtmltopdf) from Maven Central, for the
+                         third-party sources ZIP. See "Licenses" in docs/architecture.md -->
+                    <execution>
+                        <id>copy-third-party-sources</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <includeGroupIds>io.github.openhtmltopdf</includeGroupIds>
+                            <classifier>sources</classifier>
+                            <failOnMissingClassifierArtifact>true</failOnMissingClassifierArtifact>
+                            <outputDirectory>${sources.directory}</outputDirectory>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- Start scripts, README.txt, license files, NOTICE and the examples next to lib/: target/dist/ then
@@ -368,6 +407,28 @@
                             </resources>
                         </configuration>
                     </execution>
+                    <!-- README.txt of the third-party sources ZIP, filtered like the one of the download (names the
+                         versions of the files next to it) -->
+                    <execution>
+                        <id>copy-third-party-sources-readme</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${sources.directory}</outputDirectory>
+                            <useDefaultDelimiters>false</useDefaultDelimiters>
+                            <delimiters>
+                                <delimiter>@</delimiter>
+                            </delimiters>
+                            <resources>
+                                <resource>
+                                    <directory>src/third-party-sources</directory>
+                                    <filtering>true</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!-- Third-party overview target/dist/THIRD-PARTY.txt (library, version, license, URL) for the download,
@@ -415,7 +476,7 @@
                     </execution>
                 </executions>
             </plugin>
-            <!-- The download target/e-invoice-generator-<version>.zip: all of target/dist/ below the top-level
+            <!-- The downloads. The application: target/e-invoice-generator-<version>.zip, all of target/dist/ below the top-level
                  directory e-invoice-generator-<version>/, the Linux start script executable (see
                  src/assembly/distribution.xml). Declared after the plugins above, so that it runs after them in
                  the package phase. Not attached: nothing is deployed to a Maven repository -->
@@ -435,6 +496,23 @@
                                 <descriptor>src/assembly/distribution.xml</descriptor>
                             </descriptors>
                             <finalName>${project.artifactId}-${project.version}</finalName>
+                            <appendAssemblyId>false</appendAssemblyId>
+                            <attach>false</attach>
+                        </configuration>
+                    </execution>
+                    <!-- The second download of a release: target/e-invoice-generator-<version>-third-party-sources.zip,
+                         all of target/third-party-sources/ below a top-level directory named like the ZIP -->
+                    <execution>
+                        <id>third-party-sources-zip</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                        <configuration>
+                            <descriptors>
+                                <descriptor>src/assembly/third-party-sources.xml</descriptor>
+                            </descriptors>
+                            <finalName>${project.artifactId}-${project.version}-third-party-sources</finalName>
                             <appendAssemblyId>false</appendAssemblyId>
                             <attach>false</attach>
                         </configuration>
