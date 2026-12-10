@@ -2,18 +2,23 @@
 
 `KositValidationTest` validates a generated e-invoice with the [KoSIT validator](https://github.com/itplr-kosit/validator),
 the reference validator in Germany. The validator itself comes from Maven Central (`org.kosit:validator`, scope
-`test`); its configuration is only available as a GitHub release and is checked in here, so that the build works
-without network access. It is a test resource and not part of the delivered tool.
+`test`); its configuration is only available as a GitHub release. It is a test resource and not part of the delivered
+tool.
 
 ## Source
 
-`xrechnung-3.0.2-validator-configuration-2026-08-31/` is the unchanged content of the release asset of the same name
+The build downloads the release asset in the phase `generate-test-resources` (`download-maven-plugin` in `pom.xml`),
+checks its SHA-256 and unpacks it unchanged into `target/test-classes/kosit/configuration/`, where `KositValidator`
+reads it. The plugin keeps the file in its cache in `~/.m2`, so it is downloaded only once. To run a test in the IDE
+without Maven, run `mvn test-compile` once first.
 
-- Release: [v2026-08-31](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/tag/v2026-08-31)
-  of [itplr-kosit/validator-configuration-xrechnung](https://github.com/itplr-kosit/validator-configuration-xrechnung)
-- File: `xrechnung-3.0.2-validator-configuration-2026-08-31.zip`
-- SHA-256: `2530cd107c414511c5d0462ec10f886910395abfca820db82e83d70bf01221a8`
-- Suitable validator version (from the release's changelog): 1.6.3
+The properties in `pom.xml` name the asset:
+
+- `kosit-configuration.release`: the release (tag) of
+  [itplr-kosit/validator-configuration-xrechnung](https://github.com/itplr-kosit/validator-configuration-xrechnung)
+- `kosit-configuration.file`: the file name of the release asset
+- `kosit-configuration.sha256`: its SHA-256
+- `kosit-validator.version`: the validator version the release was built for (from the release's `CHANGELOG.md`)
 
 The test uses its scenario "EN16931 (CII)" (`urn:cen.eu:en16931:2017`): XML schema of UN/CEFACT CII D16B and the
 CEN Schematron rules of EN 16931 in version 1.3.16. The XRechnung scenarios do not apply, because the tool writes
@@ -31,16 +36,15 @@ The release does not contain license files; they are taken from the source repos
 | XML schemas of UN/CEFACT CII D16B (`resources/cii/16b/xsd/`) | UN/CEFACT copyright notice | in the header of each file: may be copied unchanged |
 | XML schemas of OASIS UBL 2.1 (`resources/ubl/2.1/xsd/`) | OASIS copyright notice | in the header of each file |
 
-All files are unchanged. `.gitattributes` keeps Git from changing their line endings.
+The licenses are those of the release named in `pom.xml` (currently `v2026-08-31` with the CEN rules 1.3.16); the
+license files are checked in here, because the release does not contain them.
 
 ## Update
 
 1. Download the new release asset from
-   [the releases](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases) and note its SHA-256.
-2. Delete the old directory and unzip the new ZIP file into a directory named like the ZIP file without
-   `.zip`, so that its path shows the release.
-3. Change the path of `scenarios.xml` in `KositValidationTest` to the new directory.
-4. Set `kosit-validator.version` in `pom.xml` to the validator version named in the release's `CHANGELOG.md`.
-5. Check the licenses of the source repositories again and update `licenses/` and this file (release, file name,
-   checksum, versions).
-6. Run `mvn test`. If a new rule reports a finding, check whether the tool or the rule is wrong.
+   [the releases](https://github.com/itplr-kosit/validator-configuration-xrechnung/releases) and compute its SHA-256.
+2. Change `kosit-configuration.release`, `kosit-configuration.file` and `kosit-configuration.sha256` in `pom.xml`.
+3. Set `kosit-validator.version` in `pom.xml` to the validator version named in the release's `CHANGELOG.md`.
+4. Check the licenses of the source repositories again and update `licenses/` and this file (release, versions).
+5. Run `mvn clean test` (`clean`, so that no file of the old configuration stays in `target/`). If a new rule reports
+   a finding, check whether the tool or the rule is wrong.
