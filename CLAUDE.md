@@ -70,7 +70,8 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
   (`[#12](https://github.com/sdingel/e-invoice-generator/issues/12)`); minor ones are grouped in one entry, e.g.
   "Minor improvements in the invoice validation process (#150, #151, #160)", with every issue linked. Library
   updates (Dependabot) get no entry: the release job adds the line "Updated libraries" itself. The section
-  becomes the release notes (see "Releasing" in `README.md`).
+  becomes the release notes (see "Releasing" in `README.md`), so write each entry as one line (GitHub shows every
+  line break of release notes) and use absolute links only.
 - When an issue is completely implemented and all open questions to the user are resolved, create the
   pull request without being asked.
 - The pull request closes its issue automatically: put `Closes #12` in the description. If the pull
