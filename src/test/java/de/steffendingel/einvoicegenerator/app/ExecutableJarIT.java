@@ -31,11 +31,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ExecutableJarIT {
 
-    private static final Path TARGET = Path.of("target");
-    private static final Path LIB = TARGET.resolve("lib");
+    private static final Path DIST = Path.of("target", "dist");
+    private static final Path LIB = DIST.resolve("lib");
     private static final Path JAR = LIB.resolve("e-invoice-generator-" + AppInfo.VERSION + ".jar");
-    private static final Path SCRIPT = TARGET.resolve("e-invoice-generator");
-    private static final Path WINDOWS_SCRIPT = TARGET.resolve("e-invoice-generator.cmd");
+    private static final Path SCRIPT = DIST.resolve("e-invoice-generator");
+    private static final Path WINDOWS_SCRIPT = DIST.resolve("e-invoice-generator.cmd");
 
     @TempDir
     Path home;

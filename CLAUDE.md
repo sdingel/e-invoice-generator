@@ -76,8 +76,9 @@ timesheet. Planning happens in GitHub issues (see Workflow); how the tool is bui
 ## Build and run
 
 - Build and test: `mvn verify` (runs the tests and the enforcer rules, builds the JAR and the libraries in
-  `target/lib/` and the start scripts and license files from `src/dist/` in `target/`, then runs the `*IT` tests against the
-  JAR); unit tests only: `mvn test`
-- Application (dialog): `target/e-invoice-generator` after `mvn verify`, or
+  `target/dist/lib/` and the start scripts and license files from `src/dist/` in `target/dist/`, packs `target/dist/`
+  into `target/e-invoice-generator-<version>.zip`, then runs the `*IT` tests against the JAR and the ZIP); unit tests
+  only: `mvn test`
+- Application (dialog): `target/dist/e-invoice-generator` after `mvn verify`, or
   `mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App`
   (optional `-Dexec.args="--config <directory>"`, default `~/invoices/config`)

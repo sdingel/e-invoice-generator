@@ -17,11 +17,10 @@ licenses/                   License texts (see licenses/README.txt)
 
 First steps:
 
-1. On Linux/WSL/macOS make the script executable: chmod +x e-invoice-generator
-2. Copy the files in examples/config/ to ~/invoices/config/ (the default configuration directory;
+1. Copy the files in examples/config/ to ~/invoices/config/ (the default configuration directory;
    another one can be given with --config <directory>) and adjust them to your data. Create the file
    invoice-counter next to them with the next invoice number, e.g. 1.
-3. Start the tool: ./e-invoice-generator (Windows: e-invoice-generator.cmd). It asks for the data of
+2. Start the tool: ./e-invoice-generator (Windows: e-invoice-generator.cmd). It asks for the data of
    the invoice. A test run without using up an invoice number: e-invoice-generator --dry-run
 
 Full documentation (configuration, template, timesheet, storage):

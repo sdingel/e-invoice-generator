@@ -132,17 +132,22 @@ Notes:
 Requirements: Java 17 or newer.
 
 1. Download the latest build: on the [Actions page](https://github.com/sdingel/e-invoice-generator/actions/workflows/build.yml),
-   open a successful run of `main` and download the artifact **e-invoice-generator** (a ZIP file), or build it
-   yourself (see below).
-2. Unpack it into a directory of your choice. It contains the start scripts `e-invoice-generator` (Linux,
+   open a successful run of `main` and download the artifact **`e-invoice-generator-<version>.zip`** (e.g.
+   `e-invoice-generator-1.0.0-SNAPSHOT.zip`; a release has a version without `-SNAPSHOT`), or build it yourself
+   (see below).
+2. Unpack it where you want to keep the tool. The ZIP contains one directory named like the ZIP,
+   `e-invoice-generator-<version>/`. On Windows, "Extract All" in the Explorer proposes a folder named like the
+   ZIP as target, so the result is the same name twice
+   (`e-invoice-generator-<version>\e-invoice-generator-<version>\`); remove the last part of the proposed path
+   to avoid this. The directory contains the start scripts `e-invoice-generator` (Linux,
    WSL, macOS) and `e-invoice-generator.cmd` (Windows) and the directory `lib/` with the JAR of the tool
    (`e-invoice-generator-<version>.jar`) and the libraries. The scripts and `lib/` must stay in the same
    directory, and the JARs must stay together in `lib/`: the tool finds its libraries only next to its own JAR.
    Next to them are a short `README.txt`, the examples in `examples/` (the example configuration in
    `examples/config/`, the built-in invoice template in `examples/templates/`) and the license files (see
    [Licenses](#licenses)).
-3. On Linux/WSL/macOS make the script executable: `chmod +x e-invoice-generator` (ZIP files do not keep this
-   permission). Optionally put the directory on your `PATH`.
+3. Optionally put the directory on your `PATH`. On Linux/WSL/macOS the start script is executable after
+   unpacking.
 4. Create the configuration in `~/invoices/config`: copy the files from `examples/config/` of the download,
    adjust them and create the file `invoice-counter` (see [Configuration](#configuration)).
 
@@ -404,7 +409,7 @@ Choice: 1
 Requirements: Java 17 or newer, Maven 3.9.
 
 ```sh
-mvn verify    # build, run the tests and create target/lib/ (JAR and libraries), the start scripts and the license files in target/
+mvn verify    # build, run the tests and create the download: target/dist/ (lib/ with JAR and libraries, start scripts, license files) and target/e-invoice-generator-<version>.zip
 
 # run without building the JAR
 mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App
