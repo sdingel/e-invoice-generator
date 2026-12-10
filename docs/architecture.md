@@ -1101,7 +1101,8 @@ days; releases stay. How to make one: "Releasing" in `README.md`.
   version in `pom.xml` without `-SNAPSHOT`. The checkout has the whole history (`fetch-depth: 0`) for the tags
   and `main`.
 - **Job `release`:** runs only for tags, after `build`, and is the only job with `contents: write`. It
-  downloads the two ZIPs verified by `build` (`download-artifact` of files uploaded with `archive: false`),
+  downloads the two ZIPs verified by `build` (`download-artifact` with `skip-decompress`, as it would otherwise
+  unpack them),
   creates the release as a draft titled like the tag, uploads the files and then publishes it, so that a failure
   never leaves a half-published release; after a failure it deletes the draft. The tag stays, is deleted by
   hand and set again after the fix.

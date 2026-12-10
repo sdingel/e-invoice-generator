@@ -90,15 +90,22 @@ jobs:
           # All tags and the history, for the line "Updated libraries" in the release notes
           fetch-depth: 0
 
+      # skip-decompress: download-artifact unpacks every ZIP it downloads, also one uploaded with archive: false;
+      # the release needs the ZIP files themselves
       - uses: actions/download-artifact@v8
         with:
           name: e-invoice-generator-${{ env.VERSION }}.zip
           path: assets
+          skip-decompress: true
 
       - uses: actions/download-artifact@v8
         with:
           name: e-invoice-generator-${{ env.VERSION }}-third-party-sources.zip
           path: assets
+          skip-decompress: true
+
+      - name: Files of the release
+        run: ls -l assets
 
       - name: Release notes from CHANGELOG.md
         run: |
