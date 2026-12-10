@@ -944,14 +944,16 @@ from Maven Central).
   without validating anything. A cancellation (XML of the XML layer) is validated as well, and its negative amounts are
   checked, because KoSIT would also accept a wrong sign.
 - **Configuration:** the validator needs a configuration of scenarios, schemas and Schematron rules. The
-  configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release; it is
-  checked in unchanged in a directory named after the release asset
-  (`src/test/resources/kosit/xrechnung-<version>-validator-configuration-<date>/`), so that the build
-  works without network access (also in cloud sessions, where github.com is usually blocked). Its scenario "EN16931 (CII)"
+  configuration for Germany (validator-configuration-xrechnung) exists only as a GitHub release. The build
+  downloads the release asset (`download-maven-plugin`, phase `generate-test-resources`), checks its SHA-256 and
+  unpacks it unchanged into `target/test-classes/kosit/configuration/`, a fixed path, so that only the properties
+  in `pom.xml` name the release (#133). The build needs network access to github.com (also allowed in cloud sessions) only
+  once: the plugin caches the file in `~/.m2`, which the Maven cache of the CI covers. Checked in, the configuration made up more than half of the repository. A single test in the IDE
+  without Maven needs one `mvn test-compile` first. Its scenario "EN16931 (CII)"
   matches the profile the tool writes (`urn:cen.eu:en16931:2017`) and applies the CII D16B schema and the
   CEN rules of EN 16931; the XRechnung rules do not apply.
-- **Source, licenses and update:** `src/test/resources/kosit/README.md` names the release with its
-  checksum, the licenses (Apache 2.0 for the configuration, EUPL 1.2 for the CEN rules, copyright notices
+- **Source, licenses and update:** `src/test/resources/kosit/README.md` names the properties in `pom.xml`
+  for release and checksum, the licenses (Apache 2.0 for the configuration, EUPL 1.2 for the CEN rules, copyright notices
   of UN/CEFACT and OASIS in the schemas) and the steps to update it. Validator and configuration are
   updated together: the configuration's changelog names the validator version it was built for.
 
@@ -959,7 +961,7 @@ from Maven Central).
 
 Dependabot (`.github/dependabot.yml`) proposes version updates every Monday: one pull request for all
 minor and patch updates of the libraries, one for the Maven plugins (`org.apache.maven.plugins`,
-`org.codehaus.mojo`), one per major update of a library, and one for the GitHub Actions. Commit subjects
+`org.codehaus.mojo`, `io.github.download-maven-plugin`), one per major update of a library, and one for the GitHub Actions. Commit subjects
 start with `[deps]`. Security updates are switched on in the repository settings and come independently
 of the schedule. How these pull requests fit the workflow is described in `CLAUDE.md`.
 

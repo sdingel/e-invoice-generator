@@ -21,13 +21,12 @@ import net.sf.saxon.s9api.XPathSelector;
 
 /**
  * The KoSIT validator, the reference validator in Germany, for tests. The tool itself does not use KoSIT; its
- * configuration is checked in under {@code src/test/resources/kosit/} (see the README there). Loading the
- * configuration takes a few seconds, so tests share one instance ({@link #instance()}).
+ * configuration is downloaded by the build into the test classpath (see {@code src/test/resources/kosit/README.md}).
+ * Loading the configuration takes a few seconds, so tests share one instance ({@link #instance()}).
  */
 public final class KositValidator {
 
-    private static final String CONFIGURATION =
-            "/kosit/xrechnung-3.0.2-validator-configuration-2026-08-31/scenarios.xml";
+    private static final String CONFIGURATION = "/kosit/configuration/scenarios.xml";
 
     private static KositValidator instance;
 
@@ -37,7 +36,8 @@ public final class KositValidator {
     private KositValidator() {
         URI configuration;
         try {
-            configuration = Objects.requireNonNull(KositValidator.class.getResource(CONFIGURATION)).toURI();
+            configuration = Objects.requireNonNull(KositValidator.class.getResource(CONFIGURATION),
+                    CONFIGURATION + " is missing: the build downloads it, run mvn test-compile once").toURI();
         } catch (URISyntaxException e) {
             throw new IllegalStateException(e);
         }
