@@ -131,10 +131,14 @@ Notes:
 
 Requirements: Java 17 or newer.
 
-1. Download the latest build: on the [Actions page](https://github.com/sdingel/e-invoice-generator/actions/workflows/build.yml),
-   open a successful run of `main` and download the artifact **`e-invoice-generator-<version>.zip`** (e.g.
-   `e-invoice-generator-1.0.0-SNAPSHOT.zip`; a release has a version without `-SNAPSHOT`), or build it yourself
-   (see below).
+1. Download **`e-invoice-generator-<version>.zip`** of the latest release from the
+   [Releases page](https://github.com/sdingel/e-invoice-generator/releases/latest) (e.g.
+   `e-invoice-generator-1.0.0.zip`). The second file of the release, `e-invoice-generator-<version>-third-party-sources.zip`,
+   is not needed to run the tool: it contains the source code of the bundled LGPL and GPL components (see
+   [Licenses](#licenses)). The latest development state is on the
+   [Actions page](https://github.com/sdingel/e-invoice-generator/actions/workflows/build.yml): open a successful run
+   of `main` and download the artifact `e-invoice-generator-<version>-SNAPSHOT.zip` (kept for 90 days). Or build it
+   yourself (see below).
 2. Unpack it where you want to keep the tool. The ZIP contains one directory named like the ZIP,
    `e-invoice-generator-<version>/`. On Windows, "Extract All" in the Explorer proposes a folder named like the
    ZIP as target, so the result is the same name twice
@@ -409,7 +413,7 @@ Choice: 1
 Requirements: Java 17 or newer, Maven 3.9.
 
 ```sh
-mvn verify    # build, run the tests and create the download: target/dist/ (lib/ with JAR and libraries, start scripts, license files) and target/e-invoice-generator-<version>.zip
+mvn verify    # build, run the tests and create the download: target/dist/ (lib/ with JAR and libraries, start scripts, license files), target/e-invoice-generator-<version>.zip and target/e-invoice-generator-<version>-third-party-sources.zip
 
 # run without building the JAR
 mvn -q compile exec:java -Dexec.mainClass=de.steffendingel.einvoicegenerator.app.App
@@ -422,12 +426,40 @@ The build fails if a library has a license that is not on the allow list in `pom
 [Licenses](#licenses)), or if `src/dist/NOTICE` lacks the NOTICE file of a library (e.g. after an update);
 the failure message names what to change.
 
+The build downloads two files with a fixed SHA-256: the configuration of the KoSIT validator for the tests and
+the GNU FreeFont sources for the third-party sources ZIP. The Maven plugin keeps them in its cache in `~/.m2`.
+
 Golden files in `src/test/resources/golden/` keep invoices of earlier versions in the tests: the CII XML
 (`golden/cii/`) and complete ZUGFeRD invoices (`golden/zugferd/`, compared by their embedded XML). Every golden
 file must still be read correctly, and the newest one of each kind must match what the tool writes now. If the
 output changes, the test fails and writes the new output to `target/golden-candidates/`; if the change is
 intended, add it as the next golden file (the failure message names the `cp` command). A golden file is never
 changed or deleted.
+
+## Releasing
+
+Releases are built and published by the workflow [`build.yml`](.github/workflows/build.yml) when a tag `vX.Y.Z`
+is pushed; the files of a release stay available permanently. The changes of each release are collected in
+[`CHANGELOG.md`](CHANGELOG.md), whose section "Unreleased" becomes the release notes.
+
+1. Everything for the release is merged.
+2. Check the section "Unreleased" of `CHANGELOG.md` on `main`. Download the snapshot of that `main` commit from
+   the [Actions page](https://github.com/sdingel/e-invoice-generator/actions/workflows/build.yml) and test it,
+   also on Windows (see "Windows" in [`docs/architecture.md`](docs/architecture.md#windows)).
+3. Tag exactly this commit `vX.Y.Z` (the version in `pom.xml` without `-SNAPSHOT`) and push the tag, e.g.
+   `git tag v1.0.0 <commit> && git push origin v1.0.0`. The workflow checks the tag, builds and tests the
+   release with this version and publishes it on the
+   [Releases page](https://github.com/sdingel/e-invoice-generator/releases) with the application ZIP and the
+   third-party sources ZIP.
+4. Pull request without issue: raise the version in `pom.xml` to the next snapshot (e.g. `1.1.0-SNAPSHOT`), and
+   in `CHANGELOG.md` rename "Unreleased" to the version with its date (e.g. `## 1.0.0 (2027-01-15)`, including
+   the line "Updated libraries" if the release notes have it) and start a new, empty "Unreleased". Until then
+   every build fails, so this cannot be forgotten.
+
+If the workflow fails before the release is published, nothing is published: delete the tag
+(`git push origin :refs/tags/vX.Y.Z` and `git tag -d vX.Y.Z`), fix the error in a pull request and set the tag
+again. A published release cannot be changed (immutable releases); a broken release is replaced by the next
+patch version.
 
 ## Configuration
 
@@ -913,6 +945,10 @@ FreeSans from GNU FreeFont (GPL-3.0 with font exception) and fonts under the SIL
 - `licenses/`: the license texts, the license files of libraries whose JAR contains none, and where to get
   the source code of the MPL, LGPL and GPL components (`licenses/SOURCES.txt`). `licenses/README.txt`
   lists the files.
+
+Every release has a second download, `e-invoice-generator-<version>-third-party-sources.zip`, with the source
+code of the LGPL and GPL components in exactly the shipped versions: the sources JARs of Openhtmltopdf and the
+GNU FreeFont sources of FreeSans.
 
 A library can be replaced by a modified version by swapping its JAR in `lib/` (same file name).
 
