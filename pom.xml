@@ -13,7 +13,7 @@
     <properties>
         <!-- The version is set only here: snapshots carry the default, a release build sets it with
              -Drevision=1.0.0 (see "Build and packaging" in docs/architecture.md) -->
-        <revision>1.0.0-SNAPSHOT</revision>
+        <revision>1.1.0-SNAPSHOT</revision>
         <java.version>17</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
