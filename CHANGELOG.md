@@ -8,4 +8,6 @@ resolves relative links against the Releases page.
 
 ## Unreleased
 
+## 1.0.0 (2026-12-11)
+
 First release. Creates monthly invoices for freelancers as hybrid ZUGFeRD e-invoices (PDF/A-3 with embedded XML, profile EN 16931) including the timesheet, in a dialog on the command line; also cancellations and replacement invoices. See the [README](https://github.com/sdingel/e-invoice-generator/blob/main/README.md) for the scope, installation and configuration.
