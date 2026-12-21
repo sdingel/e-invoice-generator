@@ -25,12 +25,12 @@
 
         <!-- Dependencies -->
         <pdfbox.version>3.0.8</pdfbox.version>
-        <mustang.version>2.26.0</mustang.version>
-        <openhtmltopdf.version>1.2.4</openhtmltopdf.version>
+        <mustang.version>2.27.0</mustang.version>
+        <openhtmltopdf.version>1.2.8</openhtmltopdf.version>
         <freemarker.version>2.3.35</freemarker.version>
         <!-- Updated independently of Mustang; a newer 2.x than Mustang's is fine (only our own YAML files
              are read into records) -->
-        <jackson.version>2.23.0</jackson.version>
+        <jackson.version>2.23.1</jackson.version>
         <!-- Always the version Mustang brings in: Mustang's validator uses veraPDF internally. Excluded from
              Dependabot, adjusted by hand together with Mustang (see docs/architecture.md) -->
         <verapdf.version>1.30.2</verapdf.version>
